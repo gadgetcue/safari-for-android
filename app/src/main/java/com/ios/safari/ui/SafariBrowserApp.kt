@@ -197,25 +197,12 @@ fun SafariBrowserApp(
             "top" -> 72.dp + navBarBottom
             else -> 82.dp + navBarBottom
         }
-        val activeBackdrop = if (isTopLayout) {
-            controller.webViewManager.topBackdrops[activeTab.id]
-        } else {
-            controller.webViewManager.bottomBackdrops[activeTab.id]
-        }
-
         // Pure Compose sibling View reference ONLY (NEVER a WebView!)
         var composeBlurSource by remember { mutableStateOf<java.lang.ref.WeakReference<android.view.View>?>(null) }
-        val activeWebSnapshot = if (!activeTab.isStartPage && settings.glassBlurEnabled) {
-            controller.webViewManager.blurSnapshots[activeTab.id]
-        } else null
-        val activeWebScrollY = if (!activeTab.isStartPage) {
-            controller.webViewManager.scrollPositions[activeTab.id] ?: 0
-        } else 0
+        val glassSource = if (settings.glassBlurEnabled && com.ios.safari.ui.components.liquidGlassSupported) composeBlurSource else null
 
         androidx.compose.runtime.CompositionLocalProvider(
-            com.ios.safari.ui.components.LocalComposeBlurSourceView provides (if (activeTab.isStartPage && settings.glassBlurEnabled) composeBlurSource else null),
-            com.ios.safari.ui.components.LocalWebViewBlurSnapshot provides activeWebSnapshot,
-            com.ios.safari.ui.components.LocalCurrentWebScrollY provides activeWebScrollY
+            com.ios.safari.ui.components.LocalGlassSource provides glassSource
         ) {
         Box(
             modifier = Modifier
@@ -326,7 +313,7 @@ fun SafariBrowserApp(
                                 .padding(
                                     top = if (isTopLayout && !controller.isBarCompacted) 60.dp else 0.dp
                                 ),
-                            factory = { _ ->
+                            factory = { ctx ->
                                 val wv = controller.webViewManager.getOrCreateWebView(
                                     tabId = activeTab.id,
                                     isPrivate = activeTab.isPrivate,
@@ -336,7 +323,11 @@ fun SafariBrowserApp(
                                 if (wv.url.isNullOrBlank() && activeTab.url.isNotBlank()) {
                                     wv.loadUrl(activeTab.url)
                                 }
-                                wv
+                                // The glass samples this wrapper, which lets the library cache the WebView beneath it
+                                android.widget.FrameLayout(ctx).also { holder ->
+                                    holder.addView(wv, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                                    composeBlurSource = java.lang.ref.WeakReference(holder)
+                                }
                             },
                             update = { _ -> }
                         )
@@ -412,8 +403,6 @@ fun SafariBrowserApp(
                         isCompacted = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage,
                         blockedOnPageCount = liveState?.trackersBlocked ?: 0,
                         downloadBadgeCount = controller.recentDownloadCount.intValue,
-                        backdropBitmap = if (activeTab.isStartPage) null else activeBackdrop,
-                        glassBlurEnabled = settings.glassBlurEnabled,
                         onAddressTap = {
                             if (controller.isBarCompacted) {
                                 controller.isBarCompacted = false
@@ -464,9 +453,6 @@ fun SafariBrowserApp(
                         onCloseCurrentTab = { controller.closeTab(activeTab.id) },
                         onReloadOrStop = { controller.reloadOrStop() },
                         onPageMenu = {
-                            if (!activeTab.isStartPage && settings.glassBlurEnabled) {
-                                controller.webViewManager.captureWebViewBlurSnapshot(activeTab.id)
-                            }
                             controller.activeSheet = SafariSheet.PAGE_MENU
                         },
                         onSslInfo = { controller.activeSheet = SafariSheet.SSL_INFO },
@@ -475,6 +461,9 @@ fun SafariBrowserApp(
                             controller.activeSheet = SafariSheet.DOWNLOADS
                         },
                         onVoiceSearch = onVoiceSearch,
+                        tabGroups = state.tabGroups,
+                        activeGroupId = state.activeGroupId,
+                        onSelectGroup = { controller.selectTabGroup(it) },
                         onSwipeAdjacentTab = { next -> controller.switchAdjacentTab(next) },
                         onSwipeUpOverview = {
                             if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
@@ -516,7 +505,6 @@ fun SafariBrowserApp(
                         canGoForward = liveState?.canGoForward == true,
                         canShare = !activeTab.isStartPage,
                         tabCount = controller.visibleTabs.size,
-                        backdropBitmap = if (activeTab.isStartPage || !settings.glassBlurEnabled) null else controller.webViewManager.bottomBackdrops[activeTab.id],
                         onBack = { controller.goBack() },
                         onBackLongPress = {
                             if (!liveState?.backHistory.isNullOrEmpty()) {
@@ -607,77 +595,87 @@ fun SafariBrowserApp(
                     if (text.startsWith("http://") || text.startsWith("https://")) text else null
                 } else null
             }
-            SafariOmniboxOverlay(
-                visible = controller.isEditingAddress,
-                query = controller.addressDraft,
-                clipboardUrl = clipUrl,
-                recentSearches = state.recentSearches,
-                suggestions = controller.suggestions,
-                bookmarks = state.bookmarks,
-                history = state.history,
-                openTabs = state.tabs,
-                searchEngineName = settings.searchEngine.displayName,
-                onQueryChange = { controller.addressDraft = it },
-                onSubmit = { controller.openUrlInActiveTab(it) },
-                onClearRecentSearches = { controller.clearRecentSearches() },
-                onSelectHomeSegment = { seg ->
-                    controller.homeSegment = seg
-                    if (!activeTab.isStartPage) {
-                        controller.openNewTab()
-                    }
-                },
-                onSwitchToTab = {
-                    controller.isEditingAddress = false
-                    controller.selectTab(it)
-                },
-                onVoiceSearch = onVoiceSearch,
-                onDismiss = { controller.isEditingAddress = false }
-            )
+            // Covers the page, so there is nothing safe for its glass to sample
+            androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.components.LocalGlassSource provides null) {
+                SafariOmniboxOverlay(
+                    visible = controller.isEditingAddress,
+                    query = controller.addressDraft,
+                    clipboardUrl = clipUrl,
+                    recentSearches = state.recentSearches,
+                    suggestions = controller.suggestions,
+                    bookmarks = state.bookmarks,
+                    history = state.history,
+                    openTabs = state.tabs,
+                    searchEngineName = settings.searchEngine.displayName,
+                    onQueryChange = { controller.addressDraft = it },
+                    onSubmit = { controller.openUrlInActiveTab(it) },
+                    onClearRecentSearches = { controller.clearRecentSearches() },
+                    onSelectHomeSegment = { seg ->
+                        controller.homeSegment = seg
+                        if (!activeTab.isStartPage) {
+                            controller.openNewTab()
+                        }
+                    },
+                    onSwitchToTab = {
+                        controller.isEditingAddress = false
+                        controller.selectTab(it)
+                    },
+                    onVoiceSearch = onVoiceSearch,
+                    onDismiss = { controller.isEditingAddress = false }
+                )
+            }
 
             // 7. Tab Overview Grid Screen (exact photo-1.png)
-            TabOverviewScreen(
-                visible = controller.showTabOverview,
-                tabs = controller.visibleTabs,
-                allTabs = state.tabs,
-                tabGroups = state.tabGroups,
-                activeGroupId = state.activeGroupId,
-                activeTabId = activeTab.id,
-                groupName = controller.activeGroupName,
-                isPrivateMode = controller.isPrivateMode,
-                isPrivateLocked = controller.isPrivateLocked,
-                wallpaperId = settings.startPage.wallpaperId,
-                closedTabs = state.closedTabs,
-                thumbnails = controller.webViewManager.thumbnails,
-                faviconsByTab = controller.webViewManager.faviconsByTab,
-                faviconsByHost = controller.webViewManager.faviconsByHost,
-                onSelectTab = { controller.selectTab(it) },
-                onCloseTab = { controller.closeTab(it) },
-                onNewTab = { controller.openNewTab() },
-                onDone = { controller.showTabOverview = false },
-                onSelectPrivate = { controller.switchToPrivateMode(true) },
-                onSelectGroup = { controller.selectTabGroup(it) },
-                onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS },
-                onTogglePin = { controller.togglePinTab(it) },
-                onDuplicateTab = { controller.duplicateTab(it) },
-                onCloseAllTabs = { controller.closeAllVisibleTabs() },
-                onSortTabs = { controller.sortVisibleTabs(it) },
-                onRestoreClosedTab = { controller.restoreClosedTab(it) },
-                onUnlockPrivate = { controller.unlockPrivateTabs() },
-                onExitPrivate = { controller.switchToPrivateMode(false) }
-            )
+            // Covers the page, so there is nothing safe for its glass to sample
+            androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.components.LocalGlassSource provides null) {
+                TabOverviewScreen(
+                    visible = controller.showTabOverview,
+                    tabs = controller.visibleTabs,
+                    allTabs = state.tabs,
+                    tabGroups = state.tabGroups,
+                    activeGroupId = state.activeGroupId,
+                    activeTabId = activeTab.id,
+                    groupName = controller.activeGroupName,
+                    isPrivateMode = controller.isPrivateMode,
+                    isPrivateLocked = controller.isPrivateLocked,
+                    wallpaperId = settings.startPage.wallpaperId,
+                    closedTabs = state.closedTabs,
+                    thumbnails = controller.webViewManager.thumbnails,
+                    faviconsByTab = controller.webViewManager.faviconsByTab,
+                    faviconsByHost = controller.webViewManager.faviconsByHost,
+                    onSelectTab = { controller.selectTab(it) },
+                    onCloseTab = { controller.closeTab(it) },
+                    onNewTab = { controller.openNewTab() },
+                    onDone = { controller.showTabOverview = false },
+                    onSelectPrivate = { controller.switchToPrivateMode(true) },
+                    onSelectGroup = { controller.selectTabGroup(it) },
+                    onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS },
+                    onTogglePin = { controller.togglePinTab(it) },
+                    onDuplicateTab = { controller.duplicateTab(it) },
+                    onCloseAllTabs = { controller.closeAllVisibleTabs() },
+                    onSortTabs = { controller.sortVisibleTabs(it) },
+                    onRestoreClosedTab = { controller.restoreClosedTab(it) },
+                    onUnlockPrivate = { controller.unlockPrivateTabs() },
+                    onExitPrivate = { controller.switchToPrivateMode(false) }
+                )
+            }
 
             // 7b. Exact photo-2.png Floating Translucent Liquid Glass Page Menu Popover
             FloatingPageMenuPopover(
                 visible = controller.activeSheet == SafariSheet.PAGE_MENU,
                 tab = activeTab,
-                fullPageBackdrop = controller.webViewManager.fullPageBackdrops[activeTab.id],
-                glassBlurEnabled = settings.glassBlurEnabled,
+                fromTop = isTopLayout,
+                watchHours = controller.watchHoursFor(activeTab.url),
+                canWatch = !activeTab.isPrivate && !activeTab.isStartPage,
                 zoomPercent = controller.currentZoomPercent(),
                 blockedOnPageCount = liveState?.trackersBlocked ?: 0,
                 isAdBlockPaused = controller.isAdBlockPausedForUrl(activeTab.url),
                 isAdaptiveDarkActive = controller.isAdaptiveDarkActiveOnCurrentSite(),
                 hiddenItemsCount = controller.hiddenItemCountForCurrentSite(),
                 onToggleReader = { controller.toggleReaderMode() },
+                onAddToReadingList = { controller.addToReadingList() },
+                onAddToHomeScreen = { onAddToHomeScreen(activeTab.title, activeTab.url) },
+                onSetWatch = { controller.setPageWatch(it) },
                 onListenToPage = { controller.toggleListenToPage() },
                 onShare = { controller.activeSheet = SafariSheet.SHARE },
                 onQuickAddBookmark = {

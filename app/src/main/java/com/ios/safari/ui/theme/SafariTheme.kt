@@ -147,8 +147,6 @@ private val PrivateSafariColors = SafariColors(
 )
 
 val LocalSafariColors = staticCompositionLocalOf { LightSafariColors }
-val LocalBackdropSnapshot = staticCompositionLocalOf<Bitmap?> { null }
-val LocalTopBackdropSnapshot = staticCompositionLocalOf<Bitmap?> { null }
 
 object SafariTheme {
     val colors: SafariColors

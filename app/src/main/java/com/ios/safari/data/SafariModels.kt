@@ -190,6 +190,9 @@ data class SafariSettings(
 )
 
 @Serializable
+data class PageWatch(val url: String, val title: String, val intervalHours: Int)
+
+@Serializable
 data class PersistedSafariState(
     val tabs: List<TabItem> = emptyList(),
     val activeTabId: String = "",
@@ -215,7 +218,8 @@ data class PersistedSafariState(
     val customBlockedDomains: List<String> = emptyList(),
     val adaptiveDarkDisabledDomains: List<String> = emptyList(),
     val recentSearches: List<String> = emptyList(),
-    val settings: SafariSettings = SafariSettings()
+    val settings: SafariSettings = SafariSettings(),
+    val pageWatches: List<PageWatch> = emptyList()
 )
 
 @Serializable

@@ -48,7 +48,6 @@ import com.ios.safari.data.ReaderArticle
 import com.ios.safari.data.ReaderBlock
 import com.ios.safari.data.SafariSettings
 import com.ios.safari.data.SslDetails
-import com.ios.safari.ui.components.WebViewBlurSnapshot
 import com.ios.safari.util.BrowserUtils
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -106,18 +105,12 @@ class SafariWebViewManager(
     private val tabUrls = ConcurrentHashMap<String, String>()
     private val tabTrackerCounts = ConcurrentHashMap<String, Int>()
     private val sslErrors = mutableMapOf<String, Boolean>()
-    private var lastBlurCaptureMs = 0L
-    private var pendingBlurRunnable: Runnable? = null
 
     val liveStates = mutableStateMapOf<String, TabLiveState>()
     val thumbnails = mutableStateMapOf<String, Bitmap>()
     val faviconsByTab = mutableStateMapOf<String, Bitmap>()
     val faviconsByHost = mutableStateMapOf<String, Bitmap>()
-    val blurSnapshots = mutableStateMapOf<String, WebViewBlurSnapshot>()
     val scrollPositions = mutableStateMapOf<String, Int>()
-    val bottomBackdrops = mutableStateMapOf<String, Bitmap>()
-    val topBackdrops = mutableStateMapOf<String, Bitmap>()
-    val fullPageBackdrops = mutableStateMapOf<String, Bitmap>()
 
     companion object {
         private const val PRIVATE_PROFILE = "safari_private"
@@ -202,9 +195,6 @@ class SafariWebViewManager(
         webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
             scrollPositions[tabId] = scrollY
             callbacks.onScrollChanged(tabId, scrollY, scrollY - oldScrollY)
-            if (callbacks.getSettings().glassBlurEnabled) {
-                scheduleBackdropCapture(tabId)
-            }
         }
 
         webView.setFindListener { activeOrdinal, count, isDone ->
@@ -382,9 +372,6 @@ class SafariWebViewManager(
                 // Capture thumbnail + zero-flash overscanned Liquid Glass blur snapshot
                 mainHandler.postDelayed({
                     captureThumbnail(tabId)
-                    if (callbacks.getSettings().glassBlurEnabled) {
-                        captureWebViewBlurSnapshot(tabId)
-                    }
                 }, 120L)
             }
 
@@ -413,9 +400,6 @@ class SafariWebViewManager(
                         progress = (newProgress / 100f).coerceIn(0f, 1f),
                         isLoading = newProgress in 1..99
                     )
-                }
-                if (newProgress in 35..95 && callbacks.getSettings().glassBlurEnabled && blurSnapshots[tabId] == null) {
-                    captureWebViewBlurSnapshot(tabId)
                 }
             }
 
@@ -801,86 +785,6 @@ class SafariWebViewManager(
         }
     }
 
-    private fun scheduleBackdropCapture(tabId: String) {
-        val now = android.os.SystemClock.uptimeMillis()
-        val wv = webViews[tabId]
-        val existing = blurSnapshots[tabId]
-        val scrollDelta = if (wv != null && existing != null) kotlin.math.abs(wv.scrollY - (scrollPositions[tabId] ?: wv.scrollY)) else 0
-        val outOfBuffer = if (wv != null && existing != null) {
-            val viewBottomInContent = wv.scrollY + wv.height
-            val bufBottom = existing.capturedAtScrollY + existing.sourceHeightPx
-            wv.scrollY < existing.capturedAtScrollY || viewBottomInContent > bufBottom
-        } else true
-
-        if (outOfBuffer || scrollDelta > 450 || now - lastBlurCaptureMs > 180L) {
-            lastBlurCaptureMs = now
-            captureWebViewBlurSnapshot(tabId)
-        }
-        pendingBlurRunnable?.let { mainHandler.removeCallbacks(it) }
-        val r = Runnable {
-            lastBlurCaptureMs = android.os.SystemClock.uptimeMillis()
-            captureWebViewBlurSnapshot(tabId)
-        }
-        pendingBlurRunnable = r
-        mainHandler.postDelayed(r, 100L)
-    }
-
-    /**
-     * Safely captures an overscanned downscaled (~1/4) snapshot of the WebView off the onDraw/Choreographer path.
-     * Capturing extra margin above & below the viewport ensures the bottom and top Liquid Glass pills
-     * translate smoothly at 120fps during scrolling without hitting bitmap edges or flashing.
-     */
-    fun captureWebViewBlurSnapshot(tabId: String) {
-        val wv = webViews[tabId] ?: return
-        if (wv.width <= 0 || wv.height <= 0 || !wv.isAttachedToWindow) return
-        try {
-            val extraMarginPx = (wv.height * 0.45f).toInt().coerceIn(220, 720)
-            val captureTopContentY = (wv.scrollY - extraMarginPx).coerceAtLeast(0)
-            val totalHeightPx = (wv.height + (wv.scrollY - captureTopContentY) + extraMarginPx).coerceAtLeast(wv.height)
-
-            val scale = 0.24f
-            val tw = (wv.width * scale).toInt().coerceIn(72, 280)
-            val th = (totalHeightPx * scale).toInt().coerceIn(140, 880)
-            val raw = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
-            val c = Canvas(raw)
-            // Fill with WebView theme background first so unrendered tiles never flash transparent
-            c.drawColor(if (callbacks.isDarkModeEffective()) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
-            c.scale(tw.toFloat() / wv.width, th.toFloat() / totalHeightPx)
-            c.translate(-wv.scrollX.toFloat(), -captureTopContentY.toFloat())
-            wv.draw(c)
-
-            val processed = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                raw
-            } else {
-                com.ios.safari.util.FastBlur.blurDownscaled(raw, radius = 9, passes = 2)
-            }
-
-            val loc = IntArray(2)
-            wv.getLocationInWindow(loc)
-            scrollPositions[tabId] = wv.scrollY
-
-            blurSnapshots[tabId] = WebViewBlurSnapshot(
-                bitmap = processed,
-                capturedAtScrollY = captureTopContentY,
-                sourceWidthPx = wv.width,
-                sourceHeightPx = totalHeightPx,
-                sourceLeftInRootPx = loc[0],
-                sourceTopInRootPx = loc[1]
-            )
-            fullPageBackdrops[tabId] = processed
-        } catch (_: Exception) {
-            // Safe ignore on transient GPU / detached view states
-        }
-    }
-
-    fun captureBackdropStrips(tabId: String) {
-        captureWebViewBlurSnapshot(tabId)
-    }
-
-    fun captureFullPageBackdrop(tabId: String) {
-        captureWebViewBlurSnapshot(tabId)
-    }
-
     fun captureThumbnail(tabId: String) {
         val wv = webViews[tabId] ?: return
         if (wv.width <= 0 || wv.height <= 0) return
@@ -963,11 +867,7 @@ class SafariWebViewManager(
         liveStates.remove(tabId)
         thumbnails.remove(tabId)
         faviconsByTab.remove(tabId)
-        blurSnapshots.remove(tabId)
         scrollPositions.remove(tabId)
-        bottomBackdrops.remove(tabId)
-        topBackdrops.remove(tabId)
-        fullPageBackdrops.remove(tabId)
         if (privateTabIds.remove(tabId) && privateTabIds.isEmpty()) wipePrivateProfile()
     }
 
@@ -984,8 +884,6 @@ class SafariWebViewManager(
     }
 
     fun destroyAll() {
-        pendingBlurRunnable?.let { mainHandler.removeCallbacks(it) }
-        pendingBlurRunnable = null
         webViews.keys.toList().forEach { destroyTabWebView(it) }
     }
 

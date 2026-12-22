@@ -1,6 +1,9 @@
 package com.ios.safari.engine
 
+import android.Manifest
 import android.content.Context
+import android.os.Build
+import com.ios.safari.data.PageWatch
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -916,6 +919,33 @@ class SafariController(
         finished.lastOrNull()?.let {
             onToast(if (it.status == "completed") "Downloaded ${it.fileName}" else "Couldn't download ${it.fileName}")
         }
+    }
+
+    // --- Notify Me ---
+
+    fun watchHoursFor(url: String): Int? = persistedState.pageWatches.firstOrNull { it.url == url }?.intervalHours
+
+    /** Watches the current page every [hours], or stops watching it when null. */
+    fun setPageWatch(hours: Int?) {
+        val tab = activeTab
+        if (tab.isPrivate || tab.isStartPage) return
+        if (hours == null) {
+            PageWatcher.cancel(context, tab.url)
+            updateState { s -> s.copy(pageWatches = s.pageWatches.filterNot { it.url == tab.url }) }
+            onToast("Notify Me turned off")
+            return
+        }
+        val start = {
+            val watch = PageWatch(tab.url, tab.title, hours)
+            PageWatcher.schedule(context, watch)
+            updateState { s -> s.copy(pageWatches = s.pageWatches.filterNot { it.url == watch.url } + watch) }
+            onToast("You'll be told when this page changes")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onRequestPermissions(listOf(Manifest.permission.POST_NOTIFICATIONS)) { granted ->
+                if (granted.isEmpty()) onToast("Allow notifications to use Notify Me") else start()
+            }
+        } else start()
     }
 
     // --- Settings Updates ---

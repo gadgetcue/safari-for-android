@@ -88,7 +88,6 @@ fun LiquidGlassSurface(
     elevation: Dp = 14.dp,
     tintColor: Color? = null,
     borderColor: Color? = null,
-    backdropBitmap: Bitmap? = null,
     cornerRadiusDp: Float = 999f,
     enableLiveBlur: Boolean = true,
     content: @Composable BoxScope.() -> Unit
@@ -96,9 +95,7 @@ fun LiquidGlassSurface(
     val colors = SafariTheme.colors
     val base = tintColor ?: colors.glassSurface
     val rimBottom = borderColor ?: colors.glassBottomHighlight
-    val blurRadiusDp = 24f + colors.liquidGlassTint * 16f
-    val composeSource = if (enableLiveBlur) LocalComposeBlurSourceView.current?.get() else null
-    val webSnap = if (enableLiveBlur) LocalWebViewBlurSnapshot.current else null
+    val source = if (enableLiveBlur) LocalGlassSource.current?.get() else null
 
     Box(
         modifier = modifier
@@ -110,81 +107,18 @@ fun LiquidGlassSurface(
             )
             .clip(shape)
     ) {
-        // Zero-flash Live Blur (scroll-locked WebView snapshot OR scroll-reactive Compose RenderNode)
-        if (enableLiveBlur && (webSnap != null || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && composeSource != null))) {
-            LiveGpuBlurLayer(
-                blurRadiusDp = blurRadiusDp,
-                saturation = 1.72f,
+        if (source != null) {
+            // The library draws refraction, blur and highlights; keep the tint light so they show
+            GlassPlate(
+                source = source,
+                tint = base.copy(alpha = (base.alpha * 0.6f).coerceIn(0.12f, 0.62f)),
                 cornerRadiusDp = cornerRadiusDp,
-                composeSourceView = composeSource,
-                webSnapshot = webSnap,
                 modifier = Modifier.matchParentSize()
             )
-        } else if (backdropBitmap != null && !backdropBitmap.isRecycled) {
-            Image(
-                bitmap = backdropBitmap.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .let {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            it.blur(blurRadiusDp.dp)
-                        } else {
-                            it
-                        }
-                    }
-            )
+        } else {
+            Box(Modifier.matchParentSize().background(base.copy(alpha = (base.alpha + 0.3f).coerceAtMost(0.96f))))
+            Box(Modifier.matchParentSize().border(0.85.dp, Brush.linearGradient(listOf(colors.glassInnerHighlight, colors.glassBorder, rimBottom)), shape))
         }
-
-        // Optical tinted refraction veil controlled by iOS 27 Liquid Glass slider
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            base.copy(alpha = (base.alpha + 0.06f).coerceAtMost(0.86f)),
-                            base.copy(alpha = (base.alpha - 0.06f).coerceAtLeast(0.16f)),
-                            base.copy(alpha = (base.alpha + 0.02f).coerceAtMost(0.82f))
-                        ),
-                        start = Offset(0f, 0f),
-                        end = Offset(400f, 200f)
-                    )
-                )
-        )
-
-        // Subtle inner top specular reflection (gives the convex "liquid lens" sheen)
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.34f),
-                        0.38f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = if (colors.isDark) 0.12f else 0.03f)
-                    )
-                )
-        )
-
-        // Crisp diagonal Liquid Glass specular rim border
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .border(
-                    width = 0.85.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            colors.glassInnerHighlight,
-                            colors.glassBorder,
-                            rimBottom
-                        ),
-                        start = Offset(0f, 0f),
-                        end = Offset(260f, 180f)
-                    ),
-                    shape = shape
-                )
-        )
 
         // Foreground interactive content
         content()
@@ -202,7 +136,6 @@ fun LiquidGlassCircleButton(
     enabled: Boolean = true,
     tintColor: Color? = null,
     borderColor: Color? = null,
-    backdropBitmap: Bitmap? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     LiquidGlassSurface(
@@ -210,10 +143,10 @@ fun LiquidGlassCircleButton(
         elevation = 12.dp,
         tintColor = tintColor,
         borderColor = borderColor,
-        backdropBitmap = backdropBitmap,
         modifier = modifier
+            .liquidPress(enabled, grow = 1.12f)
             .size(size)
-            .iosBounceClick(enabled = enabled, scalePressed = 0.91f, onClick = onClick)
+            .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center, content = content)
     }

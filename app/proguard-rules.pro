@@ -25,3 +25,9 @@
 -keep class androidx.webkit.** { *; }
 -dontwarn androidx.webkit.**
 -keep class androidx.biometric.** { *; }
+
+# Liquid glass (native blur bridge)
+-keep class com.example.liquidglass.** { *; }
+-keep class com.example.blur.** { *; }
+-dontwarn android.graphics.RuntimeColorFilter
+-dontwarn android.graphics.RuntimeXfermode

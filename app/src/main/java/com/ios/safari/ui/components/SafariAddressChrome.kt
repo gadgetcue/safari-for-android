@@ -72,7 +72,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ios.safari.data.BookmarkItem
 import com.ios.safari.data.HistoryItem
+import com.ios.safari.data.TabGroup
 import com.ios.safari.data.TabItem
+import androidx.compose.material3.HorizontalDivider
 import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
 import com.ios.safari.ui.theme.SafariMotion
@@ -104,8 +106,6 @@ fun SafariAddressChrome(
     isCompacted: Boolean,
     blockedOnPageCount: Int,
     downloadBadgeCount: Int,
-    backdropBitmap: Bitmap?,
-    glassBlurEnabled: Boolean,
     onAddressTap: () -> Unit,
     onBack: () -> Unit,
     onBackLongPress: () -> Unit,
@@ -127,11 +127,13 @@ fun SafariAddressChrome(
     onVoiceSearch: () -> Unit = {},
     onSwipeAdjacentTab: (next: Boolean) -> Unit,
     onSwipeUpOverview: () -> Unit,
+    tabGroups: List<TabGroup> = emptyList(),
+    activeGroupId: String = "",
+    onSelectGroup: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
-    val effectiveBackdrop = if (glassBlurEnabled) backdropBitmap else null
 
     val isTopLayout = layoutMode == "top"
     val isCompactLayout = layoutMode == "compact" || layoutMode == "vertical"
@@ -199,6 +201,7 @@ fun SafariAddressChrome(
                     Box(
                         modifier = Modifier
                             .size(sideWidth)
+                            .liquidPress(grow = 1.14f)
                             .graphicsLayer {
                                 scaleX = sideScale
                                 scaleY = sideScale
@@ -208,7 +211,6 @@ fun SafariAddressChrome(
                         LiquidGlassSurface(
                             shape = CircleShape,
                             elevation = 14.dp,
-                            backdropBitmap = effectiveBackdrop,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .combinedClickable(
@@ -288,10 +290,10 @@ fun SafariAddressChrome(
                     LiquidGlassSurface(
                         shape = CircleShape,
                         elevation = if (isCompacted) 10.dp else 16.dp,
-                        backdropBitmap = effectiveBackdrop,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(pillHeight)
+                            .liquidPress(grow = 1.035f)
                             .condensedLightPress(glowColor = colors.accent)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -448,6 +450,7 @@ fun SafariAddressChrome(
                     Box(
                         modifier = Modifier
                             .size(sideWidth)
+                            .liquidPress(grow = 1.14f)
                             .graphicsLayer {
                                 scaleX = sideScale
                                 scaleY = sideScale
@@ -457,7 +460,6 @@ fun SafariAddressChrome(
                         LiquidGlassSurface(
                             shape = CircleShape,
                             elevation = 14.dp,
-                            backdropBitmap = effectiveBackdrop,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .combinedClickable(
@@ -493,6 +495,16 @@ fun SafariAddressChrome(
                         ) {
                             DropdownMenuItem(text = { Text("New Tab", color = colors.label) }, onClick = { showTabsQuickMenu = false; onNewTab() })
                             DropdownMenuItem(text = { Text(if (colors.isPrivate) "Exit Private" else "New Private Tab", color = colors.label) }, onClick = { showTabsQuickMenu = false; onTogglePrivate() })
+                            if (tabGroups.size > 1) {
+                                HorizontalDivider(color = colors.separator)
+                                tabGroups.forEach { group ->
+                                    DropdownMenuItem(
+                                        text = { Text((if (group.id == activeGroupId && !colors.isPrivate) "\u2713 " else "") + group.name, color = colors.label) },
+                                        onClick = { showTabsQuickMenu = false; onSelectGroup(group.id) }
+                                    )
+                                }
+                                HorizontalDivider(color = colors.separator)
+                            }
                             if (!tab.isStartPage) {
                                 DropdownMenuItem(text = { Text("Share", color = colors.label) }, onClick = { showTabsQuickMenu = false; onShare() })
                             }
@@ -512,7 +524,6 @@ fun SafariAddressChrome(
                     canGoForward = canGoForward,
                     canShare = !tab.isStartPage,
                     tabCount = tabCount,
-                    backdropBitmap = effectiveBackdrop,
                     onBack = onBack,
                     onBackLongPress = onBackLongPress,
                     onForward = onForward,
@@ -537,7 +548,6 @@ fun BottomNavigationGlassPill(
     canGoForward: Boolean,
     canShare: Boolean,
     tabCount: Int,
-    backdropBitmap: Bitmap?,
     onBack: () -> Unit,
     onBackLongPress: () -> Unit,
     onForward: () -> Unit,
@@ -553,8 +563,8 @@ fun BottomNavigationGlassPill(
     LiquidGlassSurface(
         shape = CircleShape,
         elevation = 14.dp,
-        backdropBitmap = backdropBitmap,
         modifier = modifier
+            .liquidPress(grow = 1.025f)
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .height(50.dp)

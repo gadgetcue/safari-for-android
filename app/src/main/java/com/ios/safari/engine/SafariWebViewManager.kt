@@ -1,13 +1,16 @@
 package com.ios.safari.engine
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -21,6 +24,7 @@ import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
+import android.webkit.PermissionRequest
 import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -32,7 +36,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebStorage
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.core.content.ContextCompat
+import androidx.webkit.ProfileStore
 import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.ios.safari.data.ContextMenuTarget
 import com.ios.safari.data.DownloadItem
@@ -48,6 +55,7 @@ import java.io.ByteArrayInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 data class TabLiveState(
     val progress: Float = 0f,
@@ -79,6 +87,7 @@ interface SafariWebViewCallbacks {
     fun onShowContextMenu(target: ContextMenuTarget)
     fun onDownloadStarted(item: DownloadItem)
     fun onShowFileChooser(callback: ValueCallback<Array<Uri>>, acceptTypes: Array<String>)
+    fun onRequestSystemPermissions(permissions: List<String>, onResult: (granted: Set<String>) -> Unit)
     fun onShowFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback)
     fun onHideFullscreenVideo()
     fun onFindMatchUpdated(activeMatchOrdinal: Int, numberOfMatches: Int, isDone: Boolean)
@@ -91,8 +100,11 @@ class SafariWebViewManager(
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val webViews = mutableMapOf<String, WebView>()
-    private val tabUrls = mutableMapOf<String, String>()
-    private val tabTrackerCounts = mutableMapOf<String, Int>()
+    private val privateTabIds = mutableSetOf<String>()
+    private var privateProfilePrepared = false
+    // Read by WebView's network threads as well as the main thread
+    private val tabUrls = ConcurrentHashMap<String, String>()
+    private val tabTrackerCounts = ConcurrentHashMap<String, Int>()
     private val sslErrors = mutableMapOf<String, Boolean>()
     private var lastBlurCaptureMs = 0L
     private var pendingBlurRunnable: Runnable? = null
@@ -108,6 +120,7 @@ class SafariWebViewManager(
     val fullPageBackdrops = mutableStateMapOf<String, Bitmap>()
 
     companion object {
+        private const val PRIVATE_PROFILE = "safari_private"
         const val MOBILE_USER_AGENT =
             "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1"
         const val DESKTOP_USER_AGENT =
@@ -126,9 +139,46 @@ class SafariWebViewManager(
 
     fun getExistingWebView(tabId: String): WebView? = webViews[tabId]
 
+    private val hasPrivateProfile: Boolean
+        get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
+    /** Gives a private WebView its own cookies, storage and cache. Must run before the WebView is used. */
+    private fun usePrivateProfile(webView: WebView) {
+        if (!hasPrivateProfile) return
+        if (!privateProfilePrepared) {
+            privateProfilePrepared = true
+            try {
+                // Left behind if the app was killed with private tabs open
+                ProfileStore.getInstance().deleteProfile(PRIVATE_PROFILE)
+            } catch (_: IllegalStateException) {
+                wipePrivateProfile()
+            }
+        }
+        WebViewCompat.setProfile(webView, PRIVATE_PROFILE)
+    }
+
+    private fun wipePrivateProfile() {
+        if (!hasPrivateProfile) return
+        val profile = ProfileStore.getInstance().getProfile(PRIVATE_PROFILE) ?: return
+        profile.cookieManager.removeAllCookies(null)
+        profile.webStorage.deleteAllData()
+        profile.geolocationPermissions.clearAll()
+    }
+
+    private fun cookieManagerFor(isPrivate: Boolean): CookieManager {
+        val profile = if (isPrivate && hasPrivateProfile) {
+            ProfileStore.getInstance().getProfile(PRIVATE_PROFILE)
+        } else null
+        return profile?.cookieManager ?: CookieManager.getInstance()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(tabId: String, isPrivate: Boolean, desktopMode: Boolean): WebView {
         val webView = WebView(context)
+        if (isPrivate) {
+            privateTabIds += tabId
+            usePrivateProfile(webView)
+        }
         // Opaque theme-matched background prevents Chromium buffer-swap flashing
         webView.setBackgroundColor(if (callbacks.isDarkModeEffective()) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -192,7 +242,7 @@ class SafariWebViewManager(
 
         webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
             val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
-            enqueueDownload(url, fileName, mimeType ?: "application/octet-stream", userAgent, contentLength)
+            enqueueDownload(url, fileName, mimeType ?: "application/octet-stream", userAgent, contentLength, isPrivate)
         })
 
         webView.webViewClient = object : WebViewClient() {
@@ -398,6 +448,7 @@ class SafariWebViewManager(
                     return true
                 }
                 val temp = WebView(context)
+                if (isPrivate) usePrivateProfile(temp)
                 temp.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(v: WebView?, req: WebResourceRequest?): Boolean {
                         req?.url?.toString()?.let { callbacks.onOpenNewTab(it, isPrivate, true) }
@@ -463,8 +514,38 @@ class SafariWebViewManager(
                     JsDialogRequest(
                         type = "confirm",
                         message = "\"$host\" would like to use your current location.",
-                        onConfirm = { callback?.invoke(origin, true, false) },
+                        onConfirm = {
+                            callbacks.onRequestSystemPermissions(
+                                listOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            ) { granted -> callback?.invoke(origin, granted.isNotEmpty(), false) }
+                        },
                         onCancel = { callback?.invoke(origin, false, false) }
+                    )
+                )
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                request ?: return
+                val wanted = SitePermissions.supported(request.resources)
+                if (wanted.isEmpty()) {
+                    request.deny()
+                    return
+                }
+                val host = request.origin?.host ?: request.origin.toString()
+                callbacks.onShowJsDialog(
+                    JsDialogRequest(
+                        type = "confirm",
+                        message = "\"$host\" would like to use your ${SitePermissions.describe(wanted)}.",
+                        onConfirm = {
+                            callbacks.onRequestSystemPermissions(wanted.values.toList()) { granted ->
+                                val allowed = SitePermissions.grantable(wanted, granted)
+                                if (allowed.isEmpty()) request.deny() else request.grant(allowed)
+                            }
+                        },
+                        onCancel = { request.deny() }
                     )
                 )
             }
@@ -501,8 +582,10 @@ class SafariWebViewManager(
         val settings = callbacks.getSettings()
         val ws = webView.settings
         ws.javaScriptEnabled = settings.javaScriptEnabled
-        ws.domStorageEnabled = !isPrivate
-        ws.databaseEnabled = !isPrivate
+        // Private pages may use storage once it is isolated and wiped with the last private tab
+        val storageAllowed = !isPrivate || hasPrivateProfile
+        ws.domStorageEnabled = storageAllowed
+        ws.databaseEnabled = storageAllowed
         ws.useWideViewPort = true
         ws.loadWithOverviewMode = true
         ws.layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
@@ -523,7 +606,7 @@ class SafariWebViewManager(
         val dark = callbacks.isDarkModeEffective()
         webView.setBackgroundColor(if (dark) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
 
-        val cookieMgr = CookieManager.getInstance()
+        val cookieMgr = cookieManagerFor(isPrivate)
         cookieMgr.setAcceptCookie(!settings.blockAllCookies)
         cookieMgr.setAcceptThirdPartyCookies(webView, !settings.preventCrossSiteTracking && !settings.blockAllCookies)
 
@@ -551,7 +634,7 @@ class SafariWebViewManager(
             val url = tabUrls[id].orEmpty()
             val host = BrowserUtils.extractHost(url)
             val desktop = callbacks.getDesktopForHost(host, callbacks.getSettings().defaultDesktopMode)
-            applySettingsToWebView(wv, false, desktop)
+            applySettingsToWebView(wv, id in privateTabIds, desktop)
             wv.settings.textZoom = callbacks.getZoomForHost(host)
         }
     }
@@ -820,7 +903,8 @@ class SafariWebViewManager(
         fileName: String,
         mimeType: String = "application/octet-stream",
         userAgent: String? = null,
-        contentLength: Long = 0L
+        contentLength: Long = 0L,
+        isPrivate: Boolean = false
     ) {
         try {
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
@@ -828,20 +912,22 @@ class SafariWebViewManager(
                 setTitle(fileName)
                 setDescription("Safari download")
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                if (canWritePublicDownloads()) {
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                } else {
+                    setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName)
+                }
                 if (!userAgent.isNullOrBlank()) addRequestHeader("User-Agent", userAgent)
-                val cookie = CookieManager.getInstance().getCookie(url)
+                val cookie = cookieManagerFor(isPrivate).getCookie(url)
                 if (!cookie.isNullOrBlank()) addRequestHeader("Cookie", cookie)
             }
-            val sysId = dm?.enqueue(req) ?: -1L
-            val path = "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath}/$fileName"
+            val sysId = checkNotNull(dm) { "No download service" }.enqueue(req)
             callbacks.onDownloadStarted(
                 DownloadItem(
                     fileName = fileName,
                     url = url,
                     mimeType = mimeType,
                     sizeBytes = contentLength.coerceAtLeast(0L),
-                    localPath = path,
                     systemDownloadId = sysId,
                     status = "downloading"
                 )
@@ -858,6 +944,12 @@ class SafariWebViewManager(
             )
         }
     }
+
+    /** Before Android 10 the shared Downloads folder needs a storage permission the user may not have given. */
+    private fun canWritePublicDownloads(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
 
     fun destroyTabWebView(tabId: String) {
         webViews.remove(tabId)?.let { wv ->
@@ -876,12 +968,14 @@ class SafariWebViewManager(
         bottomBackdrops.remove(tabId)
         topBackdrops.remove(tabId)
         fullPageBackdrops.remove(tabId)
+        if (privateTabIds.remove(tabId) && privateTabIds.isEmpty()) wipePrivateProfile()
     }
 
     fun clearAllWebsiteData() {
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
         WebStorage.getInstance().deleteAllData()
+        wipePrivateProfile()
         webViews.values.forEach { wv ->
             wv.clearCache(true)
             wv.clearHistory()

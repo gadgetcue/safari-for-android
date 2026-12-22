@@ -2,7 +2,10 @@ package com.ios.safari.engine
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.View
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -30,8 +33,10 @@ import com.ios.safari.data.StartPageConfig
 import com.ios.safari.data.TabGroup
 import com.ios.safari.data.TabItem
 import com.ios.safari.util.BrowserUtils
+import com.ios.safari.util.SpeechChunker
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executors
 
 enum class SafariSheet {
     NONE, BOOKMARKS, PAGE_MENU, SHARE, PRIVACY_REPORT, DOWNLOADS,
@@ -45,12 +50,17 @@ class SafariController(
     private val onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -> Unit,
     private val onExitFullscreen: () -> Unit,
     private val onRequestBiometric: ((Boolean) -> Unit) -> Unit,
+    private val onRequestPermissions: (List<String>, (Set<String>) -> Unit) -> Unit,
     private val onSystemShare: (String, String) -> Unit,
     private val onToast: (String) -> Unit
 ) : SafariWebViewCallbacks {
 
     private val store = SafariStore(context)
     val webViewManager = SafariWebViewManager(context, this)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val downloadTracker = DownloadTracker(context)
+    private val downloadExecutor = Executors.newSingleThreadExecutor()
+    private val downloadPoll = Runnable { pollDownloads() }
 
     var persistedState by mutableStateOf(store.load())
         private set
@@ -81,11 +91,22 @@ class SafariController(
 
     // Text-to-Speech (Listen to Page)
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var speechChunks: List<String> = emptyList()
+    private var speechIndex = 0
+    // Bumped whenever speech starts or stops, so callbacks from earlier speech are ignored
+    private var speechSession = 0
     var isSpeaking by mutableStateOf(false)
     var speechRate by mutableFloatStateOf(1.0f)
 
     // Dialogs & overlays
-    var jsDialog by mutableStateOf<JsDialogRequest?>(null)
+    private val queuedDialogs = ArrayDeque<JsDialogRequest>()
+    private var currentDialog by mutableStateOf<JsDialogRequest?>(null)
+    var jsDialog: JsDialogRequest?
+        get() = currentDialog
+        set(value) {
+            currentDialog = value ?: queuedDialogs.removeFirstOrNull()
+        }
     var contextMenuTarget by mutableStateOf<ContextMenuTarget?>(null)
     var historyStackIsForward by mutableStateOf(false)
     var isPrivateLocked by mutableStateOf(false)
@@ -105,10 +126,8 @@ class SafariController(
     val suggestions = mutableStateListOf<String>()
 
     init {
-        if (persistedState.isPrivateMode && persistedState.settings.requireBiometricForPrivate) {
-            isPrivateLocked = true
-        }
         applyAutoClosePolicy()
+        scheduleDownloadPoll(0L)
     }
 
     @get:JvmName("safariSettings")
@@ -143,13 +162,16 @@ class SafariController(
         }
 
     private fun updateState(save: Boolean = true, transform: (PersistedSafariState) -> PersistedSafariState) {
+        val wasPrivate = persistedState.isPrivateMode
         val next = transform(persistedState)
         persistedState = next
-        if (save) {
-            // Strip private tabs if user has biometric lock enabled when persisting? Keep tabs in memory;
-            // we still save normal state cleanly.
-            store.save(next)
+        // Every route into Private Browsing starts locked; only a successful unlock clears it
+        if (!next.isPrivateMode) {
+            isPrivateLocked = false
+        } else if (!wasPrivate && next.settings.requireBiometricForPrivate) {
+            isPrivateLocked = true
         }
+        if (save) store.save(next)
     }
 
     // --- Tab & Navigation Operations ---
@@ -318,7 +340,10 @@ class SafariController(
         showUndoCloseBanner = false
         lastClosedTab = null
         updateState { state ->
-            state.copy(tabs = state.tabs + tab, activeTabId = tab.id, isPrivateMode = tab.isPrivate)
+            state.copy(tabs = state.tabs + tab, activeTabId = tab.id,
+                isPrivateMode = tab.isPrivate,
+                activeGroupId = if (tab.isPrivate) state.activeGroupId else tab.groupId
+            )
         }
         if (!tab.isStartPage) {
             webViewManager.loadUrl(tab.id, tab.url, tab.isPrivate, tab.isDesktopMode)
@@ -385,14 +410,13 @@ class SafariController(
         if (enable && settings.requireBiometricForPrivate) {
             onRequestBiometric { success ->
                 if (success) {
-                    isPrivateLocked = false
                     performPrivateSwitch(true)
+                    isPrivateLocked = false
                 } else {
                     onToast("Authentication required for Private Browsing")
                 }
             }
         } else {
-            isPrivateLocked = false
             performPrivateSwitch(enable)
         }
     }
@@ -545,23 +569,6 @@ class SafariController(
             stopSpeaking()
             return
         }
-        val startSpeakingBlock: (String) -> Unit = { text ->
-            val clean = text.take(3800)
-            if (tts == null) {
-                tts = TextToSpeech(context) { status ->
-                    if (status == TextToSpeech.SUCCESS) {
-                        tts?.language = Locale.getDefault()
-                        tts?.setSpeechRate(speechRate)
-                        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "safari_reader")
-                        isSpeaking = true
-                    }
-                }
-            } else {
-                tts?.setSpeechRate(speechRate)
-                tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "safari_reader")
-                isSpeaking = true
-            }
-        }
         val currentArticle = readerArticle
         if (currentArticle != null) {
             val fullText = buildString {
@@ -570,7 +577,7 @@ class SafariController(
                     append(it.text).append(". ")
                 }
             }
-            startSpeakingBlock(fullText)
+            startSpeaking(fullText)
         } else {
             webViewManager.extractReaderArticle(activeTab.id) { extracted ->
                 if (extracted != null && extracted.blocks.isNotEmpty()) {
@@ -579,7 +586,7 @@ class SafariController(
                         append(extracted.title).append(". ")
                         extracted.blocks.filter { it.text.isNotBlank() }.forEach { append(it.text).append(". ") }
                     }
-                    startSpeakingBlock(fullText)
+                    startSpeaking(fullText)
                 } else {
                     onToast("No readable text found")
                 }
@@ -591,10 +598,66 @@ class SafariController(
         val rates = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
         val idx = rates.indexOfFirst { it >= speechRate - 0.01f }.coerceAtLeast(0)
         speechRate = rates[(idx + 1) % rates.size]
-        tts?.setSpeechRate(speechRate)
+        // The engine fixes the rate when text is queued, so queue the rest again
+        if (isSpeaking) speakFrom(speechIndex)
+    }
+
+    private fun startSpeaking(text: String) {
+        speechChunks = SpeechChunker.split(text)
+        if (speechChunks.isEmpty()) return
+        speechIndex = 0
+        isSpeaking = true
+        if (tts != null) {
+            if (ttsReady) speakFrom(0)
+            return
+        }
+        tts = TextToSpeech(context) { status ->
+            mainHandler.post {
+                if (status == TextToSpeech.SUCCESS) {
+                    ttsReady = true
+                    tts?.language = Locale.getDefault()
+                    tts?.setOnUtteranceProgressListener(speechListener)
+                    if (isSpeaking) speakFrom(speechIndex)
+                } else {
+                    tts?.shutdown()
+                    tts = null
+                    isSpeaking = false
+                    onToast("Listen to Page is unavailable")
+                }
+            }
+        }
+    }
+
+    private fun speakFrom(index: Int) {
+        if (!ttsReady) return
+        val engine = tts ?: return
+        val session = ++speechSession
+        engine.setSpeechRate(speechRate)
+        for (i in index..speechChunks.lastIndex) {
+            val mode = if (i == index) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            engine.speak(speechChunks[i], mode, null, "$session:$i")
+        }
+    }
+
+    private val speechListener = object : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) = onSpeechEvent(utteranceId) { speechIndex = it }
+
+        override fun onDone(utteranceId: String?) = onSpeechEvent(utteranceId) {
+            if (it == speechChunks.lastIndex) isSpeaking = false
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onError(utteranceId: String?) = onSpeechEvent(utteranceId) { stopSpeaking() }
+    }
+
+    private fun onSpeechEvent(utteranceId: String?, action: (Int) -> Unit) {
+        val (session, index) = utteranceId?.split(':')?.mapNotNull { it.toIntOrNull() }
+            ?.takeIf { it.size == 2 } ?: return
+        mainHandler.post { if (session == speechSession) action(index) }
     }
 
     fun stopSpeaking() {
+        speechSession++
         tts?.stop()
         isSpeaking = false
     }
@@ -805,11 +868,54 @@ class SafariController(
     }
 
     fun deleteDownload(id: String) {
+        persistedState.downloads.firstOrNull { it.id == id && it.isActive }
+            ?.let { downloadTracker.cancel(it.systemDownloadId) }
         updateState { state -> state.copy(downloads = state.downloads.filterNot { it.id == id }) }
     }
 
+    /** Clears finished downloads. Unfinished ones stay so they can still be followed or cancelled. */
     fun clearDownloads() {
-        updateState { state -> state.copy(downloads = emptyList()) }
+        updateState { state -> state.copy(downloads = state.downloads.filter { it.isActive }) }
+    }
+
+    fun retryDownload(item: DownloadItem) {
+        deleteDownload(item.id)
+        webViewManager.enqueueDownload(
+            url = item.url,
+            fileName = item.fileName,
+            mimeType = item.mimeType,
+            userAgent = SafariWebViewManager.MOBILE_USER_AGENT,
+            contentLength = item.sizeBytes,
+            isPrivate = isPrivateMode
+        )
+    }
+
+    private fun scheduleDownloadPoll(delayMs: Long = 700L) {
+        mainHandler.removeCallbacks(downloadPoll)
+        if (persistedState.downloads.any { it.isActive }) mainHandler.postDelayed(downloadPoll, delayMs)
+    }
+
+    private fun pollDownloads() {
+        val ids = persistedState.downloads.filter { it.isActive }.map { it.systemDownloadId }
+        if (ids.isEmpty() || downloadExecutor.isShutdown) return
+        downloadExecutor.execute {
+            val snapshots = downloadTracker.query(ids)
+            mainHandler.post {
+                if (snapshots != null) applyDownloadSnapshots(ids.toSet(), snapshots)
+                scheduleDownloadPoll()
+            }
+        }
+    }
+
+    private fun applyDownloadSnapshots(ids: Set<Long>, snapshots: Map<Long, DownloadSnapshot>) {
+        val before = persistedState.downloads
+        val after = DownloadTracker.merge(before, ids, snapshots)
+        if (after == before) return
+        val finished = after.filter { now -> !now.isActive && before.any { it.id == now.id && it.isActive } }
+        updateState(save = finished.isNotEmpty()) { it.copy(downloads = after) }
+        finished.lastOrNull()?.let {
+            onToast(if (it.status == "completed") "Downloaded ${it.fileName}" else "Couldn't download ${it.fileName}")
+        }
     }
 
     // --- Settings Updates ---
@@ -997,7 +1103,8 @@ class SafariController(
     }
 
     override fun onTrackerBlocked(tabId: String, pageHost: String, trackerHost: String, category: String) {
-        updateState(save = true) { state ->
+        if (persistedState.tabs.any { it.id == tabId && it.isPrivate }) return
+        updateState { state ->
             state.copy(
                 privacyRecords = (state.privacyRecords + PrivacyRecord(pageHost, trackerHost, category)).takeLast(1200)
             )
@@ -1023,7 +1130,7 @@ class SafariController(
     }
 
     override fun onShowJsDialog(request: JsDialogRequest) {
-        jsDialog = request
+        if (currentDialog == null) currentDialog = request else queuedDialogs.addLast(request)
     }
 
     override fun onShowContextMenu(target: ContextMenuTarget) {
@@ -1031,13 +1138,22 @@ class SafariController(
     }
 
     override fun onDownloadStarted(item: DownloadItem) {
-        recentDownloadCount.intValue += 1
         updateState { state -> state.copy(downloads = listOf(item) + state.downloads) }
-        onToast("Downloading ${item.fileName}")
+        if (item.isActive) {
+            recentDownloadCount.intValue += 1
+            onToast("Downloading ${item.fileName}")
+            scheduleDownloadPoll()
+        } else {
+            onToast("Couldn't download ${item.fileName}")
+        }
     }
 
     override fun onShowFileChooser(callback: ValueCallback<Array<Uri>>, acceptTypes: Array<String>) {
         onPickFile(callback, acceptTypes)
+    }
+
+    override fun onRequestSystemPermissions(permissions: List<String>, onResult: (Set<String>) -> Unit) {
+        onRequestPermissions(permissions, onResult)
     }
 
     override fun onShowFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback) {
@@ -1057,9 +1173,21 @@ class SafariController(
         selectedDistractionSelector = selector
     }
 
+    /** Called when the app leaves the screen. */
+    fun onAppBackgrounded() {
+        if (isPrivateMode && settings.requireBiometricForPrivate) {
+            isPrivateLocked = true
+            onExitFullscreen()
+        }
+        store.flush()
+    }
+
     fun shutdown() {
         stopSpeaking()
         tts?.shutdown()
+        mainHandler.removeCallbacks(downloadPoll)
+        downloadExecutor.shutdown()
         webViewManager.destroyAll()
+        store.close()
     }
 }

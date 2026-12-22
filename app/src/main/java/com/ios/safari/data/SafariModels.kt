@@ -128,9 +128,11 @@ data class DownloadItem(
     val downloadedBytes: Long = 0L,
     val localPath: String = "",
     val systemDownloadId: Long = -1L,
-    val status: String = "completed", // downloading, completed, failed
+    val status: String = "completed", // downloading, paused, completed, failed
     val createdAt: Long = System.currentTimeMillis()
-)
+) {
+    val isActive: Boolean get() = status == "downloading" || status == "paused"
+}
 
 @Serializable
 data class PrivacyRecord(

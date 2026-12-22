@@ -150,25 +150,7 @@ fun TabOverviewScreen(
 
         Box(modifier = Modifier.fillMaxSize().background(bg)) {
             if (isPrivateMode && isPrivateLocked) {
-                Box(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 80.dp), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.padding(32.dp)
-                    ) {
-                        Box(modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x26FFFFFF)), contentAlignment = Alignment.Center) {
-                            SafariGlyph(SafariIcon.FaceId, Color.White, size = 40.dp)
-                        }
-                        Text("Private Browsing is Locked", style = SafariTypography.title2, color = Color.White)
-                        Text("Unlock with biometrics or device credentials to view your private tabs.", style = SafariTypography.subheadline, color = Color(0xB3EBEBF5))
-                        Box(
-                            modifier = Modifier.clip(CircleShape).background(Color.White).iosBounceClick { onUnlockPrivate() }.padding(horizontal = 28.dp, vertical = 12.dp)
-                        ) {
-                            Text("Unlock", color = Color.Black, style = SafariTypography.headline)
-                        }
-                        Text("Switch to Tabs", color = Color(0xFF0A84FF), style = SafariTypography.subheadline.copy(fontWeight = FontWeight.Medium), modifier = Modifier.iosBounceClick { onExitPrivate() })
-                    }
-                }
+                PrivateLockedContent(onUnlock = onUnlockPrivate, onExitPrivate = onExitPrivate)
             } else {
                 val pinnedTabs = remember(tabs) { tabs.filter { it.isPinned } }
                 val groupedTopics = remember(tabs) { TabTopicCategorizer.groupByTopic(tabs.filter { !it.isPinned }) }
@@ -561,6 +543,30 @@ private fun TabOverviewCard(
             DropdownMenuItem(text = { Text(if (tab.isPinned) "Unpin Tab" else "Pin Tab", color = colors.label) }, onClick = { showMenu = false; onTogglePin() })
             DropdownMenuItem(text = { Text("Duplicate Tab", color = colors.label) }, onClick = { showMenu = false; onDuplicate() })
             DropdownMenuItem(text = { Text("Close Tab", color = colors.destructive) }, onClick = { showMenu = false; onClose() })
+        }
+    }
+}
+
+/** Shown in place of private tabs and pages until the user proves who they are. */
+@Composable
+fun PrivateLockedContent(onUnlock: () -> Unit, onExitPrivate: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 80.dp), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(32.dp)
+        ) {
+            Box(modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x26FFFFFF)), contentAlignment = Alignment.Center) {
+                SafariGlyph(SafariIcon.FaceId, Color.White, size = 40.dp)
+            }
+            Text("Private Browsing is Locked", style = SafariTypography.title2, color = Color.White)
+            Text("Unlock with biometrics or device credentials to view your private tabs.", style = SafariTypography.subheadline, color = Color(0xB3EBEBF5))
+            Box(
+                modifier = Modifier.clip(CircleShape).background(Color.White).iosBounceClick { onUnlock() }.padding(horizontal = 28.dp, vertical = 12.dp)
+            ) {
+                Text("Unlock", color = Color.Black, style = SafariTypography.headline)
+            }
+            Text("Switch to Tabs", color = Color(0xFF0A84FF), style = SafariTypography.subheadline.copy(fontWeight = FontWeight.Medium), modifier = Modifier.iosBounceClick { onExitPrivate() })
         }
     }
 }

@@ -1033,10 +1033,17 @@ fun DownloadsSheetContent(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(dl.fileName, style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        "${BrowserUtils.formatFileSize(dl.sizeBytes)} • ${dl.status.replaceFirstChar { it.uppercase() }}",
+                                        BrowserUtils.describeDownload(dl),
                                         style = SafariTypography.caption,
                                         color = colors.secondaryLabel
                                     )
+                                    if (dl.isActive && dl.sizeBytes > 0L) {
+                                        val fraction = (dl.downloadedBytes.toFloat() / dl.sizeBytes).coerceIn(0f, 1f)
+                                        Spacer(Modifier.height(6.dp))
+                                        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.18f))) {
+                                            Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(colors.accent))
+                                        }
+                                    }
                                 }
                                 SafariGlyph(
                                     SafariIcon.Trash,

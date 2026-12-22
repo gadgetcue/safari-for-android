@@ -82,6 +82,7 @@ import com.ios.safari.ui.sheets.BookmarkEditorSheetContent
 import com.ios.safari.ui.sheets.BookmarksSheetContent
 import com.ios.safari.ui.sheets.ClearHistorySheetContent
 import com.ios.safari.ui.sheets.CustomizeStartPageSheetContent
+import com.ios.safari.ui.screens.PrivateLockedContent
 import com.ios.safari.ui.sheets.DownloadsSheetContent
 import com.ios.safari.ui.sheets.FloatingPageMenuPopover
 import com.ios.safari.ui.sheets.HistoryStackSheetContent
@@ -167,6 +168,7 @@ fun SafariBrowserApp(
         // Smart Android back navigation
         BackHandler(enabled = true) {
             when {
+                controller.isPrivateLocked -> controller.switchToPrivateMode(false)
                 controller.contextMenuTarget != null -> controller.contextMenuTarget = null
                 controller.jsDialog != null -> {
                     controller.jsDialog?.onCancel?.invoke()
@@ -773,7 +775,13 @@ fun SafariBrowserApp(
 
                     SafariSheet.DOWNLOADS -> DownloadsSheetContent(
                         downloads = state.downloads,
-                        onOpenDownload = onOpenDownload,
+                        onOpenDownload = { item ->
+                            when {
+                                item.isActive -> Unit
+                                item.status == "failed" -> controller.retryDownload(item)
+                                else -> onOpenDownload(item)
+                            }
+                        },
                         onDeleteDownload = { controller.deleteDownload(it) },
                         onClearAll = { controller.clearDownloads() },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }
@@ -889,8 +897,8 @@ fun SafariBrowserApp(
                     },
                     onDownloadImage = {
                         val imgUrl = ctxTarget.imageUrl ?: ctxTarget.url
-                        val name = imgUrl.substringAfterLast('/').substringBefore('?').ifBlank { "safari_image.jpg" }
-                        controller.webViewManager.enqueueDownload(imgUrl, name, "image/*")
+                        val name = android.webkit.URLUtil.guessFileName(imgUrl, null, "image/*")
+                        controller.webViewManager.enqueueDownload(imgUrl, name, "image/*", isPrivate = controller.isPrivateMode)
                         controller.contextMenuTarget = null
                     },
                     onDismiss = { controller.contextMenuTarget = null }
@@ -936,6 +944,25 @@ fun SafariBrowserApp(
                         }
                     } else null
                 )
+            }
+
+            // 11. Private Browsing lock, above everything a private tab could show
+            if (controller.isPrivateLocked) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(androidx.compose.ui.graphics.Color(0xFF141418))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                ) {
+                    PrivateLockedContent(
+                        onUnlock = { controller.unlockPrivateTabs() },
+                        onExitPrivate = { controller.switchToPrivateMode(false) }
+                    )
+                }
             }
         }
         }

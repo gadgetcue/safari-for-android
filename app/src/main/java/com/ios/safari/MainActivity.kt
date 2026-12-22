@@ -1,9 +1,11 @@
 package com.ios.safari
 
+import android.app.DownloadManager
 import android.app.SearchManager
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.view.View
@@ -66,6 +68,32 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private var permissionCallback: ((Set<String>) -> Unit)? = null
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val callback = permissionCallback
+        permissionCallback = null
+        callback?.invoke(grantedAmong(result.keys))
+    }
+
+    private fun grantedAmong(permissions: Collection<String>): Set<String> = permissions.filter {
+        ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+    }.toSet()
+
+    private fun requestSystemPermissions(permissions: List<String>, onResult: (Set<String>) -> Unit) {
+        val granted = grantedAmong(permissions)
+        if (granted.size == permissions.size) {
+            onResult(granted)
+            return
+        }
+        // Only one system prompt can be up at a time
+        permissionCallback?.invoke(emptySet())
+        permissionCallback = onResult
+        permissionLauncher.launch(permissions.toTypedArray())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
@@ -79,6 +107,7 @@ class MainActivity : FragmentActivity() {
             onEnterFullscreen = { view, callback -> enterFullscreenVideo(view, callback) },
             onExitFullscreen = { exitFullscreenVideo() },
             onRequestBiometric = { onResult -> promptBiometricUnlock(onResult) },
+            onRequestPermissions = { permissions, onResult -> requestSystemPermissions(permissions, onResult) },
             onSystemShare = { title, url -> shareExternally(title, url) },
             onToast = { msg -> toastMessage.value = msg }
         )
@@ -258,9 +287,13 @@ class MainActivity : FragmentActivity() {
 
     private fun openDownloadedFile(item: DownloadItem) {
         try {
+            val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
             val file = File(item.localPath)
-            if (file.exists()) {
-                val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            val uri = manager.getUriForDownloadedFile(item.systemDownloadId)
+                ?: file.takeIf { it.exists() }?.let {
+                    FileProvider.getUriForFile(this, "${packageName}.fileprovider", it)
+                }
+            if (uri != null) {
                 val openIntent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(uri, item.mimeType.ifBlank { "*/*" })
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -272,6 +305,11 @@ class MainActivity : FragmentActivity() {
         } catch (_: Exception) {
             toastMessage.value = "Unable to open file"
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) controller.onAppBackgrounded()
     }
 
     override fun onDestroy() {

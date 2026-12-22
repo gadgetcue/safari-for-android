@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import com.ios.safari.data.DownloadItem
 import com.ios.safari.data.SearchEngine
 import com.ios.safari.data.TabItem
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +108,16 @@ object BrowserUtils {
         }
         val df = DecimalFormat(if (idx == 0) "#" else "#.#")
         return "${df.format(value)} ${units[idx]}"
+    }
+
+    fun describeDownload(item: DownloadItem): String {
+        val done = if (item.downloadedBytes > 0L) formatFileSize(item.downloadedBytes) else "0 B"
+        return when (item.status) {
+            "downloading" -> if (item.sizeBytes > 0L) "$done of ${formatFileSize(item.sizeBytes)}" else "$done downloaded"
+            "paused" -> "Waiting • $done"
+            "failed" -> "Failed • Tap to try again"
+            else -> formatFileSize(item.sizeBytes)
+        }
     }
 
     fun formatDayBucket(timestamp: Long): String {

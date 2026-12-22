@@ -4,6 +4,9 @@ import android.content.Context
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class SafariStore(private val context: Context) {
 
@@ -12,6 +15,11 @@ class SafariStore(private val context: Context) {
         prettyPrint = false
         encodeDefaults = true
     }
+
+    private val writer = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "safari-store").apply { isDaemon = true }
+    }
+    private val pending = AtomicReference<PersistedSafariState?>(null)
 
     private val stateFile: File
         get() = File(context.filesDir, "safari_state_v1.json")
@@ -23,16 +31,34 @@ class SafariStore(private val context: Context) {
             } else {
                 val raw = stateFile.readText()
                 val decoded = json.decodeFromString<PersistedSafariState>(raw)
-                ensureMinimumState(decoded)
+                ensureMinimumState(withoutPrivateTabs(decoded))
             }
         } catch (_: Exception) {
             createDefaultState()
         }
     }
 
+    /** Queues a write off the main thread. Bursts of changes collapse into one write of the latest state. */
     fun save(state: PersistedSafariState) {
+        if (pending.getAndSet(state) == null && !writer.isShutdown) {
+            writer.schedule(::flush, SAVE_DELAY_MS, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /** Writes any queued state now. */
+    @Synchronized
+    fun flush() {
+        pending.getAndSet(null)?.let(::write)
+    }
+
+    fun close() {
+        flush()
+        writer.shutdown()
+    }
+
+    private fun write(state: PersistedSafariState) {
         try {
-            val cleaned = state.copy(
+            val cleaned = withoutPrivateTabs(state).copy(
                 history = state.history.take(500),
                 privacyRecords = state.privacyRecords.takeLast(1200),
                 closedTabs = state.closedTabs.take(30),
@@ -69,6 +95,7 @@ class SafariStore(private val context: Context) {
         return state.copy(
             tabs = tabs,
             activeTabId = activeTabId,
+            activeGroupId = tabs.first { it.id == activeTabId }.groupId,
             tabGroups = groups,
             bookmarkFolders = folders
         )
@@ -91,6 +118,17 @@ class SafariStore(private val context: Context) {
     }
 
     companion object {
+        private const val SAVE_DELAY_MS = 400L
+
+        /** Private tabs live in memory only, so their addresses never reach the state file or a backup of it. */
+        fun withoutPrivateTabs(state: PersistedSafariState): PersistedSafariState {
+            val normal = state.tabs.filterNot { it.isPrivate }
+            val active = normal.firstOrNull { it.id == state.activeTabId }
+                ?: normal.lastOrNull { it.groupId == state.activeGroupId }
+                ?: normal.lastOrNull()
+            return state.copy(tabs = normal, activeTabId = active?.id.orEmpty(), isPrivateMode = false)
+        }
+
         fun defaultFolders(): List<BookmarkFolder> = listOf(
             BookmarkFolder(BookmarkItem.FAVORITES_FOLDER_ID, "Favorites", isSystem = true),
             BookmarkFolder(BookmarkItem.ROOT_FOLDER_ID, "General", isSystem = true)

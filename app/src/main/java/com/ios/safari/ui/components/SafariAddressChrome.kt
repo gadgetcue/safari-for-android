@@ -297,7 +297,7 @@ fun SafariAddressChrome(
                             .condensedLightPress(glowColor = colors.accent)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
+                                indication = com.ios.safari.ui.components.IosIndication.Capsule,
                                 onClick = onAddressTap
                             )
                     ) {

@@ -146,7 +146,7 @@ fun LiquidGlassCircleButton(
         modifier = modifier
             .liquidPress(enabled, grow = 1.12f)
             .size(size)
-            .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center, content = content)
     }
@@ -176,7 +176,7 @@ fun Modifier.iosBounceClick(
         .clickable(
             enabled = enabled,
             interactionSource = interactionSource,
-            indication = null,
+            indication = androidx.compose.foundation.LocalIndication.current,
             onClick = onClick
         )
 }
@@ -208,7 +208,7 @@ fun IosToggleSwitch(
             .background(trackColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null
+                indication = androidx.compose.foundation.LocalIndication.current
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onCheckedChange(!checked)
@@ -299,7 +299,7 @@ fun IosSegmentedControl(
                         .fillMaxSize()
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = null
+                            indication = androidx.compose.foundation.LocalIndication.current
                         ) {
                             if (idx != selectedIndex) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

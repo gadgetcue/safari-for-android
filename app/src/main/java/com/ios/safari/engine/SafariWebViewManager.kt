@@ -596,7 +596,8 @@ class SafariWebViewManager(
 
         // Force algorithmic darkening where supported when Dark Mode is active
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            WebSettingsCompat.setAlgorithmicDarkeningAllowed(ws, dark)
+            // Some WebViews report the feature and then refuse it; darkening is not worth a crash
+            runCatching { WebSettingsCompat.setAlgorithmicDarkeningAllowed(ws, dark) }
         }
     }
 

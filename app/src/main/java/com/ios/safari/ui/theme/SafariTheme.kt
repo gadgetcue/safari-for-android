@@ -313,6 +313,7 @@ fun ProvideSafariTheme(
 
     CompositionLocalProvider(
         LocalSafariColors provides tinted,
+        androidx.compose.foundation.LocalIndication provides com.ios.safari.ui.components.IosIndication(),
         androidx.compose.ui.platform.LocalDensity provides clampedDensity
     ) {
         content()

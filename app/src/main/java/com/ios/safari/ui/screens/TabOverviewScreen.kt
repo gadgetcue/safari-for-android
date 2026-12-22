@@ -476,7 +476,7 @@ private fun TabOverviewCard(
                 .fillMaxWidth()
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
+                    indication = androidx.compose.foundation.LocalIndication.current,
                     onClick = onSelect,
                     onLongClick = { showMenu = true }
                 ),

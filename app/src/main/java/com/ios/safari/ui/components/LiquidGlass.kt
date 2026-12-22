@@ -56,6 +56,8 @@ fun GlassPlate(source: View, tint: Color, cornerRadiusDp: Float, modifier: Modif
                 enablePressEffect = false
                 collectFrameStats = false
                 enableSensorHighlight = true
+                // The pre-lens fallback for colour fringing fails to compile on some renderers and throws while drawing
+                enableChromaticAberration = false
                 enableDynamicBackground = true
             }
         },

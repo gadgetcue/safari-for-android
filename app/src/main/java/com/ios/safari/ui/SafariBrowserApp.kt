@@ -197,9 +197,12 @@ fun SafariBrowserApp(
             "top" -> 72.dp + navBarBottom
             else -> 82.dp + navBarBottom
         }
-        // Pure Compose sibling View reference ONLY (NEVER a WebView!)
-        var composeBlurSource by remember { mutableStateOf<java.lang.ref.WeakReference<android.view.View>?>(null) }
-        val glassSource = if (settings.glassBlurEnabled && com.ios.safari.ui.components.liquidGlassSupported) composeBlurSource else null
+        var webGlassSource by remember { mutableStateOf<java.lang.ref.WeakReference<android.view.View>?>(null) }
+        // Only ever a plain View around a web page. Letting glass draw a Compose view crashes with
+        // "Recording currently in progress" as soon as anything on it changes.
+        val glassSource = if (!activeTab.isStartPage && settings.glassBlurEnabled && com.ios.safari.ui.components.liquidGlassSupported) {
+            webGlassSource
+        } else null
 
         androidx.compose.runtime.CompositionLocalProvider(
             com.ios.safari.ui.components.LocalGlassSource provides glassSource
@@ -211,79 +214,52 @@ fun SafariBrowserApp(
         ) {
             // 1. Primary Content Area: Dedicated sibling View for pure Compose live blur (zero WebView flashing!)
             if (activeTab.isStartPage) {
-                val homeTopPad = topChromePad
-                val homeBottomPad = bottomChromePad
-                val currentColors = colors
-                val currentDensity = androidx.compose.ui.platform.LocalDensity.current
-                val latestColors = androidx.compose.runtime.rememberUpdatedState(currentColors)
-                val latestDensity = androidx.compose.runtime.rememberUpdatedState(currentDensity)
-                val latestTopPad = androidx.compose.runtime.rememberUpdatedState(homeTopPad)
-                val latestBottomPad = androidx.compose.runtime.rememberUpdatedState(homeBottomPad)
-                val latestStatusBarTop = androidx.compose.runtime.rememberUpdatedState(statusBarTop)
-                AndroidView(
+                // Part of this composition on purpose: glass cannot sample Compose content without crashing
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .let { if (isVerticalLayout) it.padding(start = 66.dp) else it },
-                    factory = { ctx ->
-                        androidx.compose.ui.platform.ComposeView(ctx).also { cv ->
-                            if (composeBlurSource?.get() !== cv) {
-                                composeBlurSource = java.lang.ref.WeakReference(cv)
-                            }
-                            cv.setContent {
-                                val st = controller.persistedState
-                                androidx.compose.runtime.CompositionLocalProvider(
-                                    com.ios.safari.ui.theme.LocalSafariColors provides latestColors.value,
-                                    androidx.compose.ui.platform.LocalDensity provides latestDensity.value
-                                ) {
-                                    SafariHomeHub(
-                                        selectedSegment = controller.homeSegment,
-                                        onSelectSegment = { controller.homeSegment = it },
-                                        config = st.settings.startPage,
-                                        isPrivate = controller.isPrivateMode,
-                                        groupName = controller.activeGroupName,
-                                        tabGroups = st.tabGroups,
-                                        allTabs = st.tabs,
-                                        bookmarks = st.bookmarks,
-                                        folders = st.bookmarkFolders,
-                                        readingList = st.readingList,
-                                        history = st.history,
-                                        closedTabs = st.closedTabs,
-                                        trackersBlocked = controller.trackersBlockedLast7Days.size,
-                                        faviconsByHost = controller.webViewManager.faviconsByHost,
-                                        topContentPadding = latestTopPad.value,
-                                        bottomContentPadding = latestBottomPad.value,
-                                        statusBarTopPadding = latestStatusBarTop.value,
-                                        showTopSegmentPill = false,
-                                        onOpenUrl = { controller.openUrlInActiveTab(it) },
-                                        onAddFavorite = {
-                                            controller.editingBookmark = BookmarkItem(title = "", url = "", isFavorite = true)
-                                            controller.activeSheet = SafariSheet.ADD_BOOKMARK
-                                        },
-                                        onEditFavorite = { bm ->
-                                            controller.editingBookmark = bm
-                                            controller.activeSheet = SafariSheet.EDIT_FAVORITE
-                                        },
-                                        onDeleteBookmark = { controller.deleteBookmark(it) },
-                                        onToggleReadingRead = { controller.toggleReadingListRead(it) },
-                                        onDeleteReadingItem = { controller.deleteReadingListItem(it) },
-                                        onDeleteHistoryItem = { controller.deleteHistoryItem(it) },
-                                        onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
-                                        onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
-                                        onSelectTabGroup = { controller.selectTabGroup(it) },
-                                        onRestoreClosedTab = { controller.restoreClosedTab(it) },
-                                        onOpenCustomize = { controller.activeSheet = SafariSheet.CUSTOMIZE_START },
-                                        onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS }
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    update = { cv ->
-                        if (composeBlurSource?.get() !== cv) {
-                            composeBlurSource = java.lang.ref.WeakReference(cv)
-                        }
-                    }
-                )
+                        .let { if (isVerticalLayout) it.padding(start = 66.dp) else it }
+                ) {
+                    SafariHomeHub(
+                                            selectedSegment = controller.homeSegment,
+                                            onSelectSegment = { controller.homeSegment = it },
+                                            config = state.settings.startPage,
+                                            isPrivate = controller.isPrivateMode,
+                                            groupName = controller.activeGroupName,
+                                            tabGroups = state.tabGroups,
+                                            allTabs = state.tabs,
+                                            bookmarks = state.bookmarks,
+                                            folders = state.bookmarkFolders,
+                                            readingList = state.readingList,
+                                            history = state.history,
+                                            closedTabs = state.closedTabs,
+                                            trackersBlocked = controller.trackersBlockedLast7Days.size,
+                                            faviconsByHost = controller.webViewManager.faviconsByHost,
+                                            topContentPadding = topChromePad,
+                                            bottomContentPadding = bottomChromePad,
+                                            statusBarTopPadding = statusBarTop,
+                                            showTopSegmentPill = false,
+                                            onOpenUrl = { controller.openUrlInActiveTab(it) },
+                                            onAddFavorite = {
+                                                controller.editingBookmark = BookmarkItem(title = "", url = "", isFavorite = true)
+                                                controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                                            },
+                                            onEditFavorite = { bm ->
+                                                controller.editingBookmark = bm
+                                                controller.activeSheet = SafariSheet.EDIT_FAVORITE
+                                            },
+                                            onDeleteBookmark = { controller.deleteBookmark(it) },
+                                            onToggleReadingRead = { controller.toggleReadingListRead(it) },
+                                            onDeleteReadingItem = { controller.deleteReadingListItem(it) },
+                                            onDeleteHistoryItem = { controller.deleteHistoryItem(it) },
+                                            onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
+                                            onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
+                                            onSelectTabGroup = { controller.selectTabGroup(it) },
+                                            onRestoreClosedTab = { controller.restoreClosedTab(it) },
+                                            onOpenCustomize = { controller.activeSheet = SafariSheet.CUSTOMIZE_START },
+                                            onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS }
+                                        )
+                }
                 // Hoisted sibling Top 4-icon Liquid Glass pill so it gets REAL live scroll-reactive GPU blur!
                 if (!controller.showTabOverview && !controller.isEditingAddress) {
                     com.ios.safari.ui.screens.TopHomeSegmentPill(
@@ -326,7 +302,7 @@ fun SafariBrowserApp(
                                 // The glass samples this wrapper, which lets the library cache the WebView beneath it
                                 android.widget.FrameLayout(ctx).also { holder ->
                                     holder.addView(wv, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                                    composeBlurSource = java.lang.ref.WeakReference(holder)
+                                    webGlassSource = java.lang.ref.WeakReference(holder)
                                 }
                             },
                             update = { _ -> }

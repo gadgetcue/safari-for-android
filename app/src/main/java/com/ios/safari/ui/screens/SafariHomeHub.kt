@@ -1,0 +1,948 @@
+package com.ios.safari.ui.screens
+
+import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ios.safari.data.BookmarkFolder
+import com.ios.safari.data.BookmarkItem
+import com.ios.safari.data.ClosedTabItem
+import com.ios.safari.data.HistoryItem
+import com.ios.safari.data.ReadingListItem
+import com.ios.safari.data.StartPageConfig
+import com.ios.safari.data.TabGroup
+import com.ios.safari.data.TabItem
+import com.ios.safari.ui.components.IosDivider
+import com.ios.safari.ui.components.LiquidGlassCircleButton
+import com.ios.safari.ui.components.LiquidGlassSurface
+import com.ios.safari.ui.components.SafariWallpaperBackground
+import com.ios.safari.ui.components.SiteMonogramAvatar
+import com.ios.safari.ui.components.iosBounceClick
+import com.ios.safari.ui.icons.SafariGlyph
+import com.ios.safari.ui.icons.SafariIcon
+import com.ios.safari.ui.theme.SafariMotion
+import com.ios.safari.ui.theme.SafariTheme
+import com.ios.safari.ui.theme.SafariTypography
+import com.ios.safari.util.BrowserUtils
+import kotlin.math.roundToInt
+
+/**
+ * Pixel-faithful iOS 27.3 Safari Unified Home Hub matching reference screenshots:
+ *  - photo-8.png: Start Page (Grid icon active) — Favorites + Recently Viewed Tab Group cards + Edit pill
+ *  - photo-7.png: Bookmarks (Book icon active) — Topics fanned stacks + Recently Saved preview cards + Folders + Bookmarks
+ *  - photo-6.png: Reading List (Glasses icon active) — Topics fanned stacks + Recently Saved rich cards
+ *  - photo-5.png: History (Clock icon active) — Collapsible This Afternoon / This Morning / Earlier cards
+ *
+ * All 4 screens share the exact TOP full-width Liquid Glass 4-icon segmented pill!
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SafariHomeHub(
+    selectedSegment: Int, // 0=Grid, 1=Bookmarks, 2=Reading List, 3=History
+    onSelectSegment: (Int) -> Unit,
+    config: StartPageConfig,
+    isPrivate: Boolean,
+    groupName: String,
+    tabGroups: List<TabGroup>,
+    allTabs: List<TabItem>,
+    bookmarks: List<BookmarkItem>,
+    folders: List<BookmarkFolder>,
+    readingList: List<ReadingListItem>,
+    history: List<HistoryItem>,
+    closedTabs: List<ClosedTabItem>,
+    trackersBlocked: Int,
+    faviconsByHost: Map<String, Bitmap>,
+    topContentPadding: Dp,
+    bottomContentPadding: Dp,
+    statusBarTopPadding: Dp = 0.dp,
+    showTopSegmentPill: Boolean = true,
+    onOpenUrl: (String) -> Unit,
+    onAddFavorite: () -> Unit,
+    onEditFavorite: (BookmarkItem) -> Unit,
+    onDeleteBookmark: (String) -> Unit,
+    onToggleReadingRead: (String) -> Unit,
+    onDeleteReadingItem: (String) -> Unit,
+    onDeleteHistoryItem: (String) -> Unit,
+    onOpenClearHistory: () -> Unit,
+    onOpenPrivacyReport: () -> Unit,
+    onSelectTabGroup: (String) -> Unit,
+    onRestoreClosedTab: (ClosedTabItem) -> Unit,
+    onOpenCustomize: () -> Unit,
+    onOpenTabGroups: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = SafariTheme.colors
+    val highContrastWallpaper = !isPrivate && config.wallpaperId == "obsidian"
+    val primaryText = if (highContrastWallpaper) Color.White else colors.label
+    val contentTopPad = statusBarTopPadding + topContentPadding + 64.dp
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (selectedSegment == 0) {
+            SafariWallpaperBackground(wallpaperId = config.wallpaperId, isPrivate = isPrivate)
+        } else {
+            Box(Modifier.fillMaxSize().background(colors.groupedBackground))
+        }
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Animated content switching between the 4 screens
+            AnimatedContent(
+                targetState = selectedSegment,
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (fadeIn(SafariMotion.quickFade) + slideInHorizontally { it / 6 * dir }) togetherWith
+                        (fadeOut(SafariMotion.quickFade) + slideOutHorizontally { -it / 6 * dir })
+                },
+                label = "homeHubSegment",
+                modifier = Modifier.fillMaxSize()
+            ) { seg ->
+                when (seg) {
+                    0 -> StartPageGridContent(
+                        config = config,
+                        isPrivate = isPrivate,
+                        groupName = groupName,
+                        tabGroups = tabGroups,
+                        allTabs = allTabs,
+                        favorites = bookmarks.filter { it.isFavorite },
+                        history = history,
+                        closedTabs = closedTabs,
+                        trackersBlocked = trackersBlocked,
+                        faviconsByHost = faviconsByHost,
+                        topPad = contentTopPad,
+                        bottomPad = bottomContentPadding,
+                        primaryText = primaryText,
+                        onOpenUrl = onOpenUrl,
+                        onAddFavorite = onAddFavorite,
+                        onEditFavorite = onEditFavorite,
+                        onShowAllBookmarks = { onSelectSegment(1) },
+                        onOpenPrivacyReport = onOpenPrivacyReport,
+                        onSelectTabGroup = onSelectTabGroup,
+                        onRestoreClosedTab = onRestoreClosedTab,
+                        onOpenCustomize = onOpenCustomize,
+                        onOpenTabGroups = onOpenTabGroups
+                    )
+                    1 -> BookmarksReferenceContent(
+                        bookmarks = bookmarks,
+                        folders = folders,
+                        faviconsByHost = faviconsByHost,
+                        topPad = contentTopPad,
+                        bottomPad = bottomContentPadding,
+                        onOpenUrl = onOpenUrl,
+                        onAddBookmark = onAddFavorite,
+                        onDeleteBookmark = onDeleteBookmark
+                    )
+                    2 -> ReadingListReferenceContent(
+                        readingList = readingList,
+                        bookmarks = bookmarks,
+                        faviconsByHost = faviconsByHost,
+                        topPad = contentTopPad,
+                        bottomPad = bottomContentPadding,
+                        onOpenUrl = onOpenUrl,
+                        onToggleRead = onToggleReadingRead,
+                        onDelete = onDeleteReadingItem
+                    )
+                    else -> HistoryReferenceContent(
+                        history = history,
+                        faviconsByHost = faviconsByHost,
+                        topPad = contentTopPad,
+                        bottomPad = bottomContentPadding,
+                        onOpenUrl = onOpenUrl,
+                        onDeleteItem = onDeleteHistoryItem,
+                        onClearHistory = onOpenClearHistory
+                    )
+                }
+            }
+        }
+
+        // Exact TOP full-width Liquid Glass 4-icon segmented pill (photo-5, photo-6, photo-7, photo-8)
+        if (showTopSegmentPill) {
+            TopHomeSegmentPill(
+                selectedIndex = selectedSegment,
+                onSelect = onSelectSegment,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(start = 16.dp, end = 16.dp, top = statusBarTopPadding + topContentPadding + 8.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Exact photo-5/6/7/8 top 4-icon Liquid Glass capsule with sliding inner pill indicator.
+ */
+@Composable
+fun TopHomeSegmentPill(
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    firstIcon: SafariIcon = SafariIcon.Grid3x3,
+    modifier: Modifier = Modifier
+) {
+    val colors = SafariTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val icons = listOf(firstIcon, SafariIcon.Book, SafariIcon.Glasses, SafariIcon.Clock)
+    var trackWidthPx by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val segWidthPx = trackWidthPx / 4f
+    val thumbX by animateFloatAsState(
+        targetValue = selectedIndex * segWidthPx,
+        animationSpec = SafariMotion.iosSpring(dampingRatio = 0.78f, stiffness = 440f),
+        label = "homeTopPillThumb"
+    )
+
+    LiquidGlassSurface(
+        shape = CircleShape,
+        elevation = 10.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(44.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(3.dp)
+                .onSizeChanged { trackWidthPx = it.width.toFloat() }
+        ) {
+            if (segWidthPx > 0f) {
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(thumbX.roundToInt(), 0) }
+                        .width(with(density) { segWidthPx.toDp() })
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(if (colors.isDark) Color(0x42FFFFFF) else Color(0xCCFFFFFF))
+                        .border(0.6.dp, colors.glassInnerHighlight.copy(alpha = 0.55f), CircleShape)
+                )
+            }
+            Row(modifier = Modifier.fillMaxSize()) {
+                icons.forEachIndexed { idx, icon ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(idx)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SafariGlyph(
+                            icon = icon,
+                            tint = if (idx == selectedIndex) colors.label else colors.secondaryLabel,
+                            size = 20.dp,
+                            strokeWidth = if (idx == selectedIndex) 2.1f else 1.75f
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * photo-8.png — Favorites Grid + Recently Viewed Tab Group Cards + Edit Pill
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StartPageGridContent(
+    config: StartPageConfig,
+    isPrivate: Boolean,
+    groupName: String,
+    tabGroups: List<TabGroup>,
+    allTabs: List<TabItem>,
+    favorites: List<BookmarkItem>,
+    history: List<HistoryItem>,
+    closedTabs: List<ClosedTabItem>,
+    trackersBlocked: Int,
+    faviconsByHost: Map<String, Bitmap>,
+    topPad: Dp,
+    bottomPad: Dp,
+    primaryText: Color,
+    onOpenUrl: (String) -> Unit,
+    onAddFavorite: () -> Unit,
+    onEditFavorite: (BookmarkItem) -> Unit,
+    onShowAllBookmarks: () -> Unit,
+    onOpenPrivacyReport: () -> Unit,
+    onSelectTabGroup: (String) -> Unit,
+    onRestoreClosedTab: (ClosedTabItem) -> Unit,
+    onOpenCustomize: () -> Unit,
+    onOpenTabGroups: () -> Unit
+) {
+    val colors = SafariTheme.colors
+    val haptic = LocalHapticFeedback.current
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad + 8.dp, bottom = bottomPad + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp)
+    ) {
+        if (isPrivate) {
+            item {
+                LiquidGlassSurface(shape = RoundedCornerShape(22.dp), elevation = 8.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SafariGlyph(SafariIcon.PrivateMask, Color.White, size = 28.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text("Private Browsing", style = SafariTypography.headline, color = Color.White)
+                            Text(
+                                "Pages you view won’t appear in history. Trackers are automatically blocked.",
+                                style = SafariTypography.caption,
+                                color = Color(0xBFEBEBF5)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Favorites (photo-8 exact spacing: 4x2 grid + Show All >)
+        if (config.showFavorites) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (groupName == "Tabs") "Favorites" else groupName,
+                            style = SafariTypography.title2.copy(fontSize = 21.sp),
+                            color = primaryText
+                        )
+                        Row(
+                            modifier = Modifier.iosBounceClick { onShowAllBookmarks() },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Show All", style = SafariTypography.subheadline, color = colors.secondaryLabel)
+                            Spacer(Modifier.width(3.dp))
+                            SafariGlyph(SafariIcon.ChevronRight, colors.secondaryLabel, size = 13.dp)
+                        }
+                    }
+
+                    val tiles = favorites.take(8)
+                    val rows = tiles.chunked(4)
+                    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        rows.forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                rowItems.forEach { item ->
+                                    val host = BrowserUtils.extractHost(item.url)
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .combinedClickable(
+                                                onClick = { onOpenUrl(item.url) },
+                                                onLongClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onEditFavorite(item)
+                                                }
+                                            ),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        SiteMonogramAvatar(
+                                            title = item.title,
+                                            url = item.url,
+                                            size = 60.dp,
+                                            cornerRadius = 16.dp,
+                                            favicon = faviconsByHost[host]
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = item.title,
+                                            style = SafariTypography.caption,
+                                            color = primaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                                repeat((4 - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Recently Viewed (photo-8 exact 2-column dark frosted Tab Group cards!)
+        if (!isPrivate) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Recently Viewed", style = SafariTypography.title2.copy(fontSize = 21.sp), color = primaryText)
+                    val previewGroups = tabGroups.take(2).ifEmpty {
+                        listOf(TabGroup(id = TabItem.DEFAULT_GROUP_ID, name = "Tabs", isBuiltIn = true))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        previewGroups.forEach { grp ->
+                            val count = allTabs.count { !it.isPrivate && it.groupId == grp.id }
+                            val firstTab = allTabs.firstOrNull { !it.isPrivate && it.groupId == grp.id && !it.isStartPage }
+                            RecentlyViewedGroupCard(
+                                title = grp.name,
+                                tabCount = count,
+                                firstUrl = firstTab?.url.orEmpty(),
+                                subtitle = if (grp.isBuiltIn) "Active now" else "Tab Group",
+                                favicon = firstTab?.url?.let { faviconsByHost[BrowserUtils.extractHost(it)] },
+                                onClick = { onSelectTabGroup(grp.id) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (previewGroups.size == 1) {
+                            RecentlyViewedGroupCard(
+                                title = "Privacy",
+                                tabCount = trackersBlocked,
+                                badgeLabel = "$trackersBlocked Blocked",
+                                firstUrl = "",
+                                subtitle = "Last 7 days",
+                                favicon = null,
+                                isShield = true,
+                                onClick = onOpenPrivacyReport,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Optional Privacy Report / Recently Closed compact row
+        if (config.showPrivacyReport && trackersBlocked > 0) {
+            item {
+                LiquidGlassSurface(
+                    shape = RoundedCornerShape(22.dp),
+                    elevation = 4.dp,
+                    modifier = Modifier.fillMaxWidth().iosBounceClick { onOpenPrivacyReport() }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SafariGlyph(SafariIcon.ShieldBan, colors.green, size = 24.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            "$trackersBlocked ads & trackers blocked in the last 7 days",
+                            style = SafariTypography.footnote,
+                            color = colors.label,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SafariGlyph(SafariIcon.ChevronRight, colors.tertiaryLabel, size = 14.dp)
+                    }
+                }
+            }
+        }
+
+        if (config.showRecentlyClosed && closedTabs.isNotEmpty() && !isPrivate) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Recently Closed", style = SafariTypography.title3, color = primaryText)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(colors.cardBackground)
+                    ) {
+                        closedTabs.take(3).forEachIndexed { idx, ct ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { onRestoreClosedTab(ct) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SafariGlyph(SafariIcon.Clock, colors.secondaryLabel, size = 17.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Text(ct.title, style = SafariTypography.subheadline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                SafariGlyph(SafariIcon.ArrowUpRight, colors.accent, size = 15.dp)
+                            }
+                            if (idx < closedTabs.take(3).lastIndex) IosDivider(startIndent = 44.dp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Exact photo-8 centered Edit pill button
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (colors.isDark) Color(0xFF262629) else Color(0xFFE5E5EA))
+                        .iosBounceClick { onOpenCustomize() }
+                        .padding(horizontal = 24.dp, vertical = 9.dp)
+                ) {
+                    Text("Edit", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (colors.isDark) Color(0xFF262629) else Color(0xFFE5E5EA))
+                        .iosBounceClick { onAddFavorite() }
+                        .padding(horizontal = 20.dp, vertical = 9.dp)
+                ) {
+                    Text("+ Add", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentlyViewedGroupCard(
+    title: String,
+    tabCount: Int,
+    firstUrl: String,
+    subtitle: String,
+    favicon: Bitmap?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badgeLabel: String? = null,
+    isShield: Boolean = false
+) {
+    val colors = SafariTheme.colors
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(if (colors.isDark) Color(0xE61E1E22) else Color(0xE8FFFFFF))
+            .iosBounceClick { onClick() }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (isShield) {
+            Box(
+                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x2234C759)),
+                contentAlignment = Alignment.Center
+            ) {
+                SafariGlyph(SafariIcon.ShieldBan, colors.green, size = 22.dp)
+            }
+        } else {
+            SiteMonogramAvatar(title = title, url = firstUrl.ifBlank { title }, size = 38.dp, cornerRadius = 10.dp, favicon = favicon)
+        }
+        Text(title, style = SafariTypography.headline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SafariGlyph(SafariIcon.Clock, colors.secondaryLabel, size = 12.dp)
+            Spacer(Modifier.width(4.dp))
+            Text(subtitle, style = SafariTypography.caption, color = colors.secondaryLabel)
+        }
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(if (colors.isDark) Color(0xFF34343A) else Color(0xFFE9E9EE))
+                .padding(horizontal = 11.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = badgeLabel ?: "$tabCount ${if (tabCount == 1) "Tab" else "Tabs"}",
+                style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.label
+            )
+            Spacer(Modifier.width(4.dp))
+            SafariGlyph(SafariIcon.ChevronRight, colors.secondaryLabel, size = 11.dp)
+        }
+    }
+}
+
+/**
+ * photo-7.png — Bookmarks with Topics fanned card stacks + Recently Saved preview cards + Folders + List
+ */
+@Composable
+private fun BookmarksReferenceContent(
+    bookmarks: List<BookmarkItem>,
+    folders: List<BookmarkFolder>,
+    faviconsByHost: Map<String, Bitmap>,
+    topPad: Dp,
+    bottomPad: Dp,
+    onOpenUrl: (String) -> Unit,
+    onAddBookmark: () -> Unit,
+    onDeleteBookmark: (String) -> Unit
+) {
+    val colors = SafariTheme.colors
+    var showMenu by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad + 4.dp, bottom = bottomPad + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
+    ) {
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Bookmarks", style = SafariTypography.largeTitle, color = colors.label)
+                Box {
+                    LiquidGlassCircleButton(onClick = { showMenu = true }, size = 40.dp) {
+                        SafariGlyph(SafariIcon.EllipsisCircle, colors.label, size = 21.dp)
+                    }
+                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = colors.glassElevated) {
+                        DropdownMenuItem(text = { Text("Add Bookmark", color = colors.label) }, onClick = { showMenu = false; onAddBookmark() })
+                    }
+                }
+            }
+        }
+
+        // Topics fanned card stacks (photo-7 & photo-6 exact visual!)
+        item {
+            TopicsFannedRow(items = bookmarks.map { it.title to it.url }, faviconsByHost = faviconsByHost, onOpenUrl = onOpenUrl)
+        }
+
+        // Recently Saved visual cards (photo-7 exact 2-column horizontal cards!)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Recently Saved", style = SafariTypography.title3, color = colors.label)
+                    Spacer(Modifier.width(4.dp))
+                    SafariGlyph(SafariIcon.ChevronRight, colors.secondaryLabel, size = 14.dp)
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(bookmarks.take(6), key = { "rs_${it.id}" }) { bm ->
+                        val host = BrowserUtils.extractHost(bm.url)
+                        Column(
+                            modifier = Modifier
+                                .width(172.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(colors.cardBackground)
+                                .iosBounceClick { onOpenUrl(bm.url) }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(106.dp)
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                Color(0xFF007AFF).copy(alpha = 0.25f + (kotlin.math.abs(bm.url.hashCode()) % 3) * 0.14f),
+                                                Color(0xFF5E5CE6).copy(alpha = 0.18f)
+                                            )
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                SiteMonogramAvatar(bm.title, bm.url, size = 50.dp, cornerRadius = 14.dp, favicon = faviconsByHost[host])
+                            }
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(bm.title, style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(BrowserUtils.formatDisplayDomain(bm.url), style = SafariTypography.caption, color = colors.secondaryLabel, maxLines = 1)
+                                Spacer(Modifier.height(2.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    SafariGlyph(SafariIcon.StarFilled, colors.secondaryLabel, size = 11.dp)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (bm.isFavorite) "Favourites" else "Bookmark", style = SafariTypography.caption, color = colors.secondaryLabel)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Folders Inset Card
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Folders", style = SafariTypography.title3, color = colors.label)
+                Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.cardBackground)) {
+                    folders.forEachIndexed { idx, f ->
+                        val count = bookmarks.count { it.folderId == f.id }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x280A84FF)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                SafariGlyph(if (idx == 0) SafariIcon.StarFilled else SafariIcon.Folder, colors.accent, size = 17.dp)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(f.name, style = SafariTypography.body, color = colors.label, modifier = Modifier.weight(1f))
+                            Text("$count", style = SafariTypography.body, color = colors.secondaryLabel)
+                            Spacer(Modifier.width(6.dp))
+                            SafariGlyph(SafariIcon.ChevronRight, colors.tertiaryLabel, size = 14.dp)
+                        }
+                        if (idx < folders.lastIndex) IosDivider(startIndent = 60.dp)
+                    }
+                }
+            }
+        }
+
+        // All Bookmarks List Card
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Bookmarks", style = SafariTypography.title3, color = colors.label)
+                Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.cardBackground)) {
+                    bookmarks.forEachIndexed { idx, bm ->
+                        val host = BrowserUtils.extractHost(bm.url)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenUrl(bm.url) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SiteMonogramAvatar(bm.title, bm.url, size = 30.dp, cornerRadius = 8.dp, favicon = faviconsByHost[host])
+                            Spacer(Modifier.width(12.dp))
+                            Text(bm.title, style = SafariTypography.body, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            SafariGlyph(SafariIcon.Trash, colors.secondaryLabel, size = 16.dp, modifier = Modifier.clickable { onDeleteBookmark(bm.id) }.padding(6.dp))
+                        }
+                        if (idx < bookmarks.lastIndex) IosDivider(startIndent = 56.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * photo-6.png — Reading List with Topics fanned stacks + rich Recently Saved cards
+ */
+@Composable
+private fun ReadingListReferenceContent(
+    readingList: List<ReadingListItem>,
+    bookmarks: List<BookmarkItem>,
+    faviconsByHost: Map<String, Bitmap>,
+    topPad: Dp,
+    bottomPad: Dp,
+    onOpenUrl: (String) -> Unit,
+    onToggleRead: (String) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    val colors = SafariTheme.colors
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad + 4.dp, bottom = bottomPad + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
+    ) {
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Reading List", style = SafariTypography.largeTitle, color = colors.label)
+                LiquidGlassCircleButton(onClick = {}, size = 40.dp) {
+                    SafariGlyph(SafariIcon.EllipsisCircle, colors.label, size = 21.dp)
+                }
+            }
+        }
+        item {
+            TopicsFannedRow(items = (readingList.map { it.title to it.url } + bookmarks.map { it.title to it.url }), faviconsByHost = faviconsByHost, onOpenUrl = onOpenUrl)
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Recently Saved", style = SafariTypography.title3, color = colors.label)
+                if (readingList.isEmpty()) {
+                    Text("No saved pages yet.", style = SafariTypography.subheadline, color = colors.secondaryLabel, modifier = Modifier.padding(16.dp))
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.cardBackground)) {
+                        readingList.forEachIndexed { idx, rl ->
+                            val host = BrowserUtils.extractHost(rl.url)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenUrl(rl.url) }.padding(14.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                SiteMonogramAvatar(rl.title, rl.url, size = 62.dp, cornerRadius = 15.dp, favicon = faviconsByHost[host])
+                                Spacer(Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(rl.title, style = SafariTypography.headline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(BrowserUtils.formatDisplayDomain(rl.url), style = SafariTypography.caption, color = colors.secondaryLabel)
+                                    Text(rl.excerpt.ifBlank { "Saved for offline reading in Safari." }, style = SafariTypography.footnote, color = colors.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SafariGlyph(if (rl.isRead) SafariIcon.Check else SafariIcon.Eye, colors.accent, size = 16.dp, modifier = Modifier.clickable { onToggleRead(rl.id) })
+                                    SafariGlyph(SafariIcon.Trash, colors.secondaryLabel, size = 15.dp, modifier = Modifier.clickable { onDelete(rl.id) })
+                                }
+                            }
+                            if (idx < readingList.lastIndex) IosDivider(startIndent = 90.dp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * photo-5.png — History with collapsible This Afternoon / This Morning / Earlier rounded-22dp cards
+ */
+@Composable
+private fun HistoryReferenceContent(
+    history: List<HistoryItem>,
+    faviconsByHost: Map<String, Bitmap>,
+    topPad: Dp,
+    bottomPad: Dp,
+    onOpenUrl: (String) -> Unit,
+    onDeleteItem: (String) -> Unit,
+    onClearHistory: () -> Unit
+) {
+    val colors = SafariTheme.colors
+    var showMenu by remember { mutableStateOf(false) }
+    val collapsed = remember { mutableStateMapOf<String, Boolean>() }
+    val grouped = remember(history) {
+        history.groupBy { BrowserUtils.formatDayBucket(it.visitedAt) }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad + 4.dp, bottom = bottomPad + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("History", style = SafariTypography.largeTitle, color = colors.label)
+                Box {
+                    LiquidGlassCircleButton(onClick = { showMenu = true }, size = 40.dp) {
+                        SafariGlyph(SafariIcon.EllipsisCircle, colors.label, size = 21.dp)
+                    }
+                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = colors.glassElevated) {
+                        DropdownMenuItem(text = { Text("Clear History…", color = colors.destructive) }, onClick = { showMenu = false; onClearHistory() })
+                    }
+                }
+            }
+        }
+        if (grouped.isEmpty()) {
+            item {
+                Text("No browsing history yet.", style = SafariTypography.subheadline, color = colors.secondaryLabel, modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp), textAlign = TextAlign.Center)
+            }
+        }
+        grouped.forEach { (bucket, items) ->
+            item {
+                val isCollapsed = collapsed[bucket] == true
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { collapsed[bucket] = !isCollapsed }.padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(bucket, style = SafariTypography.headline, color = colors.label)
+                        SafariGlyph(if (isCollapsed) SafariIcon.ChevronRight else SafariIcon.ChevronDown, colors.secondaryLabel, size = 16.dp)
+                    }
+                    if (!isCollapsed) {
+                        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.cardBackground)) {
+                            items.forEachIndexed { idx, h ->
+                                val host = BrowserUtils.extractHost(h.url)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable { onOpenUrl(h.url) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SiteMonogramAvatar(h.title, h.url, size = 32.dp, cornerRadius = 8.dp, favicon = faviconsByHost[host])
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(h.title, style = SafariTypography.subheadline.copy(fontWeight = FontWeight.Medium), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(h.url, style = SafariTypography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    SafariGlyph(SafariIcon.Close, colors.tertiaryLabel, size = 13.dp, modifier = Modifier.clickable { onDeleteItem(h.id) }.padding(6.dp))
+                                }
+                                if (idx < items.lastIndex) IosDivider(startIndent = 58.dp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Exact photo-6 & photo-7 "Topics >" row with 3D fanned stacked rounded-square favicon cards!
+ */
+@Composable
+private fun TopicsFannedRow(
+    items: List<Pair<String, String>>,
+    faviconsByHost: Map<String, Bitmap>,
+    onOpenUrl: (String) -> Unit
+) {
+    val colors = SafariTheme.colors
+    val topics = listOf(
+        "Google Services" to listOf("G" to Color(0xFF4285F4), "Y" to Color(0xFFFF0000), "M" to Color(0xFFFBBC05)),
+        "Technology" to listOf("A" to Color(0xFFE5E5EA), "G" to Color(0xFF0A84FF), "S" to Color(0xFF1C1C1E))
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Topics", style = SafariTypography.title3, color = colors.label)
+            Spacer(Modifier.width(4.dp))
+            SafariGlyph(SafariIcon.ChevronRight, colors.secondaryLabel, size = 14.dp)
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            items(topics) { (label, stack) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.iosBounceClick {
+                        items.firstOrNull()?.second?.let(onOpenUrl)
+                    }
+                ) {
+                    Box(modifier = Modifier.size(width = 62.dp, height = 46.dp)) {
+                        stack.reversed().forEachIndexed { idx, (ch, bg) ->
+                            val xOff = (idx * 8).dp
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = xOff, y = (2 - idx).coerceAtLeast(0).dp)
+                                    .size(42.dp)
+                                    .shadow(4.dp, RoundedCornerShape(11.dp))
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(bg)
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(11.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(ch, color = if (bg == Color(0xFFE5E5EA)) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(label, style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
+                }
+            }
+        }
+    }
+}

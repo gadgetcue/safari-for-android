@@ -1,0 +1,1023 @@
+package com.ios.safari.ui
+
+import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.ios.safari.data.BookmarkItem
+import com.ios.safari.data.ContextMenuTarget
+import com.ios.safari.data.DownloadItem
+import com.ios.safari.engine.SafariController
+import com.ios.safari.engine.SafariSheet
+import com.ios.safari.ui.components.BottomNavigationGlassPill
+import com.ios.safari.ui.components.DistractionControlBar
+import com.ios.safari.ui.components.FindOnPageBar
+import com.ios.safari.ui.components.IosAlertDialog
+import com.ios.safari.ui.components.IosBottomSheetOverlay
+import com.ios.safari.ui.components.IosDivider
+import com.ios.safari.ui.components.IosRow
+import com.ios.safari.ui.components.LiquidGlassSurface
+import com.ios.safari.ui.components.SafariAddressChrome
+import com.ios.safari.ui.components.SafariOmniboxOverlay
+import com.ios.safari.ui.components.VerticalTabsRail
+import com.ios.safari.ui.components.iosBounceClick
+import com.ios.safari.ui.icons.SafariGlyph
+import com.ios.safari.ui.icons.SafariIcon
+import com.ios.safari.ui.screens.ReaderModeView
+import com.ios.safari.ui.screens.SafariHomeHub
+import com.ios.safari.ui.screens.TabOverviewScreen
+import com.ios.safari.ui.sheets.BookmarkEditorSheetContent
+import com.ios.safari.ui.sheets.BookmarksSheetContent
+import com.ios.safari.ui.sheets.ClearHistorySheetContent
+import com.ios.safari.ui.sheets.CustomizeStartPageSheetContent
+import com.ios.safari.ui.sheets.DownloadsSheetContent
+import com.ios.safari.ui.sheets.FloatingPageMenuPopover
+import com.ios.safari.ui.sheets.HistoryStackSheetContent
+import com.ios.safari.ui.sheets.PageMenuSheetContent
+import com.ios.safari.ui.sheets.PrivacyReportSheetContent
+import com.ios.safari.ui.sheets.QrCodeSheetContent
+import com.ios.safari.ui.sheets.ReaderOptionsSheetContent
+import com.ios.safari.ui.sheets.SafariSettingsSheetContent
+import com.ios.safari.ui.sheets.ShareSheetContent
+import com.ios.safari.ui.sheets.SslInfoSheetContent
+import com.ios.safari.ui.sheets.TabGroupsSheetContent
+import com.ios.safari.ui.theme.ProvideSafariTheme
+import com.ios.safari.ui.theme.SafariMotion
+import com.ios.safari.ui.theme.SafariTheme
+import com.ios.safari.ui.theme.SafariTypography
+import com.ios.safari.util.BrowserUtils
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun SafariBrowserApp(
+    controller: SafariController,
+    toastMessage: String?,
+    onClearToast: () -> Unit,
+    onVoiceSearch: () -> Unit,
+    onAddToHomeScreen: (title: String, url: String) -> Unit,
+    onOpenExternal: (url: String) -> Unit,
+    onOpenDownload: (DownloadItem) -> Unit,
+    onStatusBarDarkIcons: (Boolean) -> Unit
+) {
+    val state = controller.persistedState
+    val settings = state.settings
+    val activeTab = controller.activeTab
+    val liveState = controller.webViewManager.liveStates[activeTab.id]
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+
+    ProvideSafariTheme(
+        appearanceMode = settings.appearanceMode,
+        isPrivate = controller.isPrivateMode,
+        liquidGlassTint = settings.liquidGlassTint,
+        siteThemeColor = controller.currentSiteThemeColor,
+        websiteTinting = settings.websiteTinting
+    ) {
+        val colors = SafariTheme.colors
+        LaunchedEffect(colors.isDark) {
+            onStatusBarDarkIcons(!colors.isDark)
+        }
+
+        // Auto-dismiss Undo Close Tab banner after 4.5s
+        LaunchedEffect(controller.showUndoCloseBanner, controller.lastClosedTab?.id) {
+            if (controller.showUndoCloseBanner) {
+                delay(4500)
+                controller.showUndoCloseBanner = false
+            }
+        }
+
+        // Auto-dismiss toast after 2.6s
+        LaunchedEffect(toastMessage) {
+            if (toastMessage != null) {
+                delay(2600)
+                onClearToast()
+            }
+        }
+
+        // Live debounced search suggestions
+        LaunchedEffect(controller.addressDraft, controller.isEditingAddress, settings.searchSuggestions) {
+            if (!controller.isEditingAddress || !settings.searchSuggestions) {
+                controller.suggestions.clear()
+                return@LaunchedEffect
+            }
+            val q = controller.addressDraft.trim()
+            if (q.length < 2) {
+                controller.suggestions.clear()
+                return@LaunchedEffect
+            }
+            delay(180)
+            val results = BrowserUtils.fetchSearchSuggestions(q, settings.searchEngine)
+            controller.suggestions.clear()
+            controller.suggestions.addAll(results)
+        }
+
+        // Smart Android back navigation
+        BackHandler(enabled = true) {
+            when {
+                controller.contextMenuTarget != null -> controller.contextMenuTarget = null
+                controller.jsDialog != null -> {
+                    controller.jsDialog?.onCancel?.invoke()
+                    controller.jsDialog = null
+                }
+                controller.activeSheet != SafariSheet.NONE -> controller.activeSheet = SafariSheet.NONE
+                controller.isEditingAddress -> controller.isEditingAddress = false
+                controller.isFindingOnPage -> controller.closeFindOnPage()
+                controller.isDistractionMode -> controller.exitDistractionControl()
+                controller.showTabOverview -> controller.showTabOverview = false
+                controller.readerArticle != null -> controller.exitReaderMode()
+                !activeTab.isStartPage && controller.webViewManager.goBack(activeTab.id) -> Unit
+                !activeTab.isStartPage -> controller.goBack()
+                else -> Unit
+            }
+        }
+
+        val layoutMode = settings.tabBarPosition
+        val isTopLayout = layoutMode == "top"
+        val isVerticalLayout = layoutMode == "vertical"
+        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val topChromePad = if (isTopLayout) 62.dp else 0.dp
+        val bottomChromePad = when (layoutMode) {
+            "bottom" -> 124.dp + navBarBottom
+            "top" -> 72.dp + navBarBottom
+            else -> 82.dp + navBarBottom
+        }
+        val activeBackdrop = if (isTopLayout) {
+            controller.webViewManager.topBackdrops[activeTab.id]
+        } else {
+            controller.webViewManager.bottomBackdrops[activeTab.id]
+        }
+
+        // Pure Compose sibling View reference ONLY (NEVER a WebView!)
+        var composeBlurSource by remember { mutableStateOf<java.lang.ref.WeakReference<android.view.View>?>(null) }
+        val activeWebSnapshot = if (!activeTab.isStartPage && settings.glassBlurEnabled) {
+            controller.webViewManager.blurSnapshots[activeTab.id]
+        } else null
+        val activeWebScrollY = if (!activeTab.isStartPage) {
+            controller.webViewManager.scrollPositions[activeTab.id] ?: 0
+        } else 0
+
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.ios.safari.ui.components.LocalComposeBlurSourceView provides (if (activeTab.isStartPage && settings.glassBlurEnabled) composeBlurSource else null),
+            com.ios.safari.ui.components.LocalWebViewBlurSnapshot provides activeWebSnapshot,
+            com.ios.safari.ui.components.LocalCurrentWebScrollY provides activeWebScrollY
+        ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background)
+        ) {
+            // 1. Primary Content Area: Dedicated sibling View for pure Compose live blur (zero WebView flashing!)
+            if (activeTab.isStartPage) {
+                val homeTopPad = topChromePad
+                val homeBottomPad = bottomChromePad
+                val currentColors = colors
+                val currentDensity = androidx.compose.ui.platform.LocalDensity.current
+                val latestColors = androidx.compose.runtime.rememberUpdatedState(currentColors)
+                val latestDensity = androidx.compose.runtime.rememberUpdatedState(currentDensity)
+                val latestTopPad = androidx.compose.runtime.rememberUpdatedState(homeTopPad)
+                val latestBottomPad = androidx.compose.runtime.rememberUpdatedState(homeBottomPad)
+                val latestStatusBarTop = androidx.compose.runtime.rememberUpdatedState(statusBarTop)
+                AndroidView(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .let { if (isVerticalLayout) it.padding(start = 66.dp) else it },
+                    factory = { ctx ->
+                        androidx.compose.ui.platform.ComposeView(ctx).also { cv ->
+                            if (composeBlurSource?.get() !== cv) {
+                                composeBlurSource = java.lang.ref.WeakReference(cv)
+                            }
+                            cv.setContent {
+                                val st = controller.persistedState
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    com.ios.safari.ui.theme.LocalSafariColors provides latestColors.value,
+                                    androidx.compose.ui.platform.LocalDensity provides latestDensity.value
+                                ) {
+                                    SafariHomeHub(
+                                        selectedSegment = controller.homeSegment,
+                                        onSelectSegment = { controller.homeSegment = it },
+                                        config = st.settings.startPage,
+                                        isPrivate = controller.isPrivateMode,
+                                        groupName = controller.activeGroupName,
+                                        tabGroups = st.tabGroups,
+                                        allTabs = st.tabs,
+                                        bookmarks = st.bookmarks,
+                                        folders = st.bookmarkFolders,
+                                        readingList = st.readingList,
+                                        history = st.history,
+                                        closedTabs = st.closedTabs,
+                                        trackersBlocked = controller.trackersBlockedLast7Days.size,
+                                        faviconsByHost = controller.webViewManager.faviconsByHost,
+                                        topContentPadding = latestTopPad.value,
+                                        bottomContentPadding = latestBottomPad.value,
+                                        statusBarTopPadding = latestStatusBarTop.value,
+                                        showTopSegmentPill = false,
+                                        onOpenUrl = { controller.openUrlInActiveTab(it) },
+                                        onAddFavorite = {
+                                            controller.editingBookmark = BookmarkItem(title = "", url = "", isFavorite = true)
+                                            controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                                        },
+                                        onEditFavorite = { bm ->
+                                            controller.editingBookmark = bm
+                                            controller.activeSheet = SafariSheet.EDIT_FAVORITE
+                                        },
+                                        onDeleteBookmark = { controller.deleteBookmark(it) },
+                                        onToggleReadingRead = { controller.toggleReadingListRead(it) },
+                                        onDeleteReadingItem = { controller.deleteReadingListItem(it) },
+                                        onDeleteHistoryItem = { controller.deleteHistoryItem(it) },
+                                        onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
+                                        onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
+                                        onSelectTabGroup = { controller.selectTabGroup(it) },
+                                        onRestoreClosedTab = { controller.restoreClosedTab(it) },
+                                        onOpenCustomize = { controller.activeSheet = SafariSheet.CUSTOMIZE_START },
+                                        onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS }
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    update = { cv ->
+                        if (composeBlurSource?.get() !== cv) {
+                            composeBlurSource = java.lang.ref.WeakReference(cv)
+                        }
+                    }
+                )
+                // Hoisted sibling Top 4-icon Liquid Glass pill so it gets REAL live scroll-reactive GPU blur!
+                if (!controller.showTabOverview && !controller.isEditingAddress) {
+                    com.ios.safari.ui.screens.TopHomeSegmentPill(
+                        selectedIndex = controller.homeSegment,
+                        onSelect = { controller.homeSegment = it },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .let { if (isVerticalLayout) it.padding(start = 66.dp) else it }
+                            .padding(start = 16.dp, end = 16.dp, top = topChromePad + 8.dp)
+                    )
+                }
+            } else {
+                // Keep live WebView mounted edge-to-edge under translucent Safari Liquid Glass chrome
+                // NEVER pass WebView to LocalComposeBlurSourceView (prevents Chromium GPU flashing!)
+                androidx.compose.runtime.key(activeTab.id) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(colors.background)
+                            .statusBarsPadding()
+                            .let { if (isVerticalLayout) it.padding(start = 66.dp) else it }
+                    ) {
+                        AndroidView(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(
+                                    top = if (isTopLayout && !controller.isBarCompacted) 60.dp else 0.dp
+                                ),
+                            factory = { _ ->
+                                val wv = controller.webViewManager.getOrCreateWebView(
+                                    tabId = activeTab.id,
+                                    isPrivate = activeTab.isPrivate,
+                                    desktopMode = activeTab.isDesktopMode
+                                )
+                                (wv.parent as? ViewGroup)?.removeView(wv)
+                                if (wv.url.isNullOrBlank() && activeTab.url.isNotBlank()) {
+                                    wv.loadUrl(activeTab.url)
+                                }
+                                wv
+                            },
+                            update = { _ -> }
+                        )
+                    }
+                }
+            }
+
+            // 1b. iOS 27.3 Vertical Tabs Liquid Glass Rail
+            if (isVerticalLayout && !controller.showTabOverview && !controller.isEditingAddress) {
+                VerticalTabsRail(
+                    tabs = controller.visibleTabs,
+                    activeTabId = activeTab.id,
+                    faviconsByTab = controller.webViewManager.faviconsByTab,
+                    faviconsByHost = controller.webViewManager.faviconsByHost,
+                    onSelectTab = { controller.selectTab(it) },
+                    onCloseTab = { controller.closeTab(it) },
+                    onNewTab = { controller.openNewTab() },
+                    onOpenTabOverview = {
+                        if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
+                        controller.showTabOverview = true
+                    },
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
+            }
+
+            // 2. Native iOS Reader Mode Overlay
+            val article = controller.readerArticle
+            if (article != null) {
+                ReaderModeView(
+                    article = article,
+                    themeId = settings.readerTheme,
+                    fontId = settings.readerFont,
+                    fontSizeSp = settings.readerFontSizeSp,
+                    isSpeaking = controller.isSpeaking,
+                    speechRate = controller.speechRate,
+                    topPadding = topChromePad,
+                    bottomPadding = bottomChromePad,
+                    onToggleSpeak = { controller.toggleListenToPage() },
+                    onCycleRate = { controller.cycleSpeechRate() },
+                    onOpenOptions = { controller.activeSheet = SafariSheet.READER_OPTIONS },
+                    onCloseReader = { controller.exitReaderMode() }
+                )
+            }
+
+            // 3. Loading Reader pill
+            AnimatedVisibility(
+                visible = controller.isLoadingReader,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                LiquidGlassSurface(shape = CircleShape, elevation = 12.dp) {
+                    Text(
+                        "Opening Reader…",
+                        style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.label,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                    )
+                }
+            }
+
+            // 4. Floating Safari iOS 27.3 Liquid Glass Address Chrome
+            if (!controller.isEditingAddress && !controller.showTabOverview) {
+                val chromeBar = @Composable {
+                    SafariAddressChrome(
+                        tab = activeTab,
+                        tabCount = controller.visibleTabs.size,
+                        layoutMode = layoutMode,
+                        progress = liveState?.progress ?: 0f,
+                        isLoading = liveState?.isLoading ?: false,
+                        canGoBack = liveState?.canGoBack ?: false,
+                        canGoForward = liveState?.canGoForward ?: false,
+                        isCompacted = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage,
+                        blockedOnPageCount = liveState?.trackersBlocked ?: 0,
+                        downloadBadgeCount = controller.recentDownloadCount.intValue,
+                        backdropBitmap = if (activeTab.isStartPage) null else activeBackdrop,
+                        glassBlurEnabled = settings.glassBlurEnabled,
+                        onAddressTap = {
+                            if (controller.isBarCompacted) {
+                                controller.isBarCompacted = false
+                            } else {
+                                controller.addressDraft = if (activeTab.isStartPage) "" else activeTab.url
+                                controller.isEditingAddress = true
+                            }
+                        },
+                        onBack = { controller.goBack() },
+                        onBackLongPress = {
+                            if (!liveState?.backHistory.isNullOrEmpty()) {
+                                controller.historyStackIsForward = false
+                                controller.activeSheet = SafariSheet.HISTORY_STACK
+                            }
+                        },
+                        onForward = { controller.goForward() },
+                        onForwardLongPress = {
+                            if (!liveState?.forwardHistory.isNullOrEmpty()) {
+                                controller.historyStackIsForward = true
+                                controller.activeSheet = SafariSheet.HISTORY_STACK
+                            }
+                        },
+                        onShare = { controller.activeSheet = SafariSheet.SHARE },
+                        onBookmarks = {
+                            controller.bookmarksInitialSegment = 0
+                            controller.activeSheet = SafariSheet.BOOKMARKS
+                        },
+                        onBookmarksLongPress = {
+                            if (!activeTab.isStartPage) {
+                                controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
+                                controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                            }
+                        },
+                        onReadingList = {
+                            controller.bookmarksInitialSegment = 1
+                            controller.activeSheet = SafariSheet.BOOKMARKS
+                        },
+                        onHistory = {
+                            controller.bookmarksInitialSegment = 2
+                            controller.activeSheet = SafariSheet.BOOKMARKS
+                        },
+                        onTabs = {
+                            if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
+                            controller.showTabOverview = true
+                        },
+                        onNewTab = { controller.openNewTab() },
+                        onTogglePrivate = { controller.switchToPrivateMode(!controller.isPrivateMode) },
+                        onCloseCurrentTab = { controller.closeTab(activeTab.id) },
+                        onReloadOrStop = { controller.reloadOrStop() },
+                        onPageMenu = {
+                            if (!activeTab.isStartPage && settings.glassBlurEnabled) {
+                                controller.webViewManager.captureWebViewBlurSnapshot(activeTab.id)
+                            }
+                            controller.activeSheet = SafariSheet.PAGE_MENU
+                        },
+                        onSslInfo = { controller.activeSheet = SafariSheet.SSL_INFO },
+                        onDownloads = {
+                            controller.recentDownloadCount.intValue = 0
+                            controller.activeSheet = SafariSheet.DOWNLOADS
+                        },
+                        onVoiceSearch = onVoiceSearch,
+                        onSwipeAdjacentTab = { next -> controller.switchAdjacentTab(next) },
+                        onSwipeUpOverview = {
+                            if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
+                            controller.showTabOverview = true
+                        }
+                    )
+                }
+
+                Box(
+                    modifier = Modifier.align(if (isTopLayout) Alignment.TopCenter else Alignment.BottomCenter)
+                ) {
+                    if (controller.isFindingOnPage && !isTopLayout) {
+                        FindOnPageBar(
+                            query = controller.findQuery,
+                            activeMatch = controller.findActiveMatch,
+                            totalMatches = controller.findTotalMatches,
+                            onQueryChange = { controller.updateFindQuery(it) },
+                            onPrevious = { controller.findNextMatch(false) },
+                            onNext = { controller.findNextMatch(true) },
+                            onDone = { controller.closeFindOnPage() },
+                            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                        )
+                    } else if (controller.isDistractionMode && !isTopLayout) {
+                        DistractionControlBar(
+                            hasSelection = controller.selectedDistractionSelector != null,
+                            onHideSelected = { controller.hideSelectedDistraction() },
+                            onDone = { controller.exitDistractionControl() },
+                            modifier = Modifier.navigationBarsPadding()
+                        )
+                    } else {
+                        chromeBar()
+                    }
+                }
+
+                // In Top expanded layout, float the sleek 5-button Liquid Glass pill at bottom
+                if (isTopLayout && !controller.isBarCompacted) {
+                    BottomNavigationGlassPill(
+                        canGoBack = liveState?.canGoBack == true || !activeTab.isStartPage,
+                        canGoForward = liveState?.canGoForward == true,
+                        canShare = !activeTab.isStartPage,
+                        tabCount = controller.visibleTabs.size,
+                        backdropBitmap = if (activeTab.isStartPage || !settings.glassBlurEnabled) null else controller.webViewManager.bottomBackdrops[activeTab.id],
+                        onBack = { controller.goBack() },
+                        onBackLongPress = {
+                            if (!liveState?.backHistory.isNullOrEmpty()) {
+                                controller.historyStackIsForward = false
+                                controller.activeSheet = SafariSheet.HISTORY_STACK
+                            }
+                        },
+                        onForward = { controller.goForward() },
+                        onForwardLongPress = {
+                            if (!liveState?.forwardHistory.isNullOrEmpty()) {
+                                controller.historyStackIsForward = true
+                                controller.activeSheet = SafariSheet.HISTORY_STACK
+                            }
+                        },
+                        onShare = { controller.activeSheet = SafariSheet.SHARE },
+                        onBookmarks = {
+                            controller.bookmarksInitialSegment = 0
+                            controller.activeSheet = SafariSheet.BOOKMARKS
+                        },
+                        onBookmarksLongPress = {
+                            if (!activeTab.isStartPage) {
+                                controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
+                                controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                            }
+                        },
+                        onTabs = {
+                            if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
+                            controller.showTabOverview = true
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = 12.dp)
+                    )
+                }
+            }
+
+            // 5. Undo Close Tab & Toast Floating Pills
+            AnimatedVisibility(
+                visible = controller.showUndoCloseBanner && controller.lastClosedTab != null,
+                enter = fadeIn() + slideInVertically { it },
+                exit = fadeOut() + slideOutVertically { it },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = if (controller.showTabOverview) 76.dp else 82.dp)
+            ) {
+                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, tintColor = Color(0xEB1C1C1E)) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text("Closed Tab", color = Color.White, style = SafariTypography.subheadline)
+                        Text(
+                            "Undo",
+                            color = Color(0xFF0A84FF),
+                            style = SafariTypography.subheadline.copy(fontWeight = FontWeight.Bold),
+                            modifier = Modifier.iosBounceClick { controller.undoCloseTab() }
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = toastMessage != null && !controller.showUndoCloseBanner,
+                enter = fadeIn() + slideInVertically { -it },
+                exit = fadeOut() + slideOutVertically { -it },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = if (isTopLayout) 70.dp else 12.dp)
+            ) {
+                LiquidGlassSurface(shape = CircleShape, elevation = 12.dp, tintColor = Color(0xEB1C1C1E)) {
+                    Text(
+                        text = toastMessage.orEmpty(),
+                        color = Color.White,
+                        style = SafariTypography.footnote.copy(fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+                    )
+                }
+            }
+
+            // 6. Full-Screen Omnibox Overlay
+            val clipUrl = remember(controller.isEditingAddress) {
+                if (controller.isEditingAddress) {
+                    val text = clipboard.getText()?.text?.trim().orEmpty()
+                    if (text.startsWith("http://") || text.startsWith("https://")) text else null
+                } else null
+            }
+            SafariOmniboxOverlay(
+                visible = controller.isEditingAddress,
+                query = controller.addressDraft,
+                clipboardUrl = clipUrl,
+                recentSearches = state.recentSearches,
+                suggestions = controller.suggestions,
+                bookmarks = state.bookmarks,
+                history = state.history,
+                openTabs = state.tabs,
+                searchEngineName = settings.searchEngine.displayName,
+                onQueryChange = { controller.addressDraft = it },
+                onSubmit = { controller.openUrlInActiveTab(it) },
+                onClearRecentSearches = { controller.clearRecentSearches() },
+                onSelectHomeSegment = { seg ->
+                    controller.homeSegment = seg
+                    if (!activeTab.isStartPage) {
+                        controller.openNewTab()
+                    }
+                },
+                onSwitchToTab = {
+                    controller.isEditingAddress = false
+                    controller.selectTab(it)
+                },
+                onVoiceSearch = onVoiceSearch,
+                onDismiss = { controller.isEditingAddress = false }
+            )
+
+            // 7. Tab Overview Grid Screen (exact photo-1.png)
+            TabOverviewScreen(
+                visible = controller.showTabOverview,
+                tabs = controller.visibleTabs,
+                allTabs = state.tabs,
+                tabGroups = state.tabGroups,
+                activeGroupId = state.activeGroupId,
+                activeTabId = activeTab.id,
+                groupName = controller.activeGroupName,
+                isPrivateMode = controller.isPrivateMode,
+                isPrivateLocked = controller.isPrivateLocked,
+                wallpaperId = settings.startPage.wallpaperId,
+                closedTabs = state.closedTabs,
+                thumbnails = controller.webViewManager.thumbnails,
+                faviconsByTab = controller.webViewManager.faviconsByTab,
+                faviconsByHost = controller.webViewManager.faviconsByHost,
+                onSelectTab = { controller.selectTab(it) },
+                onCloseTab = { controller.closeTab(it) },
+                onNewTab = { controller.openNewTab() },
+                onDone = { controller.showTabOverview = false },
+                onSelectPrivate = { controller.switchToPrivateMode(true) },
+                onSelectGroup = { controller.selectTabGroup(it) },
+                onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS },
+                onTogglePin = { controller.togglePinTab(it) },
+                onDuplicateTab = { controller.duplicateTab(it) },
+                onCloseAllTabs = { controller.closeAllVisibleTabs() },
+                onSortTabs = { controller.sortVisibleTabs(it) },
+                onRestoreClosedTab = { controller.restoreClosedTab(it) },
+                onUnlockPrivate = { controller.unlockPrivateTabs() },
+                onExitPrivate = { controller.switchToPrivateMode(false) }
+            )
+
+            // 7b. Exact photo-2.png Floating Translucent Liquid Glass Page Menu Popover
+            FloatingPageMenuPopover(
+                visible = controller.activeSheet == SafariSheet.PAGE_MENU,
+                tab = activeTab,
+                fullPageBackdrop = controller.webViewManager.fullPageBackdrops[activeTab.id],
+                glassBlurEnabled = settings.glassBlurEnabled,
+                zoomPercent = controller.currentZoomPercent(),
+                blockedOnPageCount = liveState?.trackersBlocked ?: 0,
+                isAdBlockPaused = controller.isAdBlockPausedForUrl(activeTab.url),
+                isAdaptiveDarkActive = controller.isAdaptiveDarkActiveOnCurrentSite(),
+                hiddenItemsCount = controller.hiddenItemCountForCurrentSite(),
+                onToggleReader = { controller.toggleReaderMode() },
+                onListenToPage = { controller.toggleListenToPage() },
+                onShare = { controller.activeSheet = SafariSheet.SHARE },
+                onQuickAddBookmark = {
+                    controller.addOrUpdateBookmark(
+                        title = activeTab.title,
+                        url = activeTab.url,
+                        folderId = BookmarkItem.FAVORITES_FOLDER_ID,
+                        isFavorite = true
+                    )
+                },
+                onAddBookmarkTo = {
+                    controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
+                    controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                },
+                onFindOnPage = { controller.startFindOnPage() },
+                onAdjustZoom = { controller.adjustCurrentSiteZoom(it) },
+                onHideDistractions = { controller.startDistractionControl() },
+                onRestoreDistractions = { controller.showHiddenItemsOnSite() },
+                onToggleAdaptiveDark = { controller.toggleAdaptiveDarkForCurrentSite() },
+                onToggleAdBlockSite = { controller.toggleAdBlockForCurrentSite() },
+                onToggleDesktop = { controller.toggleDesktopSite() },
+                onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
+                onOpenSettings = { controller.activeSheet = SafariSheet.SETTINGS },
+                onDismiss = { controller.activeSheet = SafariSheet.NONE }
+            )
+
+            // 8. All Safari Modal Sheets (excluding PAGE_MENU which uses FloatingPageMenuPopover above!)
+            val sheet = controller.activeSheet
+            IosBottomSheetOverlay(
+                visible = sheet != SafariSheet.NONE && sheet != SafariSheet.PAGE_MENU,
+                onDismiss = { controller.activeSheet = SafariSheet.NONE },
+                heightFraction = when (sheet) {
+                    SafariSheet.SHARE, SafariSheet.READER_OPTIONS, SafariSheet.CLEAR_HISTORY, SafariSheet.SSL_INFO -> 0.68f
+                    SafariSheet.TAB_GROUPS, SafariSheet.QR_CODE -> 0.64f
+                    else -> 0.88f
+                }
+            ) {
+                when (sheet) {
+                    SafariSheet.PAGE_MENU -> Unit
+
+                    SafariSheet.SHARE -> ShareSheetContent(
+                        tab = activeTab,
+                        favicon = controller.webViewManager.faviconsByTab[activeTab.id],
+                        onCopyLink = {
+                            clipboard.setText(AnnotatedString(activeTab.url))
+                            controller.activeSheet = SafariSheet.NONE
+                        },
+                        onAddReadingList = { controller.addToReadingList() },
+                        onAddBookmark = {
+                            controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
+                            controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                        },
+                        onFindOnPage = { controller.startFindOnPage() },
+                        onCreateQrCode = { controller.activeSheet = SafariSheet.QR_CODE },
+                        onPrint = { controller.printCurrentPage() },
+                        onAddToHomeScreen = { onAddToHomeScreen(activeTab.title, activeTab.url) },
+                        onOpenExternal = { onOpenExternal(activeTab.url) },
+                        onSystemShare = {
+                            controller.activeSheet = SafariSheet.NONE
+                            controller.shareCurrentPage()
+                        },
+                        onToggleDesktop = { controller.toggleDesktopSite() },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.BOOKMARKS -> BookmarksSheetContent(
+                        initialSegment = controller.bookmarksInitialSegment,
+                        bookmarks = state.bookmarks,
+                        folders = state.bookmarkFolders,
+                        readingList = state.readingList,
+                        history = state.history,
+                        faviconsByHost = controller.webViewManager.faviconsByHost,
+                        onOpenUrl = { controller.openUrlInActiveTab(it) },
+                        onDeleteBookmark = { controller.deleteBookmark(it) },
+                        onAddBookmarkHere = {
+                            controller.editingBookmark = BookmarkItem(
+                                title = if (activeTab.isStartPage) "" else activeTab.title,
+                                url = if (activeTab.isStartPage) "" else activeTab.url,
+                                isFavorite = false
+                            )
+                            controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                        },
+                        onCreateFolder = { controller.createBookmarkFolder(it) },
+                        onToggleReadingRead = { controller.toggleReadingListRead(it) },
+                        onDeleteReadingItem = { controller.deleteReadingListItem(it) },
+                        onDeleteHistoryItem = { controller.deleteHistoryItem(it) },
+                        onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.PRIVACY_REPORT -> PrivacyReportSheetContent(
+                        records = controller.trackersBlockedLast7Days,
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.DOWNLOADS -> DownloadsSheetContent(
+                        downloads = state.downloads,
+                        onOpenDownload = onOpenDownload,
+                        onDeleteDownload = { controller.deleteDownload(it) },
+                        onClearAll = { controller.clearDownloads() },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.SETTINGS -> SafariSettingsSheetContent(
+                        settings = settings,
+                        allowlistedDomains = state.allowlistedAdBlockDomains,
+                        customBlockedDomains = state.customBlockedDomains,
+                        onUpdateSettings = { controller.updateSettings(it) },
+                        onRemoveAllowlistedDomain = { controller.removeAllowlistedDomain(it) },
+                        onAddCustomBlockedDomain = { controller.addCustomBlockedDomain(it) },
+                        onRemoveCustomBlockedDomain = { controller.removeCustomBlockedDomain(it) },
+                        onOpenCustomizeStart = { controller.activeSheet = SafariSheet.CUSTOMIZE_START },
+                        onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
+                        onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.CUSTOMIZE_START -> CustomizeStartPageSheetContent(
+                        config = settings.startPage,
+                        onUpdate = { controller.updateStartPage(it) },
+                        onReset = { controller.resetStartPageDefaults() },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.TAB_GROUPS -> TabGroupsSheetContent(
+                        groups = state.tabGroups,
+                        activeGroupId = state.activeGroupId,
+                        isPrivateMode = controller.isPrivateMode,
+                        allTabs = state.tabs,
+                        onSelectPrivate = { controller.switchToPrivateMode(true) },
+                        onSelectGroup = { controller.selectTabGroup(it) },
+                        onCreateGroup = { controller.createTabGroup(it) },
+                        onDeleteGroup = { controller.deleteTabGroup(it) },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.SSL_INFO -> SslInfoSheetContent(
+                        details = controller.webViewManager.getSslDetails(activeTab.id, activeTab.url),
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.QR_CODE -> QrCodeSheetContent(
+                        url = activeTab.url,
+                        title = activeTab.title,
+                        onCopyLink = { clipboard.setText(AnnotatedString(activeTab.url)) },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.HISTORY_STACK -> HistoryStackSheetContent(
+                        isForward = controller.historyStackIsForward,
+                        items = if (controller.historyStackIsForward) liveState?.forwardHistory.orEmpty() else liveState?.backHistory.orEmpty(),
+                        onJumpSteps = { controller.webViewManager.goToHistoryIndex(activeTab.id, it) },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.READER_OPTIONS -> ReaderOptionsSheetContent(
+                        settings = settings,
+                        onUpdateSettings = { controller.updateSettings(it) },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.CLEAR_HISTORY -> ClearHistorySheetContent(
+                        onClear = { cutoff, clearData -> controller.clearHistory(cutoff, clearData) },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.ADD_BOOKMARK, SafariSheet.EDIT_FAVORITE -> {
+                        val bm = controller.editingBookmark
+                        BookmarkEditorSheetContent(
+                            initialTitle = bm?.title.orEmpty(),
+                            initialUrl = bm?.url.orEmpty(),
+                            folders = state.bookmarkFolders,
+                            initialFolderId = bm?.folderId ?: BookmarkItem.FAVORITES_FOLDER_ID,
+                            isFavoriteInitially = bm?.isFavorite ?: true,
+                            isEditing = sheet == SafariSheet.EDIT_FAVORITE,
+                            onSave = { t, u, fId, isFav ->
+                                controller.addOrUpdateBookmark(
+                                    title = t,
+                                    url = u,
+                                    folderId = fId,
+                                    isFavorite = isFav,
+                                    existingId = if (sheet == SafariSheet.EDIT_FAVORITE) bm?.id else null
+                                )
+                            },
+                            onDelete = if (sheet == SafariSheet.EDIT_FAVORITE && bm != null) {
+                                { controller.deleteBookmark(bm.id) }
+                            } else null,
+                            onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                        )
+                    }
+
+                    SafariSheet.NONE -> Unit
+                }
+            }
+
+            // 9. Long-Press Link/Image Context Menu Preview Card
+            val ctxTarget = controller.contextMenuTarget
+            if (ctxTarget != null) {
+                SafariContextMenuOverlay(
+                    target = ctxTarget,
+                    onOpen = { controller.contextMenuTarget = null; controller.openUrlInActiveTab(ctxTarget.url) },
+                    onOpenNewTab = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, controller.isPrivateMode, true) },
+                    onOpenBackground = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, controller.isPrivateMode, false) },
+                    onCopy = {
+                        clipboard.setText(AnnotatedString(ctxTarget.url))
+                        controller.contextMenuTarget = null
+                    },
+                    onAddReadingList = {
+                        controller.addToReadingList(BrowserUtils.formatDisplayDomain(ctxTarget.url), ctxTarget.url)
+                        controller.contextMenuTarget = null
+                    },
+                    onDownloadImage = {
+                        val imgUrl = ctxTarget.imageUrl ?: ctxTarget.url
+                        val name = imgUrl.substringAfterLast('/').substringBefore('?').ifBlank { "safari_image.jpg" }
+                        controller.webViewManager.enqueueDownload(imgUrl, name, "image/*")
+                        controller.contextMenuTarget = null
+                    },
+                    onDismiss = { controller.contextMenuTarget = null }
+                )
+            }
+
+            // 10. iOS JS Alert / Confirm / Prompt / SSL / Geolocation Dialog
+            val dialog = controller.jsDialog
+            if (dialog != null) {
+                var promptInput by remember(dialog) { mutableStateOf(dialog.defaultValue) }
+                IosAlertDialog(
+                    title = when (dialog.type) {
+                        "alert" -> BrowserUtils.formatDisplayDomain(activeTab.url)
+                        "prompt" -> BrowserUtils.formatDisplayDomain(activeTab.url)
+                        else -> BrowserUtils.formatDisplayDomain(activeTab.url)
+                    },
+                    message = dialog.message,
+                    confirmText = if (dialog.type == "alert") "OK" else "Allow",
+                    dismissText = if (dialog.type == "alert") "Close" else "Cancel",
+                    onConfirm = {
+                        dialog.onConfirm(if (dialog.type == "prompt") promptInput else null)
+                        controller.jsDialog = null
+                    },
+                    onDismiss = {
+                        dialog.onCancel()
+                        controller.jsDialog = null
+                    },
+                    customContent = if (dialog.type == "prompt") {
+                        {
+                            BasicTextField(
+                                value = promptInput,
+                                onValueChange = { promptInput = it },
+                                singleLine = true,
+                                textStyle = SafariTypography.subheadline.copy(color = colors.label),
+                                cursorBrush = SolidColor(colors.accent),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.cardBackground)
+                                    .border(0.7.dp, colors.separator, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    } else null
+                )
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun SafariContextMenuOverlay(
+    target: ContextMenuTarget,
+    onOpen: () -> Unit,
+    onOpenNewTab: () -> Unit,
+    onOpenBackground: () -> Unit,
+    onCopy: () -> Unit,
+    onAddReadingList: () -> Unit,
+    onDownloadImage: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = SafariTheme.colors
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.scrim)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Link Preview Header Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(20.dp, RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.glassElevated)
+                    .padding(16.dp)
+            ) {
+                Text(
+                    text = BrowserUtils.formatDisplayDomain(target.url),
+                    style = SafariTypography.headline,
+                    color = colors.label,
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = target.url,
+                    style = SafariTypography.caption,
+                    color = colors.secondaryLabel,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            // Action List Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(20.dp, RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.glassElevated)
+            ) {
+                IosRow("Open", leadingIcon = SafariIcon.ArrowUpRight, leadingIconTint = colors.label, onClick = onOpen)
+                IosDivider()
+                IosRow("Open in New Tab", leadingIcon = SafariIcon.Tabs, leadingIconTint = colors.label, onClick = onOpenNewTab)
+                IosDivider()
+                IosRow("Open in Background", leadingIcon = SafariIcon.Plus, leadingIconTint = colors.label, onClick = onOpenBackground)
+                IosDivider()
+                IosRow("Add to Reading List", leadingIcon = SafariIcon.Glasses, leadingIconTint = colors.label, onClick = onAddReadingList)
+                if (target.imageUrl != null) {
+                    IosDivider()
+                    IosRow("Save Image", leadingIcon = SafariIcon.Download, leadingIconTint = colors.label, onClick = onDownloadImage)
+                }
+                IosDivider()
+                IosRow("Copy Link", leadingIcon = SafariIcon.Copy, leadingIconTint = colors.label, onClick = onCopy)
+            }
+        }
+    }
+}

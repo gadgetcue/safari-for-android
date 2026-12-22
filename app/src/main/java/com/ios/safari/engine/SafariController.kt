@@ -1,0 +1,1065 @@
+package com.ios.safari.engine
+
+import android.content.Context
+import android.net.Uri
+import android.speech.tts.TextToSpeech
+import android.view.View
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import com.ios.safari.data.BookmarkFolder
+import com.ios.safari.data.BookmarkItem
+import com.ios.safari.data.ClosedTabItem
+import com.ios.safari.data.ContextMenuTarget
+import com.ios.safari.data.DownloadItem
+import com.ios.safari.data.HistoryItem
+import com.ios.safari.data.JsDialogRequest
+import com.ios.safari.data.PersistedSafariState
+import com.ios.safari.data.PrivacyRecord
+import com.ios.safari.data.ReaderArticle
+import com.ios.safari.data.ReadingListItem
+import com.ios.safari.data.SafariSettings
+import com.ios.safari.data.SafariStore
+import com.ios.safari.data.StartPageConfig
+import com.ios.safari.data.TabGroup
+import com.ios.safari.data.TabItem
+import com.ios.safari.util.BrowserUtils
+import java.util.Locale
+import java.util.UUID
+
+enum class SafariSheet {
+    NONE, BOOKMARKS, PAGE_MENU, SHARE, PRIVACY_REPORT, DOWNLOADS,
+    SETTINGS, CUSTOMIZE_START, TAB_GROUPS, SSL_INFO, QR_CODE,
+    HISTORY_STACK, READER_OPTIONS, CLEAR_HISTORY, ADD_BOOKMARK, EDIT_FAVORITE
+}
+
+class SafariController(
+    private val context: Context,
+    private val onPickFile: (ValueCallback<Array<Uri>>, Array<String>) -> Unit,
+    private val onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -> Unit,
+    private val onExitFullscreen: () -> Unit,
+    private val onRequestBiometric: ((Boolean) -> Unit) -> Unit,
+    private val onSystemShare: (String, String) -> Unit,
+    private val onToast: (String) -> Unit
+) : SafariWebViewCallbacks {
+
+    private val store = SafariStore(context)
+    val webViewManager = SafariWebViewManager(context, this)
+
+    var persistedState by mutableStateOf(store.load())
+        private set
+
+    // UI Transient state
+    var showTabOverview by mutableStateOf(false)
+    var homeSegment by mutableIntStateOf(0) // 0=Favorites/Start, 1=Bookmarks, 2=Reading List, 3=History
+    var isEditingAddress by mutableStateOf(false)
+    var addressDraft by mutableStateOf("")
+    var activeSheet by mutableStateOf(SafariSheet.NONE)
+    var bookmarksInitialSegment by mutableIntStateOf(0)
+    var isBarCompacted by mutableStateOf(false)
+    var scrollCompactProgress by mutableFloatStateOf(0f)
+
+    // Find on page
+    var isFindingOnPage by mutableStateOf(false)
+    var findQuery by mutableStateOf("")
+    var findActiveMatch by mutableIntStateOf(0)
+    var findTotalMatches by mutableIntStateOf(0)
+
+    // Reader mode
+    var readerArticle by mutableStateOf<ReaderArticle?>(null)
+    var isLoadingReader by mutableStateOf(false)
+
+    // Distraction Control
+    var isDistractionMode by mutableStateOf(false)
+    var selectedDistractionSelector by mutableStateOf<String?>(null)
+
+    // Text-to-Speech (Listen to Page)
+    private var tts: TextToSpeech? = null
+    var isSpeaking by mutableStateOf(false)
+    var speechRate by mutableFloatStateOf(1.0f)
+
+    // Dialogs & overlays
+    var jsDialog by mutableStateOf<JsDialogRequest?>(null)
+    var contextMenuTarget by mutableStateOf<ContextMenuTarget?>(null)
+    var historyStackIsForward by mutableStateOf(false)
+    var isPrivateLocked by mutableStateOf(false)
+    var editingBookmark by mutableStateOf<BookmarkItem?>(null)
+
+    // Undo close tab banner
+    var lastClosedTab by mutableStateOf<TabItem?>(null)
+    var showUndoCloseBanner by mutableStateOf(false)
+
+    // Dynamic website theme color
+    var currentSiteThemeColor by mutableStateOf<Color?>(null)
+
+    // Active downloads badge animation
+    val recentDownloadCount = mutableIntStateOf(0)
+
+    // Cached favicon lookup for Start Page / lists
+    val suggestions = mutableStateListOf<String>()
+
+    init {
+        if (persistedState.isPrivateMode && persistedState.settings.requireBiometricForPrivate) {
+            isPrivateLocked = true
+        }
+        applyAutoClosePolicy()
+    }
+
+    @get:JvmName("safariSettings")
+    val settings: SafariSettings get() = persistedState.settings
+    val isPrivateMode: Boolean get() = persistedState.isPrivateMode
+    val activeTab: TabItem
+        get() = visibleTabs.firstOrNull { it.id == persistedState.activeTabId }
+            ?: visibleTabs.firstOrNull()
+            ?: persistedState.tabs.first()
+
+    val visibleTabs: List<TabItem>
+        get() = if (persistedState.isPrivateMode) {
+            persistedState.tabs.filter { it.isPrivate }
+        } else {
+            persistedState.tabs.filter { !it.isPrivate && it.groupId == persistedState.activeGroupId }
+        }
+
+    val allNormalTabs: List<TabItem> get() = persistedState.tabs.filter { !it.isPrivate }
+    val allPrivateTabs: List<TabItem> get() = persistedState.tabs.filter { it.isPrivate }
+
+    val activeGroupName: String
+        get() = if (persistedState.isPrivateMode) "Private"
+        else persistedState.tabGroups.firstOrNull { it.id == persistedState.activeGroupId }?.name ?: "Tabs"
+
+    val totalTrackersBlocked: Int
+        get() = persistedState.privacyRecords.size
+
+    val trackersBlockedLast7Days: List<PrivacyRecord>
+        get() {
+            val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
+            return persistedState.privacyRecords.filter { it.timestamp >= cutoff }
+        }
+
+    private fun updateState(save: Boolean = true, transform: (PersistedSafariState) -> PersistedSafariState) {
+        val next = transform(persistedState)
+        persistedState = next
+        if (save) {
+            // Strip private tabs if user has biometric lock enabled when persisting? Keep tabs in memory;
+            // we still save normal state cleanly.
+            store.save(next)
+        }
+    }
+
+    // --- Tab & Navigation Operations ---
+
+    fun openUrlInActiveTab(rawInput: String) {
+        val trimmed = rawInput.trim()
+        val resolved = BrowserUtils.resolveInputToUrl(
+            rawInput,
+            settings.searchEngine,
+            settings.httpsUpgrade
+        )
+        // Save non-URL search queries to Recent Searches (matching photo-4)
+        if (!isPrivateMode && trimmed.isNotEmpty() && !trimmed.startsWith("http") && !trimmed.startsWith("safari://") && trimmed.contains(' ')) {
+            updateState { state ->
+                val next = (listOf(trimmed) + state.recentSearches.filterNot { it.equals(trimmed, ignoreCase = true) }).take(20)
+                state.copy(recentSearches = next)
+            }
+        } else if (!isPrivateMode && trimmed.isNotEmpty() && !trimmed.contains('.') && !trimmed.startsWith("safari://")) {
+            updateState { state ->
+                val next = (listOf(trimmed) + state.recentSearches.filterNot { it.equals(trimmed, ignoreCase = true) }).take(20)
+                state.copy(recentSearches = next)
+            }
+        }
+        isEditingAddress = false
+        isBarCompacted = false
+        scrollCompactProgress = 0f
+        exitReaderMode()
+        exitDistractionControl()
+        stopSpeaking()
+
+        val tab = activeTab
+        if (resolved == TabItem.START_PAGE_URL) {
+            updateTab(tab.id) { it.copy(url = "", title = "Start Page", isReaderMode = false, themeColorHex = null) }
+            currentSiteThemeColor = null
+            return
+        }
+        val domain = BrowserUtils.formatDisplayDomain(resolved)
+        updateTab(tab.id) {
+            it.copy(url = resolved, title = domain, lastAccessed = System.currentTimeMillis(), isReaderMode = false)
+        }
+        val host = BrowserUtils.extractHost(resolved)
+        val desktop = getDesktopForHost(host, tab.isDesktopMode)
+        webViewManager.loadUrl(tab.id, resolved, tab.isPrivate, desktop)
+    }
+
+    fun openNewTab(
+        url: String = "",
+        isPrivate: Boolean = persistedState.isPrivateMode,
+        selectImmediately: Boolean = true,
+        groupId: String = if (isPrivate) TabItem.PRIVATE_GROUP_ID else persistedState.activeGroupId
+    ): TabItem {
+        val resolvedUrl = when {
+            url.isNotBlank() -> url
+            settings.newTabOpens == "homepage" -> settings.homepageUrl
+            else -> ""
+        }
+        val newTab = TabItem(
+            url = resolvedUrl,
+            title = if (resolvedUrl.isBlank()) "Start Page" else BrowserUtils.formatDisplayDomain(resolvedUrl),
+            isPrivate = isPrivate,
+            groupId = groupId
+        )
+        updateState { state ->
+            val nextTabs = state.tabs + newTab
+            state.copy(
+                tabs = nextTabs,
+                activeTabId = if (selectImmediately) newTab.id else state.activeTabId,
+                isPrivateMode = if (selectImmediately) isPrivate else state.isPrivateMode,
+                activeGroupId = if (!isPrivate && selectImmediately) groupId else state.activeGroupId
+            )
+        }
+        if (selectImmediately) {
+            showTabOverview = false
+            isBarCompacted = false
+            scrollCompactProgress = 0f
+            currentSiteThemeColor = null
+            exitReaderMode()
+            exitDistractionControl()
+            if (resolvedUrl.isNotBlank()) {
+                webViewManager.loadUrl(newTab.id, resolvedUrl, isPrivate, newTab.isDesktopMode)
+            }
+        }
+        return newTab
+    }
+
+    fun selectTab(tabId: String) {
+        val target = persistedState.tabs.firstOrNull { it.id == tabId } ?: return
+        if (!activeTab.isStartPage) {
+            webViewManager.captureThumbnail(activeTab.id)
+        }
+        exitReaderMode()
+        exitDistractionControl()
+        isBarCompacted = false
+        scrollCompactProgress = 0f
+        updateState { state ->
+            state.copy(
+                activeTabId = tabId,
+                isPrivateMode = target.isPrivate,
+                activeGroupId = if (!target.isPrivate) target.groupId else state.activeGroupId,
+                tabs = state.tabs.map { if (it.id == tabId) it.copy(lastAccessed = System.currentTimeMillis()) else it }
+            )
+        }
+        currentSiteThemeColor = BrowserUtils.parseHexColor(target.themeColorHex)
+        showTabOverview = false
+    }
+
+    fun switchAdjacentTab(next: Boolean) {
+        val list = visibleTabs
+        if (list.isEmpty()) return
+        val idx = list.indexOfFirst { it.id == activeTab.id }
+        if (next) {
+            if (idx in 0 until list.lastIndex) {
+                selectTab(list[idx + 1].id)
+            } else {
+                // Swipe left past the last tab opens a brand new tab (iconic Safari gesture!)
+                openNewTab()
+            }
+        } else {
+            if (idx > 0) selectTab(list[idx - 1].id)
+        }
+    }
+
+    fun closeTab(tabId: String) {
+        val target = persistedState.tabs.firstOrNull { it.id == tabId } ?: return
+        lastClosedTab = target
+        showUndoCloseBanner = true
+        webViewManager.destroyTabWebView(tabId)
+
+        updateState { state ->
+            val remaining = state.tabs.filterNot { it.id == tabId }
+            val closedHistory = if (!target.isPrivate && !target.isStartPage) {
+                (listOf(ClosedTabItem(target.url, target.title)) + state.closedTabs).take(30)
+            } else state.closedTabs
+
+            val visibleRemaining = if (state.isPrivateMode) {
+                remaining.filter { it.isPrivate }
+            } else {
+                remaining.filter { !it.isPrivate && it.groupId == state.activeGroupId }
+            }
+
+            if (visibleRemaining.isEmpty()) {
+                val fresh = TabItem(
+                    url = "",
+                    title = "Start Page",
+                    isPrivate = state.isPrivateMode,
+                    groupId = if (state.isPrivateMode) TabItem.PRIVATE_GROUP_ID else state.activeGroupId
+                )
+                state.copy(
+                    tabs = remaining + fresh,
+                    activeTabId = fresh.id,
+                    closedTabs = closedHistory
+                )
+            } else {
+                val nextActive = if (state.activeTabId == tabId) visibleRemaining.last().id else state.activeTabId
+                state.copy(
+                    tabs = remaining,
+                    activeTabId = nextActive,
+                    closedTabs = closedHistory
+                )
+            }
+        }
+    }
+
+    fun undoCloseTab() {
+        val tab = lastClosedTab ?: return
+        showUndoCloseBanner = false
+        lastClosedTab = null
+        updateState { state ->
+            state.copy(tabs = state.tabs + tab, activeTabId = tab.id, isPrivateMode = tab.isPrivate)
+        }
+        if (!tab.isStartPage) {
+            webViewManager.loadUrl(tab.id, tab.url, tab.isPrivate, tab.isDesktopMode)
+        }
+    }
+
+    fun restoreClosedTab(item: ClosedTabItem) {
+        updateState { state ->
+            state.copy(closedTabs = state.closedTabs.filterNot { it.closedAt == item.closedAt && it.url == item.url })
+        }
+        openNewTab(item.url, isPrivate = false, selectImmediately = true)
+    }
+
+    fun closeAllVisibleTabs() {
+        val toClose = visibleTabs.filterNot { it.isPinned }
+        toClose.forEach { webViewManager.destroyTabWebView(it.id) }
+        val isPriv = isPrivateMode
+        updateState { state ->
+            val kept = state.tabs.filterNot { t -> toClose.any { it.id == t.id } }
+            val fresh = TabItem(
+                url = "",
+                title = "Start Page",
+                isPrivate = isPriv,
+                groupId = if (isPriv) TabItem.PRIVATE_GROUP_ID else state.activeGroupId
+            )
+            val closedEntries = toClose.filter { !it.isPrivate && !it.isStartPage }
+                .map { ClosedTabItem(it.url, it.title) }
+            state.copy(
+                tabs = kept + fresh,
+                activeTabId = fresh.id,
+                closedTabs = (closedEntries + state.closedTabs).take(30)
+            )
+        }
+        onToast(if (isPriv) "Closed all Private Tabs" else "Closed all tabs")
+    }
+
+    fun togglePinTab(tabId: String) {
+        updateTab(tabId) { it.copy(isPinned = !it.isPinned) }
+    }
+
+    fun duplicateTab(tabId: String) {
+        val src = persistedState.tabs.firstOrNull { it.id == tabId } ?: return
+        openNewTab(src.url, isPrivate = src.isPrivate, selectImmediately = true, groupId = src.groupId)
+    }
+
+    fun sortVisibleTabs(byWebsite: Boolean) {
+        updateState { state ->
+            val matching = visibleTabs
+            val others = state.tabs.filterNot { t -> matching.any { it.id == t.id } }
+            val sorted = if (byWebsite) {
+                matching.sortedBy { BrowserUtils.formatDisplayDomain(it.url).lowercase() }
+            } else {
+                matching.sortedBy { it.title.lowercase() }
+            }
+            state.copy(tabs = others + sorted)
+        }
+        onToast(if (byWebsite) "Arranged by Website" else "Arranged by Title")
+    }
+
+    // --- Tab Groups & Private Mode ---
+
+    fun switchToPrivateMode(enable: Boolean) {
+        if (enable == persistedState.isPrivateMode) return
+        if (enable && settings.requireBiometricForPrivate) {
+            onRequestBiometric { success ->
+                if (success) {
+                    isPrivateLocked = false
+                    performPrivateSwitch(true)
+                } else {
+                    onToast("Authentication required for Private Browsing")
+                }
+            }
+        } else {
+            isPrivateLocked = false
+            performPrivateSwitch(enable)
+        }
+    }
+
+    private fun performPrivateSwitch(enable: Boolean) {
+        if (!activeTab.isStartPage) webViewManager.captureThumbnail(activeTab.id)
+        updateState { state ->
+            val targetTabs = if (enable) {
+                state.tabs.filter { it.isPrivate }
+            } else {
+                state.tabs.filter { !it.isPrivate && it.groupId == state.activeGroupId }
+            }
+            if (targetTabs.isEmpty()) {
+                val fresh = TabItem(
+                    url = "",
+                    title = "Start Page",
+                    isPrivate = enable,
+                    groupId = if (enable) TabItem.PRIVATE_GROUP_ID else state.activeGroupId
+                )
+                state.copy(tabs = state.tabs + fresh, activeTabId = fresh.id, isPrivateMode = enable)
+            } else {
+                state.copy(activeTabId = targetTabs.last().id, isPrivateMode = enable)
+            }
+        }
+        currentSiteThemeColor = BrowserUtils.parseHexColor(activeTab.themeColorHex)
+    }
+
+    fun unlockPrivateTabs() {
+        onRequestBiometric { success ->
+            if (success) isPrivateLocked = false
+            else onToast("Could not unlock Private Tabs")
+        }
+    }
+
+    fun createTabGroup(name: String) {
+        val trimmed = name.trim().ifBlank { "New Group" }
+        val group = TabGroup(name = trimmed)
+        val freshTab = TabItem(url = "", title = "Start Page", isPrivate = false, groupId = group.id)
+        updateState { state ->
+            state.copy(
+                tabGroups = state.tabGroups + group,
+                activeGroupId = group.id,
+                isPrivateMode = false,
+                tabs = state.tabs + freshTab,
+                activeTabId = freshTab.id
+            )
+        }
+        onToast("Created \"$trimmed\"")
+    }
+
+    fun selectTabGroup(groupId: String) {
+        updateState { state ->
+            val groupTabs = state.tabs.filter { !it.isPrivate && it.groupId == groupId }
+            if (groupTabs.isEmpty()) {
+                val fresh = TabItem(url = "", title = "Start Page", isPrivate = false, groupId = groupId)
+                state.copy(
+                    activeGroupId = groupId,
+                    isPrivateMode = false,
+                    tabs = state.tabs + fresh,
+                    activeTabId = fresh.id
+                )
+            } else {
+                state.copy(
+                    activeGroupId = groupId,
+                    isPrivateMode = false,
+                    activeTabId = groupTabs.last().id
+                )
+            }
+        }
+        activeSheet = SafariSheet.NONE
+    }
+
+    fun deleteTabGroup(groupId: String) {
+        val group = persistedState.tabGroups.firstOrNull { it.id == groupId } ?: return
+        if (group.isBuiltIn) return
+        persistedState.tabs.filter { it.groupId == groupId }.forEach { webViewManager.destroyTabWebView(it.id) }
+        updateState { state ->
+            val remainingGroups = state.tabGroups.filterNot { it.id == groupId }
+            val remainingTabs = state.tabs.filterNot { it.groupId == groupId }
+            val nextGroupId = if (state.activeGroupId == groupId) TabItem.DEFAULT_GROUP_ID else state.activeGroupId
+            val nextActiveTab = remainingTabs.firstOrNull { !it.isPrivate && it.groupId == nextGroupId }?.id
+                ?: remainingTabs.firstOrNull()?.id ?: ""
+            state.copy(tabGroups = remainingGroups, tabs = remainingTabs, activeGroupId = nextGroupId, activeTabId = nextActiveTab)
+        }
+    }
+
+    fun moveTabToGroup(tabId: String, targetGroupId: String) {
+        updateTab(tabId) { it.copy(groupId = targetGroupId, isPrivate = false) }
+        onToast("Moved tab to group")
+    }
+
+    // --- Back / Forward / Reload ---
+
+    fun goBack() {
+        if (readerArticle != null) {
+            exitReaderMode()
+            return
+        }
+        val tab = activeTab
+        if (!webViewManager.goBack(tab.id)) {
+            if (!tab.isStartPage) {
+                updateTab(tab.id) { it.copy(url = "", title = "Start Page", themeColorHex = null) }
+                currentSiteThemeColor = null
+            }
+        }
+    }
+
+    fun goForward() {
+        webViewManager.goForward(activeTab.id)
+    }
+
+    fun reloadOrStop() {
+        val tab = activeTab
+        if (tab.isStartPage) return
+        val live = webViewManager.liveStates[tab.id]
+        if (live?.isLoading == true) webViewManager.stopLoading(tab.id)
+        else webViewManager.reload(tab.id)
+    }
+
+    // --- Reader Mode & TTS (Listen to Page) ---
+
+    fun toggleReaderMode() {
+        if (readerArticle != null) {
+            exitReaderMode()
+            return
+        }
+        val tab = activeTab
+        if (tab.isStartPage) return
+        isLoadingReader = true
+        webViewManager.extractReaderArticle(tab.id) { article ->
+            isLoadingReader = false
+            if (article != null && article.blocks.isNotEmpty()) {
+                readerArticle = article
+                updateTab(tab.id) { it.copy(isReaderMode = true) }
+            } else {
+                onToast("Reader Unavailable on this page")
+            }
+        }
+    }
+
+    fun exitReaderMode() {
+        readerArticle = null
+        isLoadingReader = false
+        stopSpeaking()
+        updateTab(activeTab.id) { it.copy(isReaderMode = false) }
+    }
+
+    fun toggleListenToPage() {
+        if (isSpeaking) {
+            stopSpeaking()
+            return
+        }
+        val startSpeakingBlock: (String) -> Unit = { text ->
+            val clean = text.take(3800)
+            if (tts == null) {
+                tts = TextToSpeech(context) { status ->
+                    if (status == TextToSpeech.SUCCESS) {
+                        tts?.language = Locale.getDefault()
+                        tts?.setSpeechRate(speechRate)
+                        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "safari_reader")
+                        isSpeaking = true
+                    }
+                }
+            } else {
+                tts?.setSpeechRate(speechRate)
+                tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "safari_reader")
+                isSpeaking = true
+            }
+        }
+        val currentArticle = readerArticle
+        if (currentArticle != null) {
+            val fullText = buildString {
+                append(currentArticle.title).append(". ")
+                currentArticle.blocks.filter { it.text.isNotBlank() }.forEach {
+                    append(it.text).append(". ")
+                }
+            }
+            startSpeakingBlock(fullText)
+        } else {
+            webViewManager.extractReaderArticle(activeTab.id) { extracted ->
+                if (extracted != null && extracted.blocks.isNotEmpty()) {
+                    readerArticle = extracted
+                    val fullText = buildString {
+                        append(extracted.title).append(". ")
+                        extracted.blocks.filter { it.text.isNotBlank() }.forEach { append(it.text).append(". ") }
+                    }
+                    startSpeakingBlock(fullText)
+                } else {
+                    onToast("No readable text found")
+                }
+            }
+        }
+    }
+
+    fun cycleSpeechRate() {
+        val rates = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+        val idx = rates.indexOfFirst { it >= speechRate - 0.01f }.coerceAtLeast(0)
+        speechRate = rates[(idx + 1) % rates.size]
+        tts?.setSpeechRate(speechRate)
+    }
+
+    fun stopSpeaking() {
+        tts?.stop()
+        isSpeaking = false
+    }
+
+    // --- Distraction Control (iOS 18) ---
+
+    fun startDistractionControl() {
+        if (activeTab.isStartPage) return
+        isDistractionMode = true
+        selectedDistractionSelector = null
+        activeSheet = SafariSheet.NONE
+        webViewManager.setDistractionControl(activeTab.id, true)
+    }
+
+    fun hideSelectedDistraction() {
+        val sel = selectedDistractionSelector ?: return
+        val host = BrowserUtils.extractHost(activeTab.url)
+        webViewManager.animateHideDistraction(activeTab.id)
+        if (host.isNotBlank()) {
+            updateState { state ->
+                val list = (state.hiddenSelectorsByDomain[host].orEmpty() + sel).distinct()
+                state.copy(hiddenSelectorsByDomain = state.hiddenSelectorsByDomain + (host to list))
+            }
+        }
+        selectedDistractionSelector = null
+        onToast("Distracting item hidden")
+    }
+
+    fun showHiddenItemsOnSite() {
+        val host = BrowserUtils.extractHost(activeTab.url)
+        if (host.isNotBlank()) {
+            updateState { state ->
+                state.copy(hiddenSelectorsByDomain = state.hiddenSelectorsByDomain - host)
+            }
+        }
+        webViewManager.clearHiddenDistractions(activeTab.id)
+        webViewManager.reload(activeTab.id)
+        onToast("Restored hidden items")
+    }
+
+    fun exitDistractionControl() {
+        if (!isDistractionMode) return
+        isDistractionMode = false
+        selectedDistractionSelector = null
+        webViewManager.setDistractionControl(activeTab.id, false)
+    }
+
+    fun hiddenItemCountForCurrentSite(): Int {
+        val host = BrowserUtils.extractHost(activeTab.url)
+        return persistedState.hiddenSelectorsByDomain[host]?.size ?: 0
+    }
+
+    // --- Find on Page ---
+
+    fun startFindOnPage() {
+        if (activeTab.isStartPage) return
+        isFindingOnPage = true
+        findQuery = ""
+        findActiveMatch = 0
+        findTotalMatches = 0
+        activeSheet = SafariSheet.NONE
+    }
+
+    fun updateFindQuery(query: String) {
+        findQuery = query
+        webViewManager.findOnPage(activeTab.id, query)
+    }
+
+    fun findNextMatch(forward: Boolean) {
+        webViewManager.findNext(activeTab.id, forward)
+    }
+
+    fun closeFindOnPage() {
+        isFindingOnPage = false
+        findQuery = ""
+        webViewManager.clearFind(activeTab.id)
+    }
+
+    // --- Per-Site Settings (Zoom, Desktop Mode, Translate, Print) ---
+
+    fun adjustCurrentSiteZoom(delta: Int) {
+        val host = BrowserUtils.extractHost(activeTab.url)
+        val current = if (host.isNotBlank()) getZoomForHost(host) else settings.defaultZoomPercent
+        val next = (current + delta).coerceIn(50, 250)
+        if (host.isNotBlank()) {
+            updateState { state ->
+                state.copy(zoomByDomain = state.zoomByDomain + (host to next))
+            }
+        }
+        webViewManager.setZoom(activeTab.id, next)
+    }
+
+    fun currentZoomPercent(): Int {
+        val host = BrowserUtils.extractHost(activeTab.url)
+        return if (host.isNotBlank()) getZoomForHost(host) else settings.defaultZoomPercent
+    }
+
+    fun toggleDesktopSite() {
+        val tab = activeTab
+        if (tab.isStartPage) return
+        val host = BrowserUtils.extractHost(tab.url)
+        val next = !getDesktopForHost(host, tab.isDesktopMode)
+        updateTab(tab.id) { it.copy(isDesktopMode = next) }
+        if (host.isNotBlank()) {
+            updateState { state ->
+                state.copy(desktopByDomain = state.desktopByDomain + (host to next))
+            }
+        }
+        webViewManager.setDesktopMode(tab.id, next)
+        onToast(if (next) "Desktop Website Requested" else "Mobile Website Requested")
+    }
+
+    fun translateCurrentPage(langCode: String = "en") {
+        val tab = activeTab
+        if (tab.isStartPage) return
+        val url = BrowserUtils.buildTranslateUrl(tab.url, langCode)
+        activeSheet = SafariSheet.NONE
+        openUrlInActiveTab(url)
+    }
+
+    fun printCurrentPage() {
+        activeSheet = SafariSheet.NONE
+        webViewManager.printCurrentPage(activeTab.id, activeTab.title)
+    }
+
+    // --- Bookmarks, Favorites, Reading List, History ---
+
+    fun isUrlBookmarked(url: String): Boolean = persistedState.bookmarks.any { it.url == url }
+
+    fun addOrUpdateBookmark(
+        title: String,
+        url: String,
+        folderId: String = BookmarkItem.FAVORITES_FOLDER_ID,
+        isFavorite: Boolean = folderId == BookmarkItem.FAVORITES_FOLDER_ID,
+        existingId: String? = null
+    ) {
+        updateState { state ->
+            val list = if (existingId != null) {
+                state.bookmarks.map {
+                    if (it.id == existingId) it.copy(title = title, url = url, folderId = folderId, isFavorite = isFavorite) else it
+                }
+            } else {
+                state.bookmarks + BookmarkItem(title = title, url = url, folderId = folderId, isFavorite = isFavorite)
+            }
+            state.copy(bookmarks = list)
+        }
+        onToast(if (existingId != null) "Updated Bookmark" else "Added to Bookmarks")
+    }
+
+    fun deleteBookmark(id: String) {
+        updateState { state -> state.copy(bookmarks = state.bookmarks.filterNot { it.id == id }) }
+    }
+
+    fun createBookmarkFolder(name: String) {
+        val trimmed = name.trim().ifBlank { "Folder" }
+        updateState { state ->
+            state.copy(bookmarkFolders = state.bookmarkFolders + BookmarkFolder(name = trimmed))
+        }
+    }
+
+    fun addToReadingList(title: String = activeTab.title, url: String = activeTab.url) {
+        if (url.isBlank() || url == TabItem.START_PAGE_URL) return
+        updateState { state ->
+            if (state.readingList.any { it.url == url }) state
+            else state.copy(
+                readingList = listOf(
+                    ReadingListItem(
+                        title = title.ifBlank { BrowserUtils.formatDisplayDomain(url) },
+                        url = url,
+                        excerpt = BrowserUtils.formatDisplayDomain(url)
+                    )
+                ) + state.readingList
+            )
+        }
+        onToast("Added to Reading List")
+    }
+
+    fun toggleReadingListRead(id: String) {
+        updateState { state ->
+            state.copy(readingList = state.readingList.map { if (it.id == id) it.copy(isRead = !it.isRead) else it })
+        }
+    }
+
+    fun deleteReadingListItem(id: String) {
+        updateState { state -> state.copy(readingList = state.readingList.filterNot { it.id == id }) }
+    }
+
+    fun clearHistory(cutoffMillis: Long, clearWebsiteData: Boolean = true) {
+        updateState { state ->
+            state.copy(
+                history = SafariStore.filterHistoryAfterRemoval(state.history, cutoffMillis),
+                privacyRecords = if (cutoffMillis <= 0L) emptyList() else state.privacyRecords.filter { it.timestamp < cutoffMillis }
+            )
+        }
+        if (clearWebsiteData && cutoffMillis <= 0L) {
+            webViewManager.clearAllWebsiteData()
+        }
+        onToast("History & Data Cleared")
+    }
+
+    fun deleteHistoryItem(id: String) {
+        updateState { state -> state.copy(history = state.history.filterNot { it.id == id }) }
+    }
+
+    fun clearRecentSearches() {
+        updateState { state -> state.copy(recentSearches = emptyList()) }
+        onToast("Cleared Recent Searches")
+    }
+
+    fun deleteDownload(id: String) {
+        updateState { state -> state.copy(downloads = state.downloads.filterNot { it.id == id }) }
+    }
+
+    fun clearDownloads() {
+        updateState { state -> state.copy(downloads = emptyList()) }
+    }
+
+    // --- Settings Updates ---
+
+    fun updateSettings(transform: (SafariSettings) -> SafariSettings) {
+        updateState { state -> state.copy(settings = transform(state.settings)) }
+        webViewManager.applyAllSettings()
+        if (!activeTab.isStartPage) {
+            webViewManager.refreshPageEnhancements(activeTab.id)
+        }
+    }
+
+    fun updateStartPage(transform: (StartPageConfig) -> StartPageConfig) {
+        updateSettings { it.copy(startPage = transform(it.startPage)) }
+    }
+
+    fun resetStartPageDefaults() {
+        updateSettings { it.copy(startPage = StartPageConfig()) }
+        onToast("Start Page reset")
+    }
+
+    // --- Ad Blocker Allowlist, Custom Rules & Adaptive Dark Mode (iOS 27.3) ---
+
+    fun isAdBlockPausedForUrl(url: String): Boolean {
+        val root = ContentBlocker.extractRootDomain(BrowserUtils.extractHost(url))
+        if (root.isBlank()) return false
+        return persistedState.allowlistedAdBlockDomains.any { ContentBlocker.extractRootDomain(it) == root }
+    }
+
+    fun toggleAdBlockForCurrentSite() {
+        val host = BrowserUtils.extractHost(activeTab.url)
+        val root = ContentBlocker.extractRootDomain(host)
+        if (root.isBlank()) return
+        val currentlyPaused = isAdBlockPausedForUrl(activeTab.url)
+        updateState { state ->
+            val next = if (currentlyPaused) {
+                state.allowlistedAdBlockDomains.filterNot { ContentBlocker.extractRootDomain(it) == root }
+            } else {
+                (state.allowlistedAdBlockDomains + root).distinct()
+            }
+            state.copy(allowlistedAdBlockDomains = next)
+        }
+        webViewManager.refreshPageEnhancements(activeTab.id)
+        webViewManager.reload(activeTab.id)
+        onToast(if (currentlyPaused) "Ad Blocker resumed on $root" else "Ad Blocker paused on $root")
+    }
+
+    fun removeAllowlistedDomain(domain: String) {
+        updateState { state ->
+            state.copy(allowlistedAdBlockDomains = state.allowlistedAdBlockDomains.filterNot { it == domain })
+        }
+    }
+
+    fun addCustomBlockedDomain(domain: String) {
+        val clean = domain.trim().lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/')
+        if (clean.isBlank() || !clean.contains('.')) return
+        updateState { state ->
+            state.copy(customBlockedDomains = (state.customBlockedDomains + clean).distinct())
+        }
+        onToast("Added $clean to blocklist")
+    }
+
+    fun removeCustomBlockedDomain(domain: String) {
+        updateState { state ->
+            state.copy(customBlockedDomains = state.customBlockedDomains.filterNot { it == domain })
+        }
+    }
+
+    fun toggleAdaptiveDarkForCurrentSite() {
+        val host = BrowserUtils.extractHost(activeTab.url)
+        val root = ContentBlocker.extractRootDomain(host)
+        if (root.isBlank()) return
+        val isDisabled = persistedState.adaptiveDarkDisabledDomains.any { ContentBlocker.extractRootDomain(it) == root }
+        updateState { state ->
+            val nextList = if (isDisabled) {
+                state.adaptiveDarkDisabledDomains.filterNot { ContentBlocker.extractRootDomain(it) == root }
+            } else {
+                (state.adaptiveDarkDisabledDomains + root).distinct()
+            }
+            state.copy(adaptiveDarkDisabledDomains = nextList)
+        }
+        webViewManager.refreshPageEnhancements(activeTab.id)
+        onToast(if (isDisabled) "Adaptive Dark Mode enabled on $root" else "Adaptive Dark Mode disabled on $root")
+    }
+
+    fun isAdaptiveDarkActiveOnCurrentSite(): Boolean {
+        val host = BrowserUtils.extractHost(activeTab.url)
+        return settings.adaptiveDarkMode && isAdaptiveDarkAllowedForHost(host)
+    }
+
+    fun shareCurrentPage() {
+        onSystemShare(activeTab.title, activeTab.url)
+    }
+
+    private fun updateTab(tabId: String, transform: (TabItem) -> TabItem) {
+        updateState { state ->
+            state.copy(tabs = state.tabs.map { if (it.id == tabId) transform(it) else it })
+        }
+    }
+
+    private fun recordHistory(url: String, title: String) {
+        if (url.isBlank() || url == TabItem.START_PAGE_URL || url.startsWith("about:")) return
+        updateState { state ->
+            val existing = state.history.firstOrNull { it.url == url }
+            val updated = if (existing != null) {
+                listOf(
+                    existing.copy(
+                        title = title.ifBlank { existing.title },
+                        visitCount = existing.visitCount + 1,
+                        visitedAt = System.currentTimeMillis()
+                    )
+                ) + state.history.filterNot { it.id == existing.id }
+            } else {
+                listOf(HistoryItem(title = title.ifBlank { BrowserUtils.formatDisplayDomain(url) }, url = url)) + state.history
+            }
+            state.copy(history = updated.take(500))
+        }
+    }
+
+    private fun applyAutoClosePolicy() {
+        val now = System.currentTimeMillis()
+        val maxAge = when (settings.closeTabsPolicy) {
+            "day" -> 24L * 60 * 60 * 1000
+            "week" -> 7L * 24 * 60 * 60 * 1000
+            "month" -> 30L * 24 * 60 * 60 * 1000
+            else -> return
+        }
+        val expired = persistedState.tabs.filter { !it.isPinned && !it.isStartPage && now - it.lastAccessed > maxAge }
+        if (expired.isNotEmpty() && expired.size < persistedState.tabs.size) {
+            updateState { state ->
+                state.copy(tabs = state.tabs.filterNot { t -> expired.any { it.id == t.id } })
+            }
+        }
+    }
+
+    // --- SafariWebViewCallbacks ---
+
+    override fun getSettings(): SafariSettings = settings
+
+    override fun isDarkModeEffective(): Boolean {
+        val nightFlags = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        val systemDark = nightFlags == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return isPrivateMode || settings.appearanceMode == "dark" || (settings.appearanceMode == "auto" && systemDark)
+    }
+
+    override fun getHiddenSelectorsForHost(host: String): List<String> =
+        persistedState.hiddenSelectorsByDomain[host].orEmpty()
+
+    override fun getZoomForHost(host: String): Int =
+        persistedState.zoomByDomain[host] ?: settings.defaultZoomPercent
+
+    override fun getDesktopForHost(host: String, tabDefault: Boolean): Boolean =
+        persistedState.desktopByDomain[host] ?: (tabDefault || settings.defaultDesktopMode)
+
+    override fun getAllowlistedAdBlockDomains(): Set<String> =
+        persistedState.allowlistedAdBlockDomains.toSet()
+
+    override fun getCustomBlockedDomains(): Set<String> =
+        persistedState.customBlockedDomains.toSet()
+
+    override fun isAdaptiveDarkAllowedForHost(host: String): Boolean {
+        val root = ContentBlocker.extractRootDomain(host)
+        if (root.isBlank()) return true
+        return persistedState.adaptiveDarkDisabledDomains.none { ContentBlocker.extractRootDomain(it) == root }
+    }
+
+    override fun onPageUrlChanged(tabId: String, url: String, isPrivate: Boolean) {
+        updateTab(tabId) { it.copy(url = url) }
+    }
+
+    override fun onPageTitleChanged(tabId: String, title: String, isPrivate: Boolean) {
+        updateTab(tabId) { it.copy(title = title) }
+    }
+
+    override fun onPageFinished(tabId: String, url: String, title: String, isPrivate: Boolean) {
+        updateTab(tabId) { it.copy(url = url, title = title, lastAccessed = System.currentTimeMillis()) }
+        if (!isPrivate) recordHistory(url, title)
+    }
+
+    override fun onThemeColorDetected(tabId: String, hexColor: String?) {
+        updateTab(tabId) { it.copy(themeColorHex = hexColor) }
+        if (tabId == activeTab.id) {
+            currentSiteThemeColor = BrowserUtils.parseHexColor(hexColor)
+        }
+    }
+
+    override fun onTrackerBlocked(tabId: String, pageHost: String, trackerHost: String, category: String) {
+        updateState(save = true) { state ->
+            state.copy(
+                privacyRecords = (state.privacyRecords + PrivacyRecord(pageHost, trackerHost, category)).takeLast(1200)
+            )
+        }
+    }
+
+    override fun onScrollChanged(tabId: String, scrollY: Int, deltaY: Int) {
+        if (tabId != activeTab.id || !settings.compactOnScroll || isEditingAddress || isFindingOnPage) return
+        if (scrollY <= 12) {
+            isBarCompacted = false
+            scrollCompactProgress = 0f
+        } else if (deltaY > 18 && scrollY > 90) {
+            isBarCompacted = true
+            scrollCompactProgress = 1f
+        } else if (deltaY < -14) {
+            isBarCompacted = false
+            scrollCompactProgress = 0f
+        }
+    }
+
+    override fun onOpenNewTab(url: String, isPrivate: Boolean, selectImmediately: Boolean) {
+        openNewTab(url, isPrivate, selectImmediately)
+    }
+
+    override fun onShowJsDialog(request: JsDialogRequest) {
+        jsDialog = request
+    }
+
+    override fun onShowContextMenu(target: ContextMenuTarget) {
+        contextMenuTarget = target
+    }
+
+    override fun onDownloadStarted(item: DownloadItem) {
+        recentDownloadCount.intValue += 1
+        updateState { state -> state.copy(downloads = listOf(item) + state.downloads) }
+        onToast("Downloading ${item.fileName}")
+    }
+
+    override fun onShowFileChooser(callback: ValueCallback<Array<Uri>>, acceptTypes: Array<String>) {
+        onPickFile(callback, acceptTypes)
+    }
+
+    override fun onShowFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback) {
+        onEnterFullscreen(view, callback)
+    }
+
+    override fun onHideFullscreenVideo() {
+        onExitFullscreen()
+    }
+
+    override fun onFindMatchUpdated(activeMatchOrdinal: Int, numberOfMatches: Int, isDone: Boolean) {
+        findTotalMatches = numberOfMatches
+        findActiveMatch = if (numberOfMatches > 0) activeMatchOrdinal + 1 else 0
+    }
+
+    override fun onDistractionSelectorPicked(selector: String) {
+        selectedDistractionSelector = selector
+    }
+
+    fun shutdown() {
+        stopSpeaking()
+        tts?.shutdown()
+        webViewManager.destroyAll()
+    }
+}

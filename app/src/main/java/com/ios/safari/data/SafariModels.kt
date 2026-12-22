@@ -1,0 +1,266 @@
+package com.ios.safari.data
+
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+@Serializable
+enum class SearchEngine(
+    val displayName: String,
+    val searchUrlTemplate: String,
+    val suggestionUrlTemplate: String
+) {
+    GOOGLE(
+        "Google",
+        "https://www.google.com/search?q=%s",
+        "https://suggestqueries.google.com/complete/search?client=firefox&q=%s"
+    ),
+    DUCKDUCKGO(
+        "DuckDuckGo",
+        "https://duckduckgo.com/?q=%s",
+        "https://duckduckgo.com/ac/?q=%s&type=list"
+    ),
+    BING(
+        "Bing",
+        "https://www.bing.com/search?q=%s",
+        "https://api.bing.com/osjson.aspx?query=%s"
+    ),
+    BRAVE(
+        "Brave",
+        "https://search.brave.com/search?q=%s",
+        "https://search.brave.com/api/suggest?q=%s"
+    ),
+    YAHOO(
+        "Yahoo",
+        "https://search.yahoo.com/search?p=%s",
+        "https://search.yahoo.com/sugg/gossip/gossip-us-ura/?output=sd1&command=%s"
+    ),
+    ECOSIA(
+        "Ecosia",
+        "https://www.ecosia.org/search?q=%s",
+        "https://ac.ecosia.org/autocomplete?q=%s&type=list"
+    )
+}
+
+@Serializable
+data class TabGroup(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val isBuiltIn: Boolean = false
+)
+
+@Serializable
+data class TabItem(
+    val id: String = UUID.randomUUID().toString(),
+    val url: String = "",
+    val title: String = "Start Page",
+    val isPrivate: Boolean = false,
+    val isPinned: Boolean = false,
+    val groupId: String = DEFAULT_GROUP_ID,
+    val isDesktopMode: Boolean = false,
+    val isReaderMode: Boolean = false,
+    val lastAccessed: Long = System.currentTimeMillis(),
+    val createdAt: Long = System.currentTimeMillis(),
+    val themeColorHex: String? = null
+) {
+    val isStartPage: Boolean get() = url.isBlank() || url == START_PAGE_URL
+    companion object {
+        const val START_PAGE_URL = "safari://start"
+        const val DEFAULT_GROUP_ID = "default_tabs"
+        const val PRIVATE_GROUP_ID = "private_tabs"
+    }
+}
+
+@Serializable
+data class ClosedTabItem(
+    val url: String,
+    val title: String,
+    val closedAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class BookmarkItem(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val url: String,
+    val folderId: String = FAVORITES_FOLDER_ID,
+    val isFavorite: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val FAVORITES_FOLDER_ID = "favorites"
+        const val ROOT_FOLDER_ID = "root"
+    }
+}
+
+@Serializable
+data class BookmarkFolder(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val isSystem: Boolean = false
+)
+
+@Serializable
+data class ReadingListItem(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val url: String,
+    val excerpt: String = "",
+    val isRead: Boolean = false,
+    val savedAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class HistoryItem(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val url: String,
+    val visitCount: Int = 1,
+    val visitedAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class DownloadItem(
+    val id: String = UUID.randomUUID().toString(),
+    val fileName: String,
+    val url: String,
+    val mimeType: String = "application/octet-stream",
+    val sizeBytes: Long = 0L,
+    val downloadedBytes: Long = 0L,
+    val localPath: String = "",
+    val systemDownloadId: Long = -1L,
+    val status: String = "completed", // downloading, completed, failed
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class PrivacyRecord(
+    val pageHost: String,
+    val trackerHost: String,
+    val category: String = "tracker", // "ad", "tracker", "annoyance"
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class StartPageConfig(
+    val wallpaperId: String = "ocean",
+    val showFavorites: Boolean = true,
+    val showSuggestions: Boolean = true,
+    val showPrivacyReport: Boolean = true,
+    val showReadingList: Boolean = true,
+    val showFrequentlyVisited: Boolean = true,
+    val showRecentlyClosed: Boolean = true
+)
+
+@Serializable
+data class SafariSettings(
+    val searchEngine: SearchEngine = SearchEngine.GOOGLE,
+    val searchSuggestions: Boolean = true,
+    // iOS 27.3 layouts: "compact" (default!), "bottom", "top", "vertical"
+    val tabBarPosition: String = "compact",
+    val compactOnScroll: Boolean = true,
+    val websiteTinting: Boolean = true,
+    val showColorInTabBar: Boolean = true,
+    val appearanceMode: String = "auto", // "auto", "light", "dark"
+    // iOS 27 Liquid Glass transparency slider: 0.0 (ultra clear) -> 1.0 (frosted/tinted)
+    val liquidGlassTint: Float = 0.42f,
+    // ColorOS 17 manual blur toggle for performance/battery choice
+    val glassBlurEnabled: Boolean = true,
+    // iOS 27.3 Adaptive Dark Mode for light-only websites
+    val adaptiveDarkMode: Boolean = false,
+    val newTabOpens: String = "start", // "start", "blank", "homepage"
+    val homepageUrl: String = "https://www.apple.com",
+    val blockPopups: Boolean = true,
+    val javaScriptEnabled: Boolean = true,
+    val httpsUpgrade: Boolean = true,
+    val contentBlockerEnabled: Boolean = true,
+    val cosmeticAdBlockEnabled: Boolean = true,
+    val blockCookieBanners: Boolean = false,
+    val preventCrossSiteTracking: Boolean = true,
+    val blockAllCookies: Boolean = false,
+    val requireBiometricForPrivate: Boolean = false,
+    val closeTabsPolicy: String = "manual", // "manual", "day", "week", "month"
+    val defaultDesktopMode: Boolean = false,
+    val defaultZoomPercent: Int = 100,
+    val readerTheme: String = "white", // "white", "sepia", "gray", "dark"
+    val readerFont: String = "serif", // "serif", "sans", "charter", "mono"
+    val readerFontSizeSp: Int = 18,
+    val startPage: StartPageConfig = StartPageConfig()
+)
+
+@Serializable
+data class PersistedSafariState(
+    val tabs: List<TabItem> = emptyList(),
+    val activeTabId: String = "",
+    val tabGroups: List<TabGroup> = listOf(
+        TabGroup(id = TabItem.DEFAULT_GROUP_ID, name = "Tabs", isBuiltIn = true)
+    ),
+    val activeGroupId: String = TabItem.DEFAULT_GROUP_ID,
+    val isPrivateMode: Boolean = false,
+    val closedTabs: List<ClosedTabItem> = emptyList(),
+    val bookmarks: List<BookmarkItem> = emptyList(),
+    val bookmarkFolders: List<BookmarkFolder> = listOf(
+        BookmarkFolder(BookmarkItem.FAVORITES_FOLDER_ID, "Favorites", isSystem = true),
+        BookmarkFolder(BookmarkItem.ROOT_FOLDER_ID, "General", isSystem = true)
+    ),
+    val readingList: List<ReadingListItem> = emptyList(),
+    val history: List<HistoryItem> = emptyList(),
+    val downloads: List<DownloadItem> = emptyList(),
+    val privacyRecords: List<PrivacyRecord> = emptyList(),
+    val hiddenSelectorsByDomain: Map<String, List<String>> = emptyMap(),
+    val zoomByDomain: Map<String, Int> = emptyMap(),
+    val desktopByDomain: Map<String, Boolean> = emptyMap(),
+    val allowlistedAdBlockDomains: List<String> = emptyList(),
+    val customBlockedDomains: List<String> = emptyList(),
+    val adaptiveDarkDisabledDomains: List<String> = emptyList(),
+    val recentSearches: List<String> = emptyList(),
+    val settings: SafariSettings = SafariSettings()
+)
+
+@Serializable
+data class ReaderBlock(
+    val type: String, // "h1", "h2", "h3", "p", "blockquote", "li", "code", "img"
+    val text: String = "",
+    val src: String = ""
+)
+
+@Serializable
+data class ReaderArticle(
+    val title: String,
+    val byline: String = "",
+    val siteName: String = "",
+    val heroImage: String = "",
+    val readMinutes: Int = 1,
+    val blocks: List<ReaderBlock> = emptyList()
+)
+
+data class SslDetails(
+    val url: String,
+    val host: String,
+    val isSecure: Boolean,
+    val issuedTo: String = "",
+    val issuedBy: String = "",
+    val validFrom: String = "",
+    val validUntil: String = "",
+    val trackersBlockedOnPage: Int = 0
+)
+
+data class ContextMenuTarget(
+    val url: String,
+    val imageUrl: String? = null,
+    val title: String = "",
+    val type: String = "link" // "link", "image", "image_link"
+)
+
+data class JsDialogRequest(
+    val type: String, // "alert", "confirm", "prompt"
+    val message: String,
+    val defaultValue: String = "",
+    val onConfirm: (String?) -> Unit,
+    val onCancel: () -> Unit
+)
+
+data class ClearHistoryRange(
+    val id: String,
+    val label: String,
+    val cutoffMillis: Long
+)

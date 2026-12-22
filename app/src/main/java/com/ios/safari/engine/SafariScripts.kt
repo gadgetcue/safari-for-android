@@ -1,0 +1,282 @@
+package com.ios.safari.engine
+
+/**
+ * Injected JavaScript payloads powering:
+ * - Website theme-color tinting
+ * - Cosmetic Ad & Cookie Banner Blocker (EasyList-style CSS)
+ * - iOS 27.3 Adaptive Dark Mode (smart luminance-preserving dark mode)
+ * - Reader Mode DOM article extractor
+ * - iOS 18-27 Distraction Control element picker
+ */
+object SafariScripts {
+
+    const val EXTRACT_THEME_COLOR_JS = """
+        (function() {
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta && meta.content) return meta.content;
+            var bg = window.getComputedStyle(document.body || document.documentElement).backgroundColor;
+            return bg || '';
+        })();
+    """
+
+    /**
+     * EasyList-inspired cosmetic CSS to collapse leftover ad slots, sticky banners,
+     * sponsored native widgets (Taboola/Outbrain/MGID), and pop-up backdrops.
+     */
+    fun buildCosmeticAdBlockJs(blockCookieBanners: Boolean): String {
+        val cookieSelectors = if (blockCookieBanners) {
+            """
+            ,#onetrust-consent-sdk,#onetrust-banner-sdk,.onetrust-pc-dark-filter,
+            #CybotCookiebotDialog,#CybotCookiebotDialogBodyUnderlay,
+            .cc-window,.cc-banner,#cookie-banner,#cookie-notice,.cookie-banner,
+            .cookie-consent,#gdpr-banner,.gdpr-banner,[id*="cookie-consent"],
+            [class*="cookie-banner"],[id*="consent-banner"],[class*="consent-modal"],
+            .fc-consent-root,#qc-cmp2-container,#sp_message_container_
+            """.trimIndent()
+        } else ""
+
+        return """
+            (function() {
+                var css = 'ins.adsbygoogle,.adsbygoogle,iframe[src*="doubleclick.net"],iframe[src*="googlesyndication.com"],' +
+                          'iframe[id^="google_ads_"],[id^="div-gpt-ad"],[data-ad-slot],[data-google-query-id],' +
+                          '.taboola,.trc_rbox_container,#taboola-below-article-thumbnails,.OUTBRAIN,[data-widget-id*="taboola"],' +
+                          '.mgid-widget,.rc-widget,.revcontent,.ad-banner,.ad-container,.ad-wrapper,.ad-slot,.ad-box,' +
+                          '.banner-ad,.sticky-ad,.floating-ad,.popup-ad,.interstitial-ad,.sponsored-ad,.native-ad,' +
+                          '[aria-label="advertisement"],[aria-label="Advertisement"],[data-testid="ad-slot"]$cookieSelectors ' +
+                          '{ display: none !important; visibility: hidden !important; height: 0 !important; min-height: 0 !important; pointer-events: none !important; }';
+                var el = document.getElementById('__safari_cosmetic_adblock');
+                if (!el) {
+                    el = document.createElement('style');
+                    el.id = '__safari_cosmetic_adblock';
+                    (document.head || document.documentElement).appendChild(el);
+                }
+                el.textContent = css;
+            })();
+        """.trimIndent()
+    }
+
+    const val REMOVE_COSMETIC_ADBLOCK_JS = """
+        (function() {
+            var el = document.getElementById('__safari_cosmetic_adblock');
+            if (el) el.remove();
+        })();
+    """
+
+    /**
+     * iOS 27.3 Safari Adaptive Dark Mode:
+     * Detects sites without native dark mode and applies a balanced dark theme that preserves
+     * photos, videos, and canvas colors cleanly.
+     */
+    const val ENABLE_ADAPTIVE_DARK_MODE_JS = """
+        (function() {
+            try {
+                if (document.getElementById('__safari_adaptive_dark')) return;
+                // Detect if page already renders dark
+                var bg = window.getComputedStyle(document.body || document.documentElement).backgroundColor;
+                var m = bg && bg.match(/\d+/g);
+                if (m && m.length >= 3) {
+                    var lum = (0.299 * +m[0] + 0.587 * +m[1] + 0.114 * +m[2]) / 255;
+                    var alpha = m.length >= 4 ? parseFloat(m[3]) : 1;
+                    if (alpha > 0.2 && lum < 0.35) return; // Already dark natively!
+                }
+                var style = document.createElement('style');
+                style.id = '__safari_adaptive_dark';
+                style.textContent =
+                    'html { filter: invert(0.92) hue-rotate(180deg) !important; background: #111214 !important; }' +
+                    'img, video, picture, svg, canvas, iframe, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; }' +
+                    'html img[src*=".svg"] { filter: invert(0.88) hue-rotate(180deg) !important; }';
+                (document.head || document.documentElement).appendChild(style);
+            } catch (e) {}
+        })();
+    """
+
+    const val DISABLE_ADAPTIVE_DARK_MODE_JS = """
+        (function() {
+            var el = document.getElementById('__safari_adaptive_dark');
+            if (el) el.remove();
+        })();
+    """
+
+    const val EXTRACT_READER_ARTICLE_JS = """
+        (function() {
+            try {
+                function cleanText(el) {
+                    return (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                }
+                var title = '';
+                var ogTitle = document.querySelector('meta[property="og:title"]');
+                var h1 = document.querySelector('article h1, main h1, h1');
+                if (h1 && cleanText(h1).length > 3) title = cleanText(h1);
+                else if (ogTitle && ogTitle.content) title = ogTitle.content;
+                else title = document.title || '';
+
+                var byline = '';
+                var authorMeta = document.querySelector('meta[name="author"], [rel="author"], .author, .byline');
+                if (authorMeta) byline = authorMeta.content || cleanText(authorMeta);
+                if (byline.length > 80) byline = byline.slice(0, 80);
+
+                var siteMeta = document.querySelector('meta[property="og:site_name"]');
+                var siteName = (siteMeta && siteMeta.content) ? siteMeta.content : location.hostname.replace(/^www\./, '');
+
+                var heroMeta = document.querySelector('meta[property="og:image"]');
+                var heroImage = (heroMeta && heroMeta.content) ? heroMeta.content : '';
+
+                var root = document.querySelector('article') ||
+                           document.querySelector('[role="main"]') ||
+                           document.querySelector('main') ||
+                           document.body;
+
+                var candidates = root.querySelectorAll('h2, h3, p, blockquote, pre, li, img');
+                var blocks = [];
+                var wordCount = 0;
+                var seenText = {};
+
+                for (var i = 0; i < candidates.length && blocks.length < 180; i++) {
+                    var el = candidates[i];
+                    if (el.closest('nav, header, footer, aside, form, script, style, .nav, .menu, .sidebar, .comments, .cookie, .ad')) continue;
+                    var tag = el.tagName.toLowerCase();
+                    if (tag === 'img') {
+                        var src = el.currentSrc || el.src || '';
+                        if (src && (el.naturalWidth === 0 || el.naturalWidth > 220) && src !== heroImage && /^https?:/.test(src)) {
+                            blocks.push({ type: 'img', src: src, text: el.alt || '' });
+                        }
+                        continue;
+                    }
+                    var t = cleanText(el);
+                    if (tag === 'p' && t.length < 28) continue;
+                    if (tag === 'li' && t.length < 12) continue;
+                    if (t.length < 4 || seenText[t]) continue;
+                    seenText[t] = true;
+                    wordCount += t.split(' ').length;
+                    var mapped = tag === 'pre' ? 'code' : tag;
+                    blocks.push({ type: mapped, text: t, src: '' });
+                }
+
+                if (blocks.length === 0) {
+                    var rawParas = (document.body.innerText || '').split(/\n{2,}/);
+                    for (var j = 0; j < rawParas.length && blocks.length < 60; j++) {
+                        var p = rawParas[j].replace(/\s+/g, ' ').trim();
+                        if (p.length > 35) {
+                            wordCount += p.split(' ').length;
+                            blocks.push({ type: 'p', text: p, src: '' });
+                        }
+                    }
+                }
+
+                var minutes = Math.max(1, Math.round(wordCount / 220));
+                return JSON.stringify({
+                    title: title,
+                    byline: byline,
+                    siteName: siteName,
+                    heroImage: heroImage,
+                    readMinutes: minutes,
+                    blocks: blocks
+                });
+            } catch (e) {
+                return '';
+            }
+        })();
+    """
+
+    fun buildApplyHiddenSelectorsJs(selectors: List<String>): String {
+        if (selectors.isEmpty()) return ""
+        val escaped = selectors.joinToString(",") {
+            it.replace("\\", "\\\\").replace("'", "\\'")
+        }
+        return """
+            (function() {
+                var css = '$escaped { display: none !important; visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }';
+                var existing = document.getElementById('__safari_distraction_style');
+                if (!existing) {
+                    existing = document.createElement('style');
+                    existing.id = '__safari_distraction_style';
+                    document.head.appendChild(existing);
+                }
+                existing.textContent = css;
+            })();
+        """.trimIndent()
+    }
+
+    const val ENABLE_DISTRACTION_CONTROL_JS = """
+        (function() {
+            if (window.__safariDistractionActive) return;
+            window.__safariDistractionActive = true;
+            var overlay = document.createElement('div');
+            overlay.id = '__safari_dc_overlay';
+            overlay.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2.5px solid #007AFF;background:rgba(0,122,255,0.16);border-radius:14px;transition:all 0.14s ease;display:none;box-shadow:0 0 0 4px rgba(0,122,255,0.12);';
+            document.documentElement.appendChild(overlay);
+
+            function cssPath(el) {
+                if (!el || el.nodeType !== 1) return '';
+                if (el.id && !/\d{4,}/.test(el.id)) return '#' + CSS.escape(el.id);
+                var parts = [];
+                var cur = el;
+                while (cur && cur.nodeType === 1 && cur !== document.body && parts.length < 4) {
+                    var seg = cur.tagName.toLowerCase();
+                    if (cur.className && typeof cur.className === 'string') {
+                        var cls = cur.className.trim().split(/\s+/).filter(function(c){ return c && c.length < 28 && !/^__safari/.test(c); }).slice(0,2);
+                        if (cls.length) seg += '.' + cls.map(function(c){ return CSS.escape(c); }).join('.');
+                    }
+                    parts.unshift(seg);
+                    cur = cur.parentElement;
+                }
+                return parts.join(' > ');
+            }
+
+            window.__safariDcHandler = function(e) {
+                if (!window.__safariDistractionActive) return;
+                e.preventDefault();
+                e.stopPropagation();
+                var el = document.elementFromPoint(e.clientX, e.clientY);
+                if (!el || el === document.body || el === document.documentElement || el.id === '__safari_dc_overlay') return;
+                var rect = el.getBoundingClientRect();
+                overlay.style.display = 'block';
+                overlay.style.left = rect.left + 'px';
+                overlay.style.top = rect.top + 'px';
+                overlay.style.width = rect.width + 'px';
+                overlay.style.height = rect.height + 'px';
+                window.__safariSelectedDcEl = el;
+                var sel = cssPath(el);
+                if (window.SafariBridge && window.SafariBridge.onDistractionSelected) {
+                    window.SafariBridge.onDistractionSelected(sel);
+                }
+            };
+            document.addEventListener('click', window.__safariDcHandler, true);
+        })();
+    """
+
+    const val HIDE_SELECTED_DISTRACTION_JS = """
+        (function() {
+            var el = window.__safariSelectedDcEl;
+            var ov = document.getElementById('__safari_dc_overlay');
+            if (ov) ov.style.display = 'none';
+            if (el) {
+                el.style.transition = 'transform 0.34s cubic-bezier(.4,0,.2,1), opacity 0.34s ease, filter 0.34s ease';
+                el.style.opacity = '0';
+                el.style.transform = 'scale(0.86)';
+                el.style.filter = 'blur(10px)';
+                setTimeout(function() { el.style.display = 'none'; }, 350);
+                window.__safariSelectedDcEl = null;
+            }
+        })();
+    """
+
+    const val DISABLE_DISTRACTION_CONTROL_JS = """
+        (function() {
+            window.__safariDistractionActive = false;
+            window.__safariSelectedDcEl = null;
+            var ov = document.getElementById('__safari_dc_overlay');
+            if (ov) ov.remove();
+            if (window.__safariDcHandler) {
+                document.removeEventListener('click', window.__safariDcHandler, true);
+            }
+        })();
+    """
+
+    const val CLEAR_HIDDEN_DISTRACTIONS_JS = """
+        (function() {
+            var st = document.getElementById('__safari_distraction_style');
+            if (st) st.remove();
+        })();
+    """
+}

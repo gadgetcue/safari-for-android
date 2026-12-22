@@ -1,0 +1,281 @@
+package com.ios.safari
+
+import android.app.SearchManager
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.widget.FrameLayout
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import androidx.fragment.app.FragmentActivity
+import com.ios.safari.data.DownloadItem
+import com.ios.safari.engine.SafariController
+import com.ios.safari.ui.SafariBrowserApp
+import java.io.File
+
+class MainActivity : FragmentActivity() {
+
+    private lateinit var controller: SafariController
+    private val toastMessage = mutableStateOf<String?>(null)
+
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private var customVideoView: View? = null
+    private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val callback = fileChooserCallback
+        fileChooserCallback = null
+        if (callback == null) return@registerForActivityResult
+        val data = result.data
+        val uris = when {
+            result.resultCode != RESULT_OK || data == null -> null
+            data.clipData != null -> Array(data.clipData!!.itemCount) { i -> data.clipData!!.getItemAt(i).uri }
+            data.data != null -> arrayOf(data.data!!)
+            else -> null
+        }
+        callback.onReceiveValue(uris)
+    }
+
+    private val voiceSearchLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                controller.openUrlInActiveTab(spoken)
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+        )
+        super.onCreate(savedInstanceState)
+
+        controller = SafariController(
+            context = this,
+            onPickFile = { callback, acceptTypes -> launchFilePicker(callback, acceptTypes) },
+            onEnterFullscreen = { view, callback -> enterFullscreenVideo(view, callback) },
+            onExitFullscreen = { exitFullscreenVideo() },
+            onRequestBiometric = { onResult -> promptBiometricUnlock(onResult) },
+            onSystemShare = { title, url -> shareExternally(title, url) },
+            onToast = { msg -> toastMessage.value = msg }
+        )
+
+        handleIncomingIntent(intent)
+
+        setContent {
+            SafariBrowserApp(
+                controller = controller,
+                toastMessage = toastMessage.value,
+                onClearToast = { toastMessage.value = null },
+                onVoiceSearch = { launchVoiceSearch() },
+                onAddToHomeScreen = { title, url -> pinWebsiteShortcut(title, url) },
+                onOpenExternal = { url -> openExternalBrowser(url) },
+                onOpenDownload = { item -> openDownloadedFile(item) },
+                onStatusBarDarkIcons = { useLightBar ->
+                    enableEdgeToEdge(
+                        statusBarStyle = if (useLightBar) {
+                            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.dark(Color.TRANSPARENT)
+                        },
+                        navigationBarStyle = if (useLightBar) {
+                            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.dark(Color.TRANSPARENT)
+                        }
+                    )
+                }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        when (intent.action) {
+            Intent.ACTION_VIEW -> {
+                val url = intent.dataString
+                if (!url.isNullOrBlank() && (url.startsWith("http://") || url.startsWith("https://"))) {
+                    controller.openNewTab(url, isPrivate = false, selectImmediately = true)
+                }
+            }
+            Intent.ACTION_WEB_SEARCH -> {
+                val q = intent.getStringExtra(SearchManager.QUERY)
+                if (!q.isNullOrBlank()) {
+                    controller.openUrlInActiveTab(q)
+                }
+            }
+        }
+    }
+
+    private fun launchFilePicker(callback: ValueCallback<Array<Uri>>, acceptTypes: Array<String>) {
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = callback
+        val mime = acceptTypes.firstOrNull { it.isNotBlank() } ?: "*/*"
+        val pickIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        try {
+            fileChooserLauncher.launch(Intent.createChooser(pickIntent, "Choose File"))
+        } catch (_: Exception) {
+            fileChooserCallback?.onReceiveValue(null)
+            fileChooserCallback = null
+        }
+    }
+
+    private fun launchVoiceSearch() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Search Safari")
+        }
+        try {
+            voiceSearchLauncher.launch(intent)
+        } catch (_: Exception) {
+            toastMessage.value = "Voice search unavailable"
+        }
+    }
+
+    private fun promptBiometricUnlock(onResult: (Boolean) -> Unit) {
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val manager = BiometricManager.from(this)
+        if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+            onResult(true)
+            return
+        }
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    onResult(true)
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    onResult(false)
+                }
+
+                override fun onAuthenticationFailed() {
+                    // User can retry
+                }
+            }
+        )
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock Private Browsing")
+            .setSubtitle("Verify your identity to view Private Tabs")
+            .setAllowedAuthenticators(authenticators)
+            .build()
+        prompt.authenticate(info)
+    }
+
+    private fun enterFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback) {
+        if (customVideoView != null) {
+            callback.onCustomViewHidden()
+            return
+        }
+        customVideoView = view
+        customVideoCallback = callback
+        val decor = window.decorView as ViewGroup
+        decor.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+    }
+
+    private fun exitFullscreenVideo() {
+        val decor = window.decorView as ViewGroup
+        customVideoView?.let { decor.removeView(it) }
+        customVideoView = null
+        customVideoCallback?.onCustomViewHidden()
+        customVideoCallback = null
+    }
+
+    private fun shareExternally(title: String, url: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, url)
+        }
+        startActivity(Intent.createChooser(intent, "Share via"))
+    }
+
+    private fun openExternalBrowser(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            toastMessage.value = "No external app found"
+        }
+    }
+
+    private fun pinWebsiteShortcut(title: String, url: String) {
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
+            toastMessage.value = "Home Screen shortcuts not supported"
+            return
+        }
+        val targetIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url), this, MainActivity::class.java)
+        val shortcut = ShortcutInfoCompat.Builder(this, "safari_${url.hashCode()}")
+            .setShortLabel(title.ifBlank { "Website" }.take(20))
+            .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+            .setIntent(targetIntent)
+            .build()
+        ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
+        toastMessage.value = "Added to Home Screen"
+    }
+
+    private fun openDownloadedFile(item: DownloadItem) {
+        try {
+            val file = File(item.localPath)
+            if (file.exists()) {
+                val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+                val openIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, item.mimeType.ifBlank { "*/*" })
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(openIntent, "Open file"))
+            } else {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)))
+            }
+        } catch (_: Exception) {
+            toastMessage.value = "Unable to open file"
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        controller.shutdown()
+    }
+}

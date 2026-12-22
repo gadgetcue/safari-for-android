@@ -1,0 +1,918 @@
+package com.ios.safari.engine
+
+import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.DownloadListener
+import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.SslErrorHandler
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebStorage
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
+import com.ios.safari.data.ContextMenuTarget
+import com.ios.safari.data.DownloadItem
+import com.ios.safari.data.JsDialogRequest
+import com.ios.safari.data.ReaderArticle
+import com.ios.safari.data.ReaderBlock
+import com.ios.safari.data.SafariSettings
+import com.ios.safari.data.SslDetails
+import com.ios.safari.ui.components.WebViewBlurSnapshot
+import com.ios.safari.util.BrowserUtils
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class TabLiveState(
+    val progress: Float = 0f,
+    val isLoading: Boolean = false,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    val trackersBlocked: Int = 0,
+    val backHistory: List<Pair<String, String>> = emptyList(),
+    val forwardHistory: List<Pair<String, String>> = emptyList()
+)
+
+interface SafariWebViewCallbacks {
+    fun getSettings(): SafariSettings
+    fun isDarkModeEffective(): Boolean
+    fun getHiddenSelectorsForHost(host: String): List<String>
+    fun getZoomForHost(host: String): Int
+    fun getDesktopForHost(host: String, tabDefault: Boolean): Boolean
+    fun getAllowlistedAdBlockDomains(): Set<String>
+    fun getCustomBlockedDomains(): Set<String>
+    fun isAdaptiveDarkAllowedForHost(host: String): Boolean
+    fun onPageUrlChanged(tabId: String, url: String, isPrivate: Boolean)
+    fun onPageTitleChanged(tabId: String, title: String, isPrivate: Boolean)
+    fun onPageFinished(tabId: String, url: String, title: String, isPrivate: Boolean)
+    fun onThemeColorDetected(tabId: String, hexColor: String?)
+    fun onTrackerBlocked(tabId: String, pageHost: String, trackerHost: String, category: String)
+    fun onScrollChanged(tabId: String, scrollY: Int, deltaY: Int)
+    fun onOpenNewTab(url: String, isPrivate: Boolean, selectImmediately: Boolean)
+    fun onShowJsDialog(request: JsDialogRequest)
+    fun onShowContextMenu(target: ContextMenuTarget)
+    fun onDownloadStarted(item: DownloadItem)
+    fun onShowFileChooser(callback: ValueCallback<Array<Uri>>, acceptTypes: Array<String>)
+    fun onShowFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback)
+    fun onHideFullscreenVideo()
+    fun onFindMatchUpdated(activeMatchOrdinal: Int, numberOfMatches: Int, isDone: Boolean)
+    fun onDistractionSelectorPicked(selector: String)
+}
+
+class SafariWebViewManager(
+    private val context: Context,
+    private val callbacks: SafariWebViewCallbacks
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val webViews = mutableMapOf<String, WebView>()
+    private val tabUrls = mutableMapOf<String, String>()
+    private val tabTrackerCounts = mutableMapOf<String, Int>()
+    private val sslErrors = mutableMapOf<String, Boolean>()
+    private var lastBlurCaptureMs = 0L
+    private var pendingBlurRunnable: Runnable? = null
+
+    val liveStates = mutableStateMapOf<String, TabLiveState>()
+    val thumbnails = mutableStateMapOf<String, Bitmap>()
+    val faviconsByTab = mutableStateMapOf<String, Bitmap>()
+    val faviconsByHost = mutableStateMapOf<String, Bitmap>()
+    val blurSnapshots = mutableStateMapOf<String, WebViewBlurSnapshot>()
+    val scrollPositions = mutableStateMapOf<String, Int>()
+    val bottomBackdrops = mutableStateMapOf<String, Bitmap>()
+    val topBackdrops = mutableStateMapOf<String, Bitmap>()
+    val fullPageBackdrops = mutableStateMapOf<String, Bitmap>()
+
+    companion object {
+        const val MOBILE_USER_AGENT =
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1"
+        const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15"
+    }
+
+    fun getOrCreateWebView(tabId: String, isPrivate: Boolean, desktopMode: Boolean): WebView {
+        webViews[tabId]?.let { existing ->
+            applySettingsToWebView(existing, isPrivate, desktopMode)
+            return existing
+        }
+        val wv = createWebView(tabId, isPrivate, desktopMode)
+        webViews[tabId] = wv
+        return wv
+    }
+
+    fun getExistingWebView(tabId: String): WebView? = webViews[tabId]
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createWebView(tabId: String, isPrivate: Boolean, desktopMode: Boolean): WebView {
+        val webView = WebView(context)
+        // Opaque theme-matched background prevents Chromium buffer-swap flashing
+        webView.setBackgroundColor(if (callbacks.isDarkModeEffective()) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        webView.isVerticalScrollBarEnabled = true
+        webView.isHorizontalScrollBarEnabled = false
+        webView.overScrollMode = View.OVER_SCROLL_ALWAYS
+
+        applySettingsToWebView(webView, isPrivate, desktopMode)
+
+        webView.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun onDistractionSelected(selector: String) {
+                mainHandler.post {
+                    if (selector.isNotBlank()) {
+                        callbacks.onDistractionSelectorPicked(selector)
+                    }
+                }
+            }
+        }, "SafariBridge")
+
+        webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            scrollPositions[tabId] = scrollY
+            callbacks.onScrollChanged(tabId, scrollY, scrollY - oldScrollY)
+            if (callbacks.getSettings().glassBlurEnabled) {
+                scheduleBackdropCapture(tabId)
+            }
+        }
+
+        webView.setFindListener { activeOrdinal, count, isDone ->
+            callbacks.onFindMatchUpdated(activeOrdinal, count, isDone)
+        }
+
+        webView.setOnLongClickListener { view ->
+            val hit = (view as? WebView)?.hitTestResult ?: return@setOnLongClickListener false
+            when (hit.type) {
+                WebView.HitTestResult.SRC_ANCHOR_TYPE -> {
+                    val url = hit.extra ?: return@setOnLongClickListener false
+                    callbacks.onShowContextMenu(ContextMenuTarget(url = url, type = "link"))
+                    true
+                }
+                WebView.HitTestResult.IMAGE_TYPE -> {
+                    val img = hit.extra ?: return@setOnLongClickListener false
+                    callbacks.onShowContextMenu(ContextMenuTarget(url = img, imageUrl = img, type = "image"))
+                    true
+                }
+                WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                    val msg = mainHandler.obtainMessage()
+                    view.requestFocusNodeHref(msg)
+                    val href = msg.data?.getString("url") ?: hit.extra ?: ""
+                    val src = msg.data?.getString("src") ?: hit.extra
+                    if (href.isNotBlank() || !src.isNullOrBlank()) {
+                        callbacks.onShowContextMenu(
+                            ContextMenuTarget(url = href.ifBlank { src ?: "" }, imageUrl = src, type = "image_link")
+                        )
+                        true
+                    } else false
+                }
+                else -> false
+            }
+        }
+
+        webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
+            val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+            enqueueDownload(url, fileName, mimeType ?: "application/octet-stream", userAgent, contentLength)
+        })
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val reqUrl = request?.url?.toString() ?: return null
+                val settings = callbacks.getSettings()
+                val customBlocks = callbacks.getCustomBlockedDomains()
+                if (!request.isForMainFrame && (settings.contentBlockerEnabled || settings.preventCrossSiteTracking || settings.blockCookieBanners || customBlocks.isNotEmpty())) {
+                    val currentPageUrl = tabUrls[tabId].orEmpty()
+                    val pageHost = BrowserUtils.extractHost(currentPageUrl)
+                    val decision = ContentBlocker.inspectRequest(
+                        requestUrl = reqUrl,
+                        pageHost = pageHost,
+                        blockAds = settings.contentBlockerEnabled,
+                        preventCrossSite = settings.preventCrossSiteTracking,
+                        blockCookieBanners = settings.blockCookieBanners,
+                        allowlistedDomains = callbacks.getAllowlistedAdBlockDomains(),
+                        customBlockedDomains = customBlocks
+                    )
+                    if (decision != null) {
+                        val nextCount = (tabTrackerCounts[tabId] ?: 0) + 1
+                        tabTrackerCounts[tabId] = nextCount
+                        mainHandler.post {
+                            updateLiveState(tabId) { it.copy(trackersBlocked = nextCount) }
+                            callbacks.onTrackerBlocked(tabId, pageHost.ifBlank { "unknown" }, decision.matchedDomain, decision.category)
+                        }
+                        return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                    }
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val uri = request?.url ?: return false
+                val scheme = uri.scheme?.lowercase() ?: return false
+                if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob") {
+                    return false
+                }
+                if (scheme == "intent") {
+                    return try {
+                        val intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+                        val fallback = intent.getStringExtra("browser_fallback_url")
+                        if (intent.resolveActivity(context.packageManager) != null) {
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(intent)
+                        } else if (!fallback.isNullOrBlank()) {
+                            view?.loadUrl(fallback)
+                        }
+                        true
+                    } catch (_: Exception) {
+                        true
+                    }
+                }
+                return try {
+                    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                    true
+                } catch (_: Exception) {
+                    true
+                }
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                val safeUrl = url.orEmpty()
+                tabUrls[tabId] = safeUrl
+                tabTrackerCounts[tabId] = 0
+                sslErrors[tabId] = false
+                updateLiveState(tabId) {
+                    it.copy(
+                        isLoading = true,
+                        progress = 0.08f,
+                        trackersBlocked = 0,
+                        canGoBack = view?.canGoBack() ?: false,
+                        canGoForward = view?.canGoForward() ?: false
+                    )
+                }
+                callbacks.onPageUrlChanged(tabId, safeUrl, isPrivate)
+                applyHostOverrides(view, safeUrl, desktopMode)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                val safeUrl = url ?: view?.url.orEmpty()
+                val title = view?.title?.takeIf { it.isNotBlank() } ?: BrowserUtils.formatDisplayDomain(safeUrl)
+                tabUrls[tabId] = safeUrl
+                syncHistoryStacks(tabId, view)
+                updateLiveState(tabId) {
+                    it.copy(
+                        isLoading = false,
+                        progress = 1f,
+                        canGoBack = view?.canGoBack() ?: false,
+                        canGoForward = view?.canGoForward() ?: false
+                    )
+                }
+                callbacks.onPageFinished(tabId, safeUrl, title, isPrivate)
+
+                val host = BrowserUtils.extractHost(safeUrl)
+                val settings = callbacks.getSettings()
+                val allowlisted = callbacks.getAllowlistedAdBlockDomains().any {
+                    ContentBlocker.extractRootDomain(it) == ContentBlocker.extractRootDomain(host)
+                }
+
+                // Inject Cosmetic Ad & Cookie Banner Blocker CSS
+                if (!allowlisted && settings.contentBlockerEnabled && settings.cosmeticAdBlockEnabled) {
+                    view?.evaluateJavascript(SafariScripts.buildCosmeticAdBlockJs(settings.blockCookieBanners), null)
+                } else {
+                    view?.evaluateJavascript(SafariScripts.REMOVE_COSMETIC_ADBLOCK_JS, null)
+                }
+
+                // Inject iOS 27.3 Adaptive Dark Mode for light-only websites
+                if (settings.adaptiveDarkMode && callbacks.isAdaptiveDarkAllowedForHost(host)) {
+                    view?.evaluateJavascript(SafariScripts.ENABLE_ADAPTIVE_DARK_MODE_JS, null)
+                } else {
+                    view?.evaluateJavascript(SafariScripts.DISABLE_ADAPTIVE_DARK_MODE_JS, null)
+                }
+
+                // Inject theme-color extractor for Safari Website Tinting
+                view?.evaluateJavascript(SafariScripts.EXTRACT_THEME_COLOR_JS) { result ->
+                    val cleaned = result?.trim()?.removeSurrounding("\"")
+                        ?.takeIf { it.isNotBlank() && it != "null" && it != "rgba(0, 0, 0, 0)" }
+                    callbacks.onThemeColorDetected(tabId, cleaned)
+                }
+
+                // Re-apply hidden distraction CSS rules for this host
+                val selectors = callbacks.getHiddenSelectorsForHost(host)
+                if (selectors.isNotEmpty()) {
+                    view?.evaluateJavascript(SafariScripts.buildApplyHiddenSelectorsJs(selectors), null)
+                }
+
+                // Capture thumbnail + zero-flash overscanned Liquid Glass blur snapshot
+                mainHandler.postDelayed({
+                    captureThumbnail(tabId)
+                    if (callbacks.getSettings().glassBlurEnabled) {
+                        captureWebViewBlurSnapshot(tabId)
+                    }
+                }, 120L)
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?
+            ) {
+                sslErrors[tabId] = true
+                val host = BrowserUtils.extractHost(error?.url.orEmpty())
+                callbacks.onShowJsDialog(
+                    JsDialogRequest(
+                        type = "confirm",
+                        message = "This connection is not private.\nThe certificate for $host may not be valid. Do you want to continue anyway?",
+                        onConfirm = { handler?.proceed() },
+                        onCancel = { handler?.cancel() }
+                    )
+                )
+            }
+        }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                updateLiveState(tabId) {
+                    it.copy(
+                        progress = (newProgress / 100f).coerceIn(0f, 1f),
+                        isLoading = newProgress in 1..99
+                    )
+                }
+                if (newProgress in 35..95 && callbacks.getSettings().glassBlurEnabled && blurSnapshots[tabId] == null) {
+                    captureWebViewBlurSnapshot(tabId)
+                }
+            }
+
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                if (!title.isNullOrBlank()) {
+                    callbacks.onPageTitleChanged(tabId, title, isPrivate)
+                }
+            }
+
+            override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+                if (icon != null && !icon.isRecycled) {
+                    val copy = icon.copy(Bitmap.Config.ARGB_8888, false)
+                    faviconsByTab[tabId] = copy
+                    val host = BrowserUtils.extractHost(view?.url.orEmpty())
+                    if (host.isNotBlank()) faviconsByHost[host] = copy
+                }
+            }
+
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                if (callbacks.getSettings().blockPopups && !isUserGesture) return false
+                val hit = view?.hitTestResult
+                val targetUrl = hit?.extra
+                if (!targetUrl.isNullOrBlank()) {
+                    callbacks.onOpenNewTab(targetUrl, isPrivate, true)
+                    return true
+                }
+                val temp = WebView(context)
+                temp.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView?, req: WebResourceRequest?): Boolean {
+                        req?.url?.toString()?.let { callbacks.onOpenNewTab(it, isPrivate, true) }
+                        temp.destroy()
+                        return true
+                    }
+                }
+                val transport = resultMsg?.obj as? WebView.WebViewTransport
+                transport?.webView = temp
+                resultMsg?.sendToTarget()
+                return true
+            }
+
+            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                callbacks.onShowJsDialog(
+                    JsDialogRequest(
+                        type = "alert",
+                        message = message.orEmpty(),
+                        onConfirm = { result?.confirm() },
+                        onCancel = { result?.confirm() }
+                    )
+                )
+                return true
+            }
+
+            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                callbacks.onShowJsDialog(
+                    JsDialogRequest(
+                        type = "confirm",
+                        message = message.orEmpty(),
+                        onConfirm = { result?.confirm() },
+                        onCancel = { result?.cancel() }
+                    )
+                )
+                return true
+            }
+
+            override fun onJsPrompt(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                defaultValue: String?,
+                result: JsPromptResult?
+            ): Boolean {
+                callbacks.onShowJsDialog(
+                    JsDialogRequest(
+                        type = "prompt",
+                        message = message.orEmpty(),
+                        defaultValue = defaultValue.orEmpty(),
+                        onConfirm = { value -> result?.confirm(value ?: "") },
+                        onCancel = { result?.cancel() }
+                    )
+                )
+                return true
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback?
+            ) {
+                val host = BrowserUtils.extractHost(origin.orEmpty()).ifBlank { origin.orEmpty() }
+                callbacks.onShowJsDialog(
+                    JsDialogRequest(
+                        type = "confirm",
+                        message = "\"$host\" would like to use your current location.",
+                        onConfirm = { callback?.invoke(origin, true, false) },
+                        onCancel = { callback?.invoke(origin, false, false) }
+                    )
+                )
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                if (filePathCallback == null) return false
+                callbacks.onShowFileChooser(
+                    filePathCallback,
+                    fileChooserParams?.acceptTypes ?: emptyArray()
+                )
+                return true
+            }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view != null && callback != null) {
+                    callbacks.onShowFullscreenVideo(view, callback)
+                }
+            }
+
+            override fun onHideCustomView() {
+                callbacks.onHideFullscreenVideo()
+            }
+        }
+
+        return webView
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    fun applySettingsToWebView(webView: WebView, isPrivate: Boolean, desktopMode: Boolean) {
+        val settings = callbacks.getSettings()
+        val ws = webView.settings
+        ws.javaScriptEnabled = settings.javaScriptEnabled
+        ws.domStorageEnabled = !isPrivate
+        ws.databaseEnabled = !isPrivate
+        ws.useWideViewPort = true
+        ws.loadWithOverviewMode = true
+        ws.layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
+        webView.setInitialScale(0)
+        ws.builtInZoomControls = true
+        ws.displayZoomControls = false
+        ws.setSupportZoom(true)
+        ws.setSupportMultipleWindows(true)
+        ws.javaScriptCanOpenWindowsAutomatically = !settings.blockPopups
+        ws.allowFileAccess = false
+        ws.allowContentAccess = true
+        ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        ws.mediaPlaybackRequiresUserGesture = false
+        ws.cacheMode = if (isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
+        ws.userAgentString = if (desktopMode || settings.defaultDesktopMode) DESKTOP_USER_AGENT else MOBILE_USER_AGENT
+        ws.textZoom = settings.defaultZoomPercent
+
+        val dark = callbacks.isDarkModeEffective()
+        webView.setBackgroundColor(if (dark) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+
+        val cookieMgr = CookieManager.getInstance()
+        cookieMgr.setAcceptCookie(!settings.blockAllCookies)
+        cookieMgr.setAcceptThirdPartyCookies(webView, !settings.preventCrossSiteTracking && !settings.blockAllCookies)
+
+        // Force algorithmic darkening where supported when Dark Mode is active
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(ws, dark)
+        }
+    }
+
+    private fun applyHostOverrides(webView: WebView?, url: String, tabDesktop: Boolean) {
+        webView ?: return
+        val host = BrowserUtils.extractHost(url)
+        if (host.isBlank()) return
+        val zoom = callbacks.getZoomForHost(host)
+        webView.settings.textZoom = zoom
+        val desktop = callbacks.getDesktopForHost(host, tabDesktop)
+        val expectedUa = if (desktop) DESKTOP_USER_AGENT else MOBILE_USER_AGENT
+        if (webView.settings.userAgentString != expectedUa) {
+            webView.settings.userAgentString = expectedUa
+        }
+    }
+
+    fun applyAllSettings() {
+        webViews.forEach { (id, wv) ->
+            val url = tabUrls[id].orEmpty()
+            val host = BrowserUtils.extractHost(url)
+            val desktop = callbacks.getDesktopForHost(host, callbacks.getSettings().defaultDesktopMode)
+            applySettingsToWebView(wv, false, desktop)
+            wv.settings.textZoom = callbacks.getZoomForHost(host)
+        }
+    }
+
+    fun loadUrl(tabId: String, url: String, isPrivate: Boolean, desktopMode: Boolean) {
+        val wv = getOrCreateWebView(tabId, isPrivate, desktopMode)
+        tabUrls[tabId] = url
+        wv.loadUrl(url)
+    }
+
+    fun reload(tabId: String) {
+        webViews[tabId]?.reload()
+    }
+
+    fun stopLoading(tabId: String) {
+        webViews[tabId]?.stopLoading()
+    }
+
+    fun goBack(tabId: String): Boolean {
+        val wv = webViews[tabId] ?: return false
+        return if (wv.canGoBack()) {
+            wv.goBack()
+            true
+        } else false
+    }
+
+    fun goForward(tabId: String): Boolean {
+        val wv = webViews[tabId] ?: return false
+        return if (wv.canGoForward()) {
+            wv.goForward()
+            true
+        } else false
+    }
+
+    fun goToHistoryIndex(tabId: String, steps: Int) {
+        val wv = webViews[tabId] ?: return
+        if (wv.canGoBackOrForward(steps)) {
+            wv.goBackOrForward(steps)
+        }
+    }
+
+    fun setZoom(tabId: String, percent: Int) {
+        webViews[tabId]?.settings?.textZoom = percent.coerceIn(50, 250)
+    }
+
+    fun setDesktopMode(tabId: String, desktop: Boolean) {
+        val wv = webViews[tabId] ?: return
+        wv.settings.userAgentString = if (desktop) DESKTOP_USER_AGENT else MOBILE_USER_AGENT
+        wv.settings.useWideViewPort = true
+        wv.settings.loadWithOverviewMode = true
+        wv.reload()
+    }
+
+    fun findOnPage(tabId: String, query: String) {
+        val wv = webViews[tabId] ?: return
+        if (query.isBlank()) wv.clearMatches() else wv.findAllAsync(query)
+    }
+
+    fun findNext(tabId: String, forward: Boolean) {
+        webViews[tabId]?.findNext(forward)
+    }
+
+    fun clearFind(tabId: String) {
+        webViews[tabId]?.clearMatches()
+    }
+
+    fun extractReaderArticle(tabId: String, onResult: (ReaderArticle?) -> Unit) {
+        val wv = webViews[tabId] ?: run { onResult(null); return }
+        wv.evaluateJavascript(SafariScripts.EXTRACT_READER_ARTICLE_JS) { raw ->
+            try {
+                if (raw.isNullOrBlank() || raw == "null") {
+                    onResult(null)
+                    return@evaluateJavascript
+                }
+                // evaluateJavascript returns a JSON-escaped string literal
+                val unescaped = org.json.JSONTokener(raw).nextValue() as? String ?: raw
+                val obj = JSONObject(unescaped)
+                val blocksArr = obj.optJSONArray("blocks")
+                val blocks = buildList {
+                    if (blocksArr != null) {
+                        for (i in 0 until blocksArr.length()) {
+                            val b = blocksArr.getJSONObject(i)
+                            add(
+                                ReaderBlock(
+                                    type = b.optString("type", "p"),
+                                    text = b.optString("text", ""),
+                                    src = b.optString("src", "")
+                                )
+                            )
+                        }
+                    }
+                }
+                val title = obj.optString("title", "").ifBlank { wv.title ?: "Article" }
+                onResult(
+                    ReaderArticle(
+                        title = title,
+                        byline = obj.optString("byline", ""),
+                        siteName = obj.optString("siteName", ""),
+                        heroImage = obj.optString("heroImage", ""),
+                        readMinutes = obj.optInt("readMinutes", 1).coerceAtLeast(1),
+                        blocks = blocks
+                    )
+                )
+            } catch (_: Exception) {
+                onResult(null)
+            }
+        }
+    }
+
+    fun setDistractionControl(tabId: String, enabled: Boolean) {
+        val wv = webViews[tabId] ?: return
+        val js = if (enabled) SafariScripts.ENABLE_DISTRACTION_CONTROL_JS else SafariScripts.DISABLE_DISTRACTION_CONTROL_JS
+        wv.evaluateJavascript(js, null)
+    }
+
+    fun animateHideDistraction(tabId: String) {
+        webViews[tabId]?.evaluateJavascript(SafariScripts.HIDE_SELECTED_DISTRACTION_JS, null)
+    }
+
+    fun clearHiddenDistractions(tabId: String) {
+        webViews[tabId]?.evaluateJavascript(SafariScripts.CLEAR_HIDDEN_DISTRACTIONS_JS, null)
+    }
+
+    fun printCurrentPage(tabId: String, jobName: String) {
+        val wv = webViews[tabId] ?: return
+        val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
+        val adapter = wv.createPrintDocumentAdapter(jobName.ifBlank { "Safari Page" })
+        printManager.print(jobName.ifBlank { "Safari Page" }, adapter, PrintAttributes.Builder().build())
+    }
+
+    fun getSslDetails(tabId: String, url: String): SslDetails {
+        val wv = webViews[tabId]
+        val cert = wv?.certificate
+        val df = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+        val isSecure = BrowserUtils.isSecureUrl(url) && sslErrors[tabId] != true
+        return SslDetails(
+            url = url,
+            host = BrowserUtils.extractHost(url).ifBlank { url },
+            isSecure = isSecure,
+            issuedTo = cert?.issuedTo?.cName.orEmpty(),
+            issuedBy = cert?.issuedBy?.oName ?: cert?.issuedBy?.cName.orEmpty(),
+            validFrom = cert?.validNotBeforeDate?.let { df.format(Date(it.time)) }.orEmpty(),
+            validUntil = cert?.validNotAfterDate?.let { df.format(Date(it.time)) }.orEmpty(),
+            trackersBlockedOnPage = tabTrackerCounts[tabId] ?: 0
+        )
+    }
+
+    fun refreshPageEnhancements(tabId: String) {
+        val wv = webViews[tabId] ?: return
+        val host = BrowserUtils.extractHost(tabUrls[tabId].orEmpty())
+        val settings = callbacks.getSettings()
+        val allowlisted = callbacks.getAllowlistedAdBlockDomains().any {
+            ContentBlocker.extractRootDomain(it) == ContentBlocker.extractRootDomain(host)
+        }
+        if (!allowlisted && settings.contentBlockerEnabled && settings.cosmeticAdBlockEnabled) {
+            wv.evaluateJavascript(SafariScripts.buildCosmeticAdBlockJs(settings.blockCookieBanners), null)
+        } else {
+            wv.evaluateJavascript(SafariScripts.REMOVE_COSMETIC_ADBLOCK_JS, null)
+        }
+        if (settings.adaptiveDarkMode && callbacks.isAdaptiveDarkAllowedForHost(host)) {
+            wv.evaluateJavascript(SafariScripts.ENABLE_ADAPTIVE_DARK_MODE_JS, null)
+        } else {
+            wv.evaluateJavascript(SafariScripts.DISABLE_ADAPTIVE_DARK_MODE_JS, null)
+        }
+    }
+
+    private fun scheduleBackdropCapture(tabId: String) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val wv = webViews[tabId]
+        val existing = blurSnapshots[tabId]
+        val scrollDelta = if (wv != null && existing != null) kotlin.math.abs(wv.scrollY - (scrollPositions[tabId] ?: wv.scrollY)) else 0
+        val outOfBuffer = if (wv != null && existing != null) {
+            val viewBottomInContent = wv.scrollY + wv.height
+            val bufBottom = existing.capturedAtScrollY + existing.sourceHeightPx
+            wv.scrollY < existing.capturedAtScrollY || viewBottomInContent > bufBottom
+        } else true
+
+        if (outOfBuffer || scrollDelta > 450 || now - lastBlurCaptureMs > 180L) {
+            lastBlurCaptureMs = now
+            captureWebViewBlurSnapshot(tabId)
+        }
+        pendingBlurRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            lastBlurCaptureMs = android.os.SystemClock.uptimeMillis()
+            captureWebViewBlurSnapshot(tabId)
+        }
+        pendingBlurRunnable = r
+        mainHandler.postDelayed(r, 100L)
+    }
+
+    /**
+     * Safely captures an overscanned downscaled (~1/4) snapshot of the WebView off the onDraw/Choreographer path.
+     * Capturing extra margin above & below the viewport ensures the bottom and top Liquid Glass pills
+     * translate smoothly at 120fps during scrolling without hitting bitmap edges or flashing.
+     */
+    fun captureWebViewBlurSnapshot(tabId: String) {
+        val wv = webViews[tabId] ?: return
+        if (wv.width <= 0 || wv.height <= 0 || !wv.isAttachedToWindow) return
+        try {
+            val extraMarginPx = (wv.height * 0.45f).toInt().coerceIn(220, 720)
+            val captureTopContentY = (wv.scrollY - extraMarginPx).coerceAtLeast(0)
+            val totalHeightPx = (wv.height + (wv.scrollY - captureTopContentY) + extraMarginPx).coerceAtLeast(wv.height)
+
+            val scale = 0.24f
+            val tw = (wv.width * scale).toInt().coerceIn(72, 280)
+            val th = (totalHeightPx * scale).toInt().coerceIn(140, 880)
+            val raw = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
+            val c = Canvas(raw)
+            // Fill with WebView theme background first so unrendered tiles never flash transparent
+            c.drawColor(if (callbacks.isDarkModeEffective()) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+            c.scale(tw.toFloat() / wv.width, th.toFloat() / totalHeightPx)
+            c.translate(-wv.scrollX.toFloat(), -captureTopContentY.toFloat())
+            wv.draw(c)
+
+            val processed = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                raw
+            } else {
+                com.ios.safari.util.FastBlur.blurDownscaled(raw, radius = 9, passes = 2)
+            }
+
+            val loc = IntArray(2)
+            wv.getLocationInWindow(loc)
+            scrollPositions[tabId] = wv.scrollY
+
+            blurSnapshots[tabId] = WebViewBlurSnapshot(
+                bitmap = processed,
+                capturedAtScrollY = captureTopContentY,
+                sourceWidthPx = wv.width,
+                sourceHeightPx = totalHeightPx,
+                sourceLeftInRootPx = loc[0],
+                sourceTopInRootPx = loc[1]
+            )
+            fullPageBackdrops[tabId] = processed
+        } catch (_: Exception) {
+            // Safe ignore on transient GPU / detached view states
+        }
+    }
+
+    fun captureBackdropStrips(tabId: String) {
+        captureWebViewBlurSnapshot(tabId)
+    }
+
+    fun captureFullPageBackdrop(tabId: String) {
+        captureWebViewBlurSnapshot(tabId)
+    }
+
+    fun captureThumbnail(tabId: String) {
+        val wv = webViews[tabId] ?: return
+        if (wv.width <= 0 || wv.height <= 0) return
+        try {
+            val scale = 0.32f
+            val tw = (wv.width * scale).toInt().coerceIn(120, 420)
+            val th = (wv.height * scale).toInt().coerceIn(160, 720)
+            val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            canvas.scale(tw.toFloat() / wv.width, th.toFloat() / wv.height)
+            wv.draw(canvas)
+            thumbnails[tabId] = bmp
+        } catch (_: Exception) {
+            // Safe ignore if view not laid out
+        }
+    }
+
+    fun enqueueDownload(
+        url: String,
+        fileName: String,
+        mimeType: String = "application/octet-stream",
+        userAgent: String? = null,
+        contentLength: Long = 0L
+    ) {
+        try {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+            val req = DownloadManager.Request(Uri.parse(url)).apply {
+                setTitle(fileName)
+                setDescription("Safari download")
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                if (!userAgent.isNullOrBlank()) addRequestHeader("User-Agent", userAgent)
+                val cookie = CookieManager.getInstance().getCookie(url)
+                if (!cookie.isNullOrBlank()) addRequestHeader("Cookie", cookie)
+            }
+            val sysId = dm?.enqueue(req) ?: -1L
+            val path = "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath}/$fileName"
+            callbacks.onDownloadStarted(
+                DownloadItem(
+                    fileName = fileName,
+                    url = url,
+                    mimeType = mimeType,
+                    sizeBytes = contentLength.coerceAtLeast(0L),
+                    localPath = path,
+                    systemDownloadId = sysId,
+                    status = "downloading"
+                )
+            )
+        } catch (_: Exception) {
+            callbacks.onDownloadStarted(
+                DownloadItem(
+                    fileName = fileName,
+                    url = url,
+                    mimeType = mimeType,
+                    sizeBytes = contentLength.coerceAtLeast(0L),
+                    status = "failed"
+                )
+            )
+        }
+    }
+
+    fun destroyTabWebView(tabId: String) {
+        webViews.remove(tabId)?.let { wv ->
+            wv.stopLoading()
+            wv.removeAllViews()
+            wv.destroy()
+        }
+        tabUrls.remove(tabId)
+        tabTrackerCounts.remove(tabId)
+        sslErrors.remove(tabId)
+        liveStates.remove(tabId)
+        thumbnails.remove(tabId)
+        faviconsByTab.remove(tabId)
+        blurSnapshots.remove(tabId)
+        scrollPositions.remove(tabId)
+        bottomBackdrops.remove(tabId)
+        topBackdrops.remove(tabId)
+        fullPageBackdrops.remove(tabId)
+    }
+
+    fun clearAllWebsiteData() {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+        WebStorage.getInstance().deleteAllData()
+        webViews.values.forEach { wv ->
+            wv.clearCache(true)
+            wv.clearHistory()
+            wv.clearFormData()
+        }
+    }
+
+    fun destroyAll() {
+        pendingBlurRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingBlurRunnable = null
+        webViews.keys.toList().forEach { destroyTabWebView(it) }
+    }
+
+    private fun syncHistoryStacks(tabId: String, view: WebView?) {
+        val list = view?.copyBackForwardList() ?: return
+        val cur = list.currentIndex
+        val back = mutableListOf<Pair<String, String>>()
+        val fwd = mutableListOf<Pair<String, String>>()
+        for (i in cur - 1 downTo 0) {
+            val item = list.getItemAtIndex(i)
+            back.add(item.title.orEmpty().ifBlank { BrowserUtils.formatDisplayDomain(item.url) } to item.url)
+        }
+        for (i in cur + 1 until list.size) {
+            val item = list.getItemAtIndex(i)
+            fwd.add(item.title.orEmpty().ifBlank { BrowserUtils.formatDisplayDomain(item.url) } to item.url)
+        }
+        updateLiveState(tabId) { it.copy(backHistory = back, forwardHistory = fwd) }
+    }
+
+    private fun updateLiveState(tabId: String, transform: (TabLiveState) -> TabLiveState) {
+        val current = liveStates[tabId] ?: TabLiveState()
+        liveStates[tabId] = transform(current)
+    }
+}

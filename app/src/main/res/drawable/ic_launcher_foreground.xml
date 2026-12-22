@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Main blue compass dial -->
+    <path android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="42"
+                android:gradientRadius="42"
+                android:type="radial">
+                <item android:color="#39D0FF" android:offset="0.0" />
+                <item android:color="#1998FF" android:offset="0.52" />
+                <item android:color="#0867E6" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle inner dial ring -->
+    <path
+        android:pathData="M54,25.5 A28.5,28.5 0 1,1 53.99,25.5 Z"
+        android:strokeAlpha="0.16"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.6" />
+
+    <!-- Compass tick marks (major & minor around 360°) -->
+    <group android:pivotX="54" android:pivotY="54">
+        <path
+            android:pathData="M54,25.5v4.8 M54,77.7v4.8 M25.5,54h4.8 M77.7,54h4.8"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="1.25" />
+        <path
+            android:pathData="M33.8,33.8l3.4,3.4 M70.8,70.8l3.4,3.4 M74.2,33.8l-3.4,3.4 M37.2,70.8l-3.4,3.4"
+            android:strokeAlpha="0.95"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="1.15" />
+        <path
+            android:pathData="M54,25.5v3.0 M54,79.5v3.0 M25.5,54h3.0 M79.5,54h3.0"
+            android:strokeAlpha="0.7"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="0.85" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="15">
+        <path android:pathData="M54,25.8v2.7 M54,79.5v2.7 M25.8,54h2.7 M79.5,54h2.7" android:strokeAlpha="0.82" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeWidth="0.75" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="30">
+        <path android:pathData="M54,25.5v4.2 M54,78.3v4.2 M25.5,54h4.2 M78.3,54h4.2" android:strokeAlpha="0.95" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeWidth="1.05" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="60">
+        <path android:pathData="M54,25.5v4.2 M54,78.3v4.2 M25.5,54h4.2 M78.3,54h4.2" android:strokeAlpha="0.95" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeWidth="1.05" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="75">
+        <path android:pathData="M54,25.8v2.7 M54,79.5v2.7 M25.8,54h2.7 M79.5,54h2.7" android:strokeAlpha="0.82" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeWidth="0.75" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="105">
+        <path android:pathData="M54,25.8v2.7 M54,79.5v2.7 M25.8,54h2.7 M79.5,54h2.7" android:strokeAlpha="0.82" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeWidth="0.75" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="120">
+        <path android:pathData="M54,25.5v4.2 M54,78.3v4.2 M25.5,54h4.2 M78.3,54h4.2" android:strokeAlpha="0.95" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeWidth="1.05" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="150">
+        <path android:pathData="M54,25.5v4.2 M54,78.3v4.2 M25.5,54h4.2 M78.3,54h4.2" android:strokeAlpha="0.95" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeWidth="1.05" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="165">
+        <path android:pathData="M54,25.8v2.7 M54,79.5v2.7 M25.8,54h2.7 M79.5,54h2.7" android:strokeAlpha="0.82" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:strokeWidth="0.75" />
+    </group>
+
+    <!-- Needle soft drop shadow -->
+    <group android:pivotX="54" android:pivotY="54" android:rotation="45" android:translateY="1.2">
+        <path android:fillAlpha="0.24" android:fillColor="#00235E" android:pathData="M54,26.8 L58.4,54 L54,81.2 L49.6,54 Z" />
+    </group>
+
+    <!-- Iconic tilted red/white diamond compass needle -->
+    <group android:pivotX="54" android:pivotY="54" android:rotation="45">
+        <!-- North half - bright left facet -->
+        <path android:fillColor="#FF453A" android:pathData="M54,26.5 L49.6,54 L54,54 Z" />
+        <!-- North half - slightly deeper right facet -->
+        <path android:fillColor="#E0241A" android:pathData="M54,26.5 L58.4,54 L54,54 Z" />
+        <!-- South half - bright left facet -->
+        <path android:fillColor="#FFFFFF" android:pathData="M54,81.5 L49.6,54 L54,54 Z" />
+        <!-- South half - cool silver right facet -->
+        <path android:fillColor="#D9DEE7" android:pathData="M54,81.5 L58.4,54 L54,54 Z" />
+    </group>
+</vector>

@@ -2,6 +2,9 @@ package com.ios.safari.ui
 
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
+import com.ios.safari.data.TabItem
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -212,6 +215,53 @@ fun SafariBrowserApp(
                 .fillMaxSize()
                 .background(colors.background)
         ) {
+            // Swiping the address bar drags the page sideways with the next tab beside it, as in iOS
+            val tabSwipe = remember { androidx.compose.animation.core.Animatable(0f) }
+            val tabGapPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
+            var pageWidthPx by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+            fun neighbour(next: Boolean): TabItem? {
+                val list = controller.visibleTabs
+                val at = list.indexOfFirst { it.id == activeTab.id }
+                return list.getOrNull(if (next) at + 1 else at - 1)
+            }
+            fun dragTabs(distance: Float) {
+                if (tabSwipe.value == 0f && !activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
+                // Nothing before the first tab, so it only gives a little
+                val resisted = if (distance > 0 && neighbour(false) == null) distance * 0.25f else distance
+                scope.launch { tabSwipe.snapTo(resisted) }
+            }
+            fun releaseTabs(distance: Float) {
+                val next = distance < 0
+                val commit = kotlin.math.abs(distance) > pageWidthPx * 0.22f && (next || neighbour(false) != null)
+                scope.launch {
+                    if (commit) {
+                        val end = (pageWidthPx + tabGapPx) * if (next) -1f else 1f
+                        tabSwipe.animateTo(end, androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 320f))
+                        controller.switchAdjacentTab(next)
+                        kotlinx.coroutines.delay(60)
+                        tabSwipe.snapTo(0f)
+                    } else {
+                        tabSwipe.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 380f))
+                    }
+                }
+            }
+            val swipeSide by remember { androidx.compose.runtime.derivedStateOf { kotlin.math.sign(tabSwipe.value) } }
+            if (swipeSide != 0f) {
+                val other = neighbour(swipeSide < 0)
+                com.ios.safari.ui.components.NeighbourTabPage(
+                    tab = other,
+                    thumbnail = other?.let { controller.webViewManager.thumbnails[it.id] },
+                    modifier = Modifier.graphicsLayer {
+                        translationX = tabSwipe.value - swipeSide * (pageWidthPx + tabGapPx)
+                    }
+                )
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { pageWidthPx = it.width.toFloat() }
+                    .graphicsLayer { translationX = tabSwipe.value }
+            ) {
             // 1. Primary Content Area: Dedicated sibling View for pure Compose live blur (zero WebView flashing!)
             if (activeTab.isStartPage) {
                 // Part of this composition on purpose: glass cannot sample Compose content without crashing
@@ -307,8 +357,17 @@ fun SafariBrowserApp(
                             },
                             update = { _ -> }
                         )
+                        (controller.webViewManager.getExistingWebView(activeTab.id) as? com.ios.safari.engine.SafariWebView)?.let { web ->
+                            com.ios.safari.ui.components.WebScrollIndicator(
+                                webView = web,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(top = if (isTopLayout) 66.dp else 8.dp, bottom = bottomChromePad)
+                            )
+                        }
                     }
                 }
+            }
             }
 
             // 1b. iOS 27.3 Vertical Tabs Liquid Glass Rail
@@ -437,10 +496,13 @@ fun SafariBrowserApp(
                             controller.activeSheet = SafariSheet.DOWNLOADS
                         },
                         onVoiceSearch = onVoiceSearch,
+                        onCloseAllTabs = { controller.closeAllVisibleTabs() },
+                        onOpenInput = { controller.openUrlInActiveTab(it) },
                         tabGroups = state.tabGroups,
                         activeGroupId = state.activeGroupId,
                         onSelectGroup = { controller.selectTabGroup(it) },
-                        onSwipeAdjacentTab = { next -> controller.switchAdjacentTab(next) },
+                        onTabDrag = { dragTabs(it) },
+                        onTabDragEnd = { releaseTabs(it) },
                         onSwipeUpOverview = {
                             if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
                             controller.showTabOverview = true
@@ -675,6 +737,9 @@ fun SafariBrowserApp(
                 onToggleDesktop = { controller.toggleDesktopSite() },
                 onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
                 onOpenSettings = { controller.activeSheet = SafariSheet.SETTINGS },
+                onTranslate = { controller.translateCurrentPage(it) },
+                onPrint = { controller.printCurrentPage() },
+                onTogglePin = { controller.togglePinTab(activeTab.id) },
                 onDismiss = { controller.activeSheet = SafariSheet.NONE }
             )
 

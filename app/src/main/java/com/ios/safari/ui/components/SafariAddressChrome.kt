@@ -41,7 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
+import com.ios.safari.ui.components.IosDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -125,7 +125,10 @@ fun SafariAddressChrome(
     onSslInfo: () -> Unit,
     onDownloads: () -> Unit,
     onVoiceSearch: () -> Unit = {},
-    onSwipeAdjacentTab: (next: Boolean) -> Unit,
+    onCloseAllTabs: () -> Unit = {},
+    onOpenInput: (String) -> Unit = {},
+    onTabDrag: (distance: Float) -> Unit,
+    onTabDragEnd: (distance: Float) -> Unit,
     onSwipeUpOverview: () -> Unit,
     tabGroups: List<TabGroup> = emptyList(),
     activeGroupId: String = "",
@@ -138,6 +141,10 @@ fun SafariAddressChrome(
     val isTopLayout = layoutMode == "top"
     val isCompactLayout = layoutMode == "compact" || layoutMode == "vertical"
 
+    var showAddressMenu by remember { mutableStateOf(false) }
+    val latestTabDrag by androidx.compose.runtime.rememberUpdatedState(onTabDrag)
+    val latestTabDragEnd by androidx.compose.runtime.rememberUpdatedState(onTabDragEnd)
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
     var showTabsQuickMenu by remember { mutableStateOf(false) }
@@ -250,20 +257,20 @@ fun SafariAddressChrome(
                             scaleY = 1f / elasticStretch.coerceAtLeast(1f)
                         }
                         .pointerInput(tab.id) {
+                            // The pill moves while the finger does, so measure in screen distance
+                            var total = 0f
                             detectHorizontalDragGestures(
+                                onDragStart = { total = 0f },
                                 onDragEnd = {
-                                    if (dragX < -95f) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSwipeAdjacentTab(true)
-                                    } else if (dragX > 95f) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSwipeAdjacentTab(false)
-                                    }
+                                    if (kotlin.math.abs(total) > 95f) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    latestTabDragEnd(total)
                                     dragX = 0f
                                 },
-                                onDragCancel = { dragX = 0f },
+                                onDragCancel = { latestTabDragEnd(0f); dragX = 0f },
                                 onHorizontalDrag = { _, delta ->
-                                    dragX = (dragX + delta * 0.85f).coerceIn(-160f, 160f)
+                                    total += delta
+                                    dragX = (dragX + delta * 0.3f).coerceIn(-60f, 60f)
+                                    latestTabDrag(total)
                                 }
                             )
                         }
@@ -295,13 +302,28 @@ fun SafariAddressChrome(
                             .height(pillHeight)
                             .liquidPress(grow = 1.035f)
                             .condensedLightPress(glowColor = colors.accent)
-                            .clickable(
+                            .combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = com.ios.safari.ui.components.IosIndication.Capsule,
-                                onClick = onAddressTap
+                                onClick = onAddressTap,
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showAddressMenu = true
+                                }
                             )
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
+                            IosDropdownMenu(expanded = showAddressMenu, onDismissRequest = { showAddressMenu = false }) {
+                                fun item(label: String, action: () -> Unit): @Composable () -> Unit = {
+                                    DropdownMenuItem(text = { Text(label, color = colors.label) }, onClick = { showAddressMenu = false; action() })
+                                }
+                                if (!tab.isStartPage) {
+                                    item("Copy") { clipboard.setText(androidx.compose.ui.text.AnnotatedString(tab.url)) }()
+                                    item("Share", onShare)()
+                                }
+                                item("Paste and Go") { clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(onOpenInput) }()
+                                item("Voice Search", onVoiceSearch)()
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -488,10 +510,9 @@ fun SafariAddressChrome(
                             }
                         }
                         // Long-press quick menu on All Tabs (exact iOS 27 behavior!)
-                        DropdownMenu(
+                        IosDropdownMenu(
                             expanded = showTabsQuickMenu,
                             onDismissRequest = { showTabsQuickMenu = false },
-                            containerColor = colors.glassElevated
                         ) {
                             DropdownMenuItem(text = { Text("New Tab", color = colors.label) }, onClick = { showTabsQuickMenu = false; onNewTab() })
                             DropdownMenuItem(text = { Text(if (colors.isPrivate) "Exit Private" else "New Private Tab", color = colors.label) }, onClick = { showTabsQuickMenu = false; onTogglePrivate() })
@@ -511,6 +532,7 @@ fun SafariAddressChrome(
                             DropdownMenuItem(text = { Text("Bookmarks", color = colors.label) }, onClick = { showTabsQuickMenu = false; onBookmarks() })
                             DropdownMenuItem(text = { Text("Reading List", color = colors.label) }, onClick = { showTabsQuickMenu = false; onReadingList() })
                             DropdownMenuItem(text = { Text("History", color = colors.label) }, onClick = { showTabsQuickMenu = false; onHistory() })
+                            DropdownMenuItem(text = { Text("Close All Tabs", color = colors.destructive) }, onClick = { showTabsQuickMenu = false; onCloseAllTabs() })
                             DropdownMenuItem(text = { Text("Close This Tab", color = colors.destructive) }, onClick = { showTabsQuickMenu = false; onCloseCurrentTab() })
                         }
                     }

@@ -11,6 +11,30 @@ data class BlockDecision(
  */
 object ContentBlocker {
 
+    /** EasyList and EasyPrivacy, once loaded. The built-in lists below cover the moments before. */
+    @Volatile var adFilters: FilterEngine? = null
+        private set
+    @Volatile var privacyFilters: FilterEngine? = null
+        private set
+    private var loading = false
+
+    /** Parses the bundled filter lists off the main thread. */
+    @Synchronized
+    fun load(context: android.content.Context) {
+        if (loading) return
+        loading = true
+        val app = context.applicationContext
+        Thread({
+            fun read(name: String, tag: String) = runCatching {
+                FilterEngine().also { engine ->
+                    app.assets.open("filters/$name").bufferedReader().useLines { engine.load(it, tag) }
+                }
+            }.getOrNull()
+            adFilters = read("easylist.txt", "ad")
+            privacyFilters = read("easyprivacy.txt", "tracker")
+        }, "filter-lists").apply { priority = Thread.NORM_PRIORITY - 1 }.start()
+    }
+
     private val adDomains: Set<String> = hashSetOf(
         "doubleclick.net", "googleadservices.com", "googlesyndication.com",
         "googletagservices.com", "pagead2.googlesyndication.com", "adservice.google.com",
@@ -107,7 +131,8 @@ object ContentBlocker {
         preventCrossSite: Boolean,
         blockCookieBanners: Boolean = false,
         allowlistedDomains: Set<String> = emptySet(),
-        customBlockedDomains: Set<String> = emptySet()
+        customBlockedDomains: Set<String> = emptySet(),
+        accept: String = ""
     ): BlockDecision? {
         if (!blockAds && !preventCrossSite && !blockCookieBanners && customBlockedDomains.isEmpty()) return null
         val pageRoot = extractRootDomain(pageHost)
@@ -118,7 +143,17 @@ object ContentBlocker {
         val reqHost = extractHost(requestUrl)?.removePrefix("www.") ?: return null
         val reqRoot = extractRootDomain(reqHost)
 
-        // Never block first-party resources
+        val third = pageRoot.isNotBlank() && reqRoot != pageRoot
+        val type = FilterEngine.guessType(requestUrl, accept)
+        // The filter lists also carry rules for a site's own ad paths, so they see first-party requests
+        if (blockAds) {
+            adFilters?.match(requestUrl, pageHost, type, third)?.let { return BlockDecision(reqRoot, it) }
+        }
+        if (preventCrossSite) {
+            privacyFilters?.match(requestUrl, pageHost, type, third)?.let { return BlockDecision(reqRoot, it) }
+        }
+
+        // Never block first-party resources with the broad built-in lists
         if (pageRoot.isNotBlank() && reqRoot == pageRoot) return null
 
         // Custom user blocklist (always wins)

@@ -1,5 +1,21 @@
 package com.ios.safari.ui.screens
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,7 +59,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.DropdownMenu
+import com.ios.safari.ui.components.IosDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -138,17 +154,49 @@ fun TabOverviewScreen(
     var showTopicFilter by remember { mutableStateOf(false) }
     var selectedTopic by remember { mutableStateOf("All") }
 
+    // The page shrinks into its card when the overview opens and grows back out when a tab is picked
+    val cardBounds = remember { mutableStateMapOf<String, Rect>() }
+    var screen by remember { mutableStateOf(Rect.Zero) }
+    val zoom = remember { Animatable(0f) } // 0 is the card, 1 is the whole screen
+    var zoomTab by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val zoomSpring = spring<Float>(dampingRatio = 0.9f, stiffness = 320f)
+
+    LaunchedEffect(visible) {
+        if (!visible) {
+            delay(350)
+            zoomTab = null
+            cardBounds.clear()
+        } else if (thumbnails[activeTabId] != null) {
+            zoom.snapTo(1f)
+            zoomTab = activeTabId
+            withTimeoutOrNull(500) { snapshotFlow { cardBounds[activeTabId] }.filterNotNull().first() }
+            zoom.animateTo(0f, zoomSpring)
+            zoomTab = null
+        }
+    }
+
+    fun expand(tabId: String, then: () -> Unit) {
+        if (thumbnails[tabId] == null || cardBounds[tabId] == null) { then(); return }
+        scope.launch {
+            zoom.snapTo(0f)
+            zoomTab = tabId
+            zoom.animateTo(1f, zoomSpring)
+            then()
+        }
+    }
+
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(SafariMotion.quickFade) + scaleIn(initialScale = 1.06f, animationSpec = SafariMotion.tabZoomSpring),
-        exit = fadeOut(SafariMotion.quickFade) + scaleOut(targetScale = 1.04f, animationSpec = SafariMotion.tabZoomSpring),
+        enter = fadeIn(tween(60)),
+        exit = fadeOut(SafariMotion.quickFade),
         modifier = modifier.fillMaxSize()
     ) {
         val bg = if (isPrivateMode) Color(0xFF141418) else if (colors.isDark) Color(0xFF1A1C21) else colors.groupedBackground
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-        Box(modifier = Modifier.fillMaxSize().background(bg)) {
+        Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { screen = it.boundsInRoot() }.background(bg)) {
             if (isPrivateMode && isPrivateLocked) {
                 PrivateLockedContent(onUnlock = onUnlockPrivate, onExitPrivate = onExitPrivate)
             } else {
@@ -188,7 +236,9 @@ fun TabOverviewScreen(
                                 wallpaperId = wallpaperId,
                                 thumbnail = thumbnails[tab.id],
                                 favicon = faviconsByTab[tab.id] ?: faviconsByHost[host],
-                                onSelect = { onSelectTab(tab.id) },
+                                onSelect = { expand(tab.id) { onSelectTab(tab.id) } },
+                                zooming = zoomTab == tab.id,
+                                onBounds = { cardBounds[tab.id] = it },
                                 onClose = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onCloseTab(tab.id) },
                                 onTogglePin = { onTogglePin(tab.id) },
                                 onDuplicate = { onDuplicateTab(tab.id) }
@@ -204,7 +254,9 @@ fun TabOverviewScreen(
                             wallpaperId = wallpaperId,
                             thumbnail = thumbnails[tab.id],
                             favicon = faviconsByTab[tab.id] ?: faviconsByHost[host],
-                            onSelect = { onSelectTab(tab.id) },
+                            onSelect = { expand(tab.id) { onSelectTab(tab.id) } },
+                                zooming = zoomTab == tab.id,
+                                onBounds = { cardBounds[tab.id] = it },
                             onClose = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onCloseTab(tab.id) },
                             onTogglePin = { onTogglePin(tab.id) },
                             onDuplicate = { onDuplicateTab(tab.id) }
@@ -262,7 +314,7 @@ fun TabOverviewScreen(
                             LiquidGlassCircleButton(onClick = { showMoreMenu = true }, size = 44.dp) {
                                 SafariGlyph(SafariIcon.EllipsisCircle, colors.label, size = 21.dp)
                             }
-                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }, containerColor = colors.glassElevated) {
+                            IosDropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                                 DropdownMenuItem(text = { Text("Manage Tab Groups", color = colors.label) }, onClick = { showMoreMenu = false; onOpenTabGroups() })
                                 DropdownMenuItem(text = { Text("Organize Tabs by Topic", color = colors.label) }, onClick = { showMoreMenu = false; showTopicFilter = true })
                                 DropdownMenuItem(text = { Text("Arrange by Title", color = colors.label) }, onClick = { showMoreMenu = false; onSortTabs(false) })
@@ -354,7 +406,7 @@ fun TabOverviewScreen(
                                 SafariGlyph(SafariIcon.Plus, colors.label, size = 22.dp, strokeWidth = 2.0f)
                             }
                         }
-                        DropdownMenu(expanded = showClosedMenu, onDismissRequest = { showClosedMenu = false }, containerColor = colors.glassElevated) {
+                        IosDropdownMenu(expanded = showClosedMenu, onDismissRequest = { showClosedMenu = false }) {
                             Text("Recently Closed Tabs", style = SafariTypography.caption.copy(fontWeight = FontWeight.Bold), color = colors.secondaryLabel, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                             closedTabs.take(6).forEach { closed ->
                                 DropdownMenuItem(text = { Text(closed.title, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { showClosedMenu = false; onRestoreClosedTab(closed) })
@@ -397,7 +449,7 @@ fun TabOverviewScreen(
 
                     // Right: Vivid iOS Blue Checkmark Circle (exact photo-1.png!)
                     LiquidGlassCircleButton(
-                        onClick = onDone,
+                        onClick = { expand(activeTabId, onDone) },
                         size = 48.dp,
                         tintColor = Color(0xFF0A84FF),
                         borderColor = Color(0x80FFFFFF)
@@ -405,6 +457,30 @@ fun TabOverviewScreen(
                         SafariGlyph(SafariIcon.Check, Color.White, size = 22.dp, strokeWidth = 2.4f)
                     }
                 }
+            }
+
+            val zooming = zoomTab
+            val picture = zooming?.let { thumbnails[it] }
+            val card = zooming?.let { cardBounds[it] }
+            if (picture != null && !picture.isRecycled && screen.width > 0f) {
+                val density = LocalDensity.current
+                val t = zoom.value
+                // Before the card has been laid out, the picture still fills the screen
+                val from = card?.translate(-screen.left, -screen.top)
+                val left = if (from == null) 0f else from.left * (1 - t)
+                val top = if (from == null) 0f else from.top * (1 - t)
+                val width = if (from == null) screen.width else from.width + (screen.width - from.width) * t
+                val height = if (from == null) screen.height else from.height + (screen.height - from.height) * t
+                Image(
+                    bitmap = picture.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier
+                        .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
+                        .size(with(density) { width.toDp() }, with(density) { height.toDp() })
+                        .clip(RoundedCornerShape((18 * (1 - t) + 2).dp))
+                )
             }
         }
     }
@@ -446,6 +522,8 @@ private fun TabOverviewCard(
     thumbnail: Bitmap?,
     favicon: Bitmap?,
     onSelect: () -> Unit,
+    zooming: Boolean,
+    onBounds: (Rect) -> Unit,
     onClose: () -> Unit,
     onTogglePin: () -> Unit,
     onDuplicate: () -> Unit
@@ -486,6 +564,8 @@ private fun TabOverviewCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(0.75f)
+                    .onGloballyPositioned { onBounds(it.boundsInRoot()) }
+                    .alpha(if (zooming) 0f else 1f)
                     .shadow(if (isActive) 14.dp else 6.dp, RoundedCornerShape(18.dp))
                     .clip(RoundedCornerShape(18.dp))
                     .background(colors.cardBackground)
@@ -539,7 +619,7 @@ private fun TabOverviewCard(
                 )
             }
         }
-        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = colors.glassElevated) {
+        IosDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
             DropdownMenuItem(text = { Text(if (tab.isPinned) "Unpin Tab" else "Pin Tab", color = colors.label) }, onClick = { showMenu = false; onTogglePin() })
             DropdownMenuItem(text = { Text("Duplicate Tab", color = colors.label) }, onClick = { showMenu = false; onDuplicate() })
             DropdownMenuItem(text = { Text("Close Tab", color = colors.destructive) }, onClick = { showMenu = false; onClose() })

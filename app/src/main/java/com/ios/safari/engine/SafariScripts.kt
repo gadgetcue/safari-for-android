@@ -55,10 +55,61 @@ object SafariScripts {
         """.trimIndent()
     }
 
+    /**
+     * Element hiding from the filter lists, plus a skipper for video ads on YouTube.
+     * Each selector gets its own rule so one the browser can't read doesn't lose the rest.
+     */
+    fun buildFilterListJs(selectors: List<String>): String {
+        val list = org.json.JSONArray(selectors).toString()
+        return """
+            (function() {
+                if (window.__safariFilters) return;
+                window.__safariFilters = true;
+                var style = document.createElement('style');
+                style.id = '__safari_filter_lists';
+                (document.head || document.documentElement).appendChild(style);
+                var sheet = style.sheet;
+                function add(rule) { try { sheet.insertRule(rule, sheet.cssRules.length); } catch (e) {} }
+                $list.forEach(function(s) { add(s + '{display:none!important}'); });
+
+                var seen = new Set();
+                var pending = false;
+                function scan() {
+                    pending = false;
+                    var names = [];
+                    function note(n) { if (!seen.has(n)) { seen.add(n); names.push(n); } }
+                    document.querySelectorAll('[id],[class]').forEach(function(el) {
+                        if (el.id) note('#' + el.id);
+                        if (el.classList) el.classList.forEach(function(c) { note('.' + c); });
+                    });
+                    if (!names.length || !window.SafariBridge || !window.SafariBridge.hideRulesFor) return;
+                    var css = window.SafariBridge.hideRulesFor(names.join(' '));
+                    if (css) css.split('}').forEach(function(r) { if (r) add(r + '}'); });
+                }
+                var youtube = /(^|\\.)youtube\\.com${'$'}/.test(location.hostname);
+                function skipVideoAd() {
+                    var player = document.querySelector('.ad-showing');
+                    if (!player) return;
+                    var video = player.querySelector('video');
+                    if (video && isFinite(video.duration)) video.currentTime = video.duration;
+                    var skip = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button');
+                    if (skip) skip.click();
+                }
+                scan();
+                new MutationObserver(function() {
+                    if (youtube) skipVideoAd();
+                    if (!pending) { pending = true; setTimeout(scan, 600); }
+                }).observe(document.documentElement, { childList: true, subtree: true, attributes: youtube });
+            })();
+        """.trimIndent()
+    }
+
     const val REMOVE_COSMETIC_ADBLOCK_JS = """
         (function() {
             var el = document.getElementById('__safari_cosmetic_adblock');
             if (el) el.remove();
+            var lists = document.getElementById('__safari_filter_lists');
+            if (lists) lists.disabled = true;
         })();
     """
 

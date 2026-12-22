@@ -32,7 +32,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
+import com.ios.safari.ui.components.IosDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -633,7 +633,7 @@ private fun BookmarksReferenceContent(
                     LiquidGlassCircleButton(onClick = { showMenu = true }, size = 40.dp) {
                         SafariGlyph(SafariIcon.EllipsisCircle, colors.label, size = 21.dp)
                     }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = colors.glassElevated) {
+                    IosDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(text = { Text("Add Bookmark", color = colors.label) }, onClick = { showMenu = false; onAddBookmark() })
                     }
                 }
@@ -771,8 +771,21 @@ private fun ReadingListReferenceContent(
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Reading List", style = SafariTypography.largeTitle, color = colors.label)
-                LiquidGlassCircleButton(onClick = {}, size = 40.dp) {
-                    SafariGlyph(SafariIcon.EllipsisCircle, colors.label, size = 21.dp)
+                Box {
+                    var showMenu by remember { mutableStateOf(false) }
+                    LiquidGlassCircleButton(onClick = { showMenu = true }, size = 40.dp) {
+                        SafariGlyph(SafariIcon.EllipsisCircle, colors.label, size = 21.dp)
+                    }
+                    IosDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        DropdownMenuItem(text = { Text("Mark All as Read", color = colors.label) }, onClick = {
+                            showMenu = false
+                            readingList.filter { !it.isRead }.forEach { onToggleRead(it.id) }
+                        })
+                        DropdownMenuItem(text = { Text("Delete Read Items", color = colors.destructive) }, onClick = {
+                            showMenu = false
+                            readingList.filter { it.isRead }.forEach { onDelete(it.id) }
+                        })
+                    }
                 }
             }
         }
@@ -845,7 +858,7 @@ private fun HistoryReferenceContent(
                     LiquidGlassCircleButton(onClick = { showMenu = true }, size = 40.dp) {
                         SafariGlyph(SafariIcon.EllipsisCircle, colors.label, size = 21.dp)
                     }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = colors.glassElevated) {
+                    IosDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(text = { Text("Clear History…", color = colors.destructive) }, onClick = { showMenu = false; onClearHistory() })
                     }
                 }

@@ -98,6 +98,9 @@ fun FloatingPageMenuPopover(
     onAddToReadingList: () -> Unit,
     onAddToHomeScreen: () -> Unit,
     onSetWatch: (Int?) -> Unit,
+    onTranslate: (String) -> Unit,
+    onPrint: () -> Unit,
+    onTogglePin: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -173,32 +176,23 @@ fun FloatingPageMenuPopover(
                         }
                         when (current) {
                             MenuPage.ROOT -> {
+                                // iOS 27 lists every control in one scrolling menu
                                 PopoverRow(SafariIcon.Reader, if (tab.isReaderMode) "Hide Reader" else "Show Reader", onClick = run(onToggleReader))
                                 PopoverRow(SafariIcon.Waveform, "Listen to Page", onClick = run(onListenToPage))
+                                PopoverRow(SafariIcon.Translate, "Translate", submenu = true) { page = MenuPage.TRANSLATE }
+                                PopoverRow(SafariIcon.Search, "Find on Page", onClick = onFindOnPage)
                                 PopoverGroupDivider()
                                 PopoverRow(SafariIcon.Share, "Share", onClick = run(onShare))
-                                PopoverRow(SafariIcon.BookmarkRibbon, "Add to Bookmarks", submenu = true) { page = MenuPage.BOOKMARK }
-                                PopoverRow(SafariIcon.Search, "Find on Page", onClick = onFindOnPage)
+                                PopoverRow(SafariIcon.BookmarkRibbon, "Add to Favorites", onClick = run(onQuickAddBookmark))
+                                PopoverRow(SafariIcon.AddBookmark, "Add Bookmark to...", onClick = onAddBookmarkTo)
+                                PopoverRow(SafariIcon.Glasses, "Add to Reading List", onClick = run(onAddToReadingList))
+                                PopoverRow(SafariIcon.Mobile, "Add to Home Screen", onClick = run(onAddToHomeScreen))
+                                PopoverRow(SafariIcon.Tabs, if (tab.isPinned) "Unpin Tab" else "Pin Tab", onClick = run(onTogglePin))
                                 if (canWatch) {
                                     PopoverRow(SafariIcon.Eye, if (watchHours == null) "Notify Me" else "Notify Me: On", submenu = true) { page = MenuPage.NOTIFY }
                                 }
                                 PopoverGroupDivider()
-                                PopoverRow(SafariIcon.ZoomIn, "Page Zoom  $zoomPercent%", submenu = true) { page = MenuPage.ZOOM }
-                                PopoverRow(SafariIcon.Puzzle, "Website Settings", submenu = true) { page = MenuPage.WEBSITE }
-                                PopoverRow(SafariIcon.LockShield, "Privacy Report", onClick = onOpenPrivacyReport)
-                                PopoverRow(SafariIcon.Puzzle, "Settings", onClick = onOpenSettings)
-                            }
-                            MenuPage.BOOKMARK -> {
-                                PopoverRow(SafariIcon.BookmarkRibbon, "Add to Favorites", onClick = run(onQuickAddBookmark))
-                                PopoverRow(SafariIcon.AddBookmark, "Add Bookmark to...", onClick = onAddBookmarkTo)
-                                PopoverRow(SafariIcon.Reader, "Add to Reading List", onClick = run(onAddToReadingList))
-                                PopoverRow(SafariIcon.Mobile, "Add to Home Screen", onClick = run(onAddToHomeScreen))
-                            }
-                            MenuPage.ZOOM -> {
-                                PopoverRow(SafariIcon.ZoomIn, "Zoom In  ($zoomPercent%)") { onAdjustZoom(15) }
-                                PopoverRow(SafariIcon.Search, "Zoom Out") { onAdjustZoom(-15) }
-                            }
-                            MenuPage.WEBSITE -> {
+                                PopoverZoomRow(zoomPercent, onAdjustZoom)
                                 PopoverRow(
                                     if (tab.isDesktopMode) SafariIcon.Mobile else SafariIcon.Desktop,
                                     if (tab.isDesktopMode) "Request Mobile Website" else "Request Desktop Website",
@@ -214,6 +208,15 @@ fun FloatingPageMenuPopover(
                                     if (isAdBlockPaused) "Blocker: Paused" else "Blocker: On ($blockedOnPageCount)",
                                     onClick = onToggleAdBlockSite
                                 )
+                                PopoverGroupDivider()
+                                PopoverRow(SafariIcon.Copy, "Print", onClick = run(onPrint))
+                                PopoverRow(SafariIcon.LockShield, "Privacy Report", onClick = onOpenPrivacyReport)
+                                PopoverRow(SafariIcon.Puzzle, "Settings", onClick = onOpenSettings)
+                            }
+                            MenuPage.TRANSLATE -> {
+                                listOf("en" to "English", "hi" to "Hindi", "es" to "Spanish", "fr" to "French", "de" to "German", "ja" to "Japanese").forEach { (code, label) ->
+                                    PopoverRow(SafariIcon.Translate, label, onClick = run { onTranslate(code) })
+                                }
                             }
                             MenuPage.NOTIFY -> {
                                 listOf(1 to "Check hourly", 24 to "Check daily", 168 to "Check weekly").forEach { (hours, label) ->
@@ -230,7 +233,7 @@ fun FloatingPageMenuPopover(
 }
 
 private enum class MenuPage(val title: String) {
-    ROOT(""), BOOKMARK("Add to Bookmarks"), ZOOM("Page Zoom"), WEBSITE("Website Settings"), NOTIFY("Notify Me")
+    ROOT(""), TRANSLATE("Translate"), NOTIFY("Notify Me")
 }
 
 @Composable
@@ -261,6 +264,25 @@ private fun PopoverRow(
             Box(Modifier.size(8.dp).clip(CircleShape).background(accentDot))
         }
         if (submenu) Text("\u203A", color = colors.secondaryLabel, fontSize = 20.sp)
+    }
+}
+
+@Composable
+private fun PopoverZoomRow(percent: Int, onAdjust: (Int) -> Unit) {
+    val colors = SafariTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        @Composable
+        fun step(label: String, size: Int, delta: Int) = Box(
+            Modifier.width(64.dp).height(40.dp).iosBounceClick { onAdjust(delta) },
+            contentAlignment = Alignment.Center
+        ) { Text(label, color = colors.label, fontSize = size.sp) }
+        step("A", 14, -15)
+        Text("$percent%", style = SafariTypography.callout, color = colors.secondaryLabel)
+        step("A", 22, 15)
     }
 }
 

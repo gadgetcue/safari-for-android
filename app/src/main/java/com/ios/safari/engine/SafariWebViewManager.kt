@@ -165,9 +165,14 @@ class SafariWebViewManager(
         return profile?.cookieManager ?: CookieManager.getInstance()
     }
 
+    private fun isAllowlisted(host: String): Boolean = callbacks.getAllowlistedAdBlockDomains().any {
+        ContentBlocker.extractRootDomain(it) == ContentBlocker.extractRootDomain(host)
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(tabId: String, isPrivate: Boolean, desktopMode: Boolean): WebView {
-        val webView = WebView(context)
+        ContentBlocker.load(context)
+        val webView = SafariWebView(context)
         if (isPrivate) {
             privateTabIds += tabId
             usePrivateProfile(webView)
@@ -175,13 +180,22 @@ class SafariWebViewManager(
         // Opaque theme-matched background prevents Chromium buffer-swap flashing
         webView.setBackgroundColor(if (callbacks.isDarkModeEffective()) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        webView.isVerticalScrollBarEnabled = true
+        webView.isVerticalScrollBarEnabled = false // drawn by WebScrollIndicator
         webView.isHorizontalScrollBarEnabled = false
         webView.overScrollMode = View.OVER_SCROLL_ALWAYS
 
         applySettingsToWebView(webView, isPrivate, desktopMode)
 
         webView.addJavascriptInterface(object {
+            /** The page sends the classes and ids it uses and gets back the CSS that hides ads among them. */
+            @JavascriptInterface
+            fun hideRulesFor(names: String): String {
+                val host = BrowserUtils.extractHost(tabUrls[tabId].orEmpty())
+                if (!callbacks.getSettings().contentBlockerEnabled || isAllowlisted(host)) return ""
+                return ContentBlocker.adFilters?.genericMatches(host, names.split(' ').toSet())
+                    .orEmpty().joinToString("") { "$it{display:none!important}" }
+            }
+
             @JavascriptInterface
             fun onDistractionSelected(selector: String) {
                 mainHandler.post {
@@ -253,7 +267,8 @@ class SafariWebViewManager(
                         preventCrossSite = settings.preventCrossSiteTracking,
                         blockCookieBanners = settings.blockCookieBanners,
                         allowlistedDomains = callbacks.getAllowlistedAdBlockDomains(),
-                        customBlockedDomains = customBlocks
+                        customBlockedDomains = customBlocks,
+                        accept = request.requestHeaders?.get("Accept").orEmpty()
                     )
                     if (decision != null) {
                         val nextCount = (tabTrackerCounts[tabId] ?: 0) + 1
@@ -345,6 +360,9 @@ class SafariWebViewManager(
                 // Inject Cosmetic Ad & Cookie Banner Blocker CSS
                 if (!allowlisted && settings.contentBlockerEnabled && settings.cosmeticAdBlockEnabled) {
                     view?.evaluateJavascript(SafariScripts.buildCosmeticAdBlockJs(settings.blockCookieBanners), null)
+                    ContentBlocker.adFilters?.let { filters ->
+                        view?.evaluateJavascript(SafariScripts.buildFilterListJs(filters.pageSelectors(host)), null)
+                    }
                 } else {
                     view?.evaluateJavascript(SafariScripts.REMOVE_COSMETIC_ADBLOCK_JS, null)
                 }
@@ -790,9 +808,9 @@ class SafariWebViewManager(
         val wv = webViews[tabId] ?: return
         if (wv.width <= 0 || wv.height <= 0) return
         try {
-            val scale = 0.32f
-            val tw = (wv.width * scale).toInt().coerceIn(120, 420)
-            val th = (wv.height * scale).toInt().coerceIn(160, 720)
+            val scale = 0.55f
+            val tw = (wv.width * scale).toInt().coerceIn(120, 720)
+            val th = (wv.height * scale).toInt().coerceIn(160, 1280)
             val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
             canvas.scale(tw.toFloat() / wv.width, th.toFloat() / wv.height)

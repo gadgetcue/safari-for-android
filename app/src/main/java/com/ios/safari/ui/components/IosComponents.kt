@@ -2,6 +2,31 @@ package com.ios.safari.ui.components
 
 import android.graphics.Bitmap
 import android.os.Build
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import kotlinx.coroutines.launch
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,8 +59,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -182,7 +205,8 @@ fun Modifier.iosBounceClick(
 }
 
 /**
- * Exact iOS UISwitch replica with animated sliding white knob & green active track.
+ * iOS 26/27 switch: a 64x28 track with a 39x24 capsule knob. While it is pressed or
+ * dragged the knob lifts into a larger clear lens and stretches with its speed.
  */
 @Composable
 fun IosToggleSwitch(
@@ -193,42 +217,86 @@ fun IosToggleSwitch(
 ) {
     val haptic = LocalHapticFeedback.current
     val colors = SafariTheme.colors
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 20.dp else 0.dp,
-        animationSpec = SafariMotion.iosSpring(dampingRatio = 0.72f, stiffness = 500f),
-        label = "switchOffset"
+    val scope = rememberCoroutineScope()
+    val latestChecked by rememberUpdatedState(checked)
+    val latestChange by rememberUpdatedState(onCheckedChange)
+    val position = remember { Animatable(if (checked) 1f else 0f) }
+    var pressed by remember { mutableStateOf(false) }
+    val lift by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = SafariMotion.iosSpring(dampingRatio = 0.62f, stiffness = 420f),
+        label = "switchLift"
     )
-    val trackColor = if (checked) activeColor else {
-        if (colors.isDark) Color(0xFF39393D) else Color(0xFFE9E9EA)
+    LaunchedEffect(checked) {
+        position.animateTo(if (checked) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 380f))
     }
-    Box(
+    val off = if (colors.isDark) Color(0x5C787880) else Color(0x33787878)
+
+    fun settle(target: Boolean) {
+        scope.launch { position.animateTo(if (target) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 380f)) }
+        if (target != latestChecked) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            latestChange(target)
+        }
+    }
+
+    Canvas(
         modifier = modifier
-            .size(width = 51.dp, height = 31.dp)
-            .clip(CircleShape)
-            .background(trackColor)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = androidx.compose.foundation.LocalIndication.current
-            ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onCheckedChange(!checked)
+            .size(width = 64.dp, height = 28.dp)
+            .semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(checked)
+                onClick { settle(!latestChecked); true }
             }
-            .padding(2.dp),
-        contentAlignment = Alignment.CenterStart
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    pressed = true
+                    var dragged = false
+                    var fraction = position.value
+                    val travel = 21.dp.toPx()
+                    var last = down.position.x
+                    var up = false
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        // A parent took the gesture, for example a list that started scrolling
+                        if (change.isConsumed) break
+                        if (!change.pressed) { up = true; change.consume(); break }
+                        if (!dragged && kotlin.math.abs(change.position.x - down.position.x) > viewConfiguration.touchSlop) dragged = true
+                        if (dragged) {
+                            fraction = (fraction + (change.position.x - last) / travel).coerceIn(0f, 1f)
+                            change.consume()
+                            scope.launch { position.snapTo(fraction) }
+                        }
+                        last = change.position.x
+                    }
+                    pressed = false
+                    if (up) settle(if (dragged) fraction >= 0.5f else !latestChecked)
+                    else if (dragged) settle(latestChecked)
+                }
+            }
     ) {
-        Box(
-            modifier = Modifier
-                .offset(x = thumbOffset)
-                .size(27.dp)
-                .shadow(3.dp, CircleShape, ambientColor = Color.Black.copy(0.25f))
-                .clip(CircleShape)
-                .background(Color.White)
-        )
+        val t = position.value
+        drawRoundRect(lerp(off, activeColor, t.coerceIn(0f, 1f)), cornerRadius = CornerRadius(size.height / 2f))
+        val stretch = (kotlin.math.abs(position.velocity) / 40f).coerceAtMost(0.18f)
+        val grow = 1f + 0.5f * lift
+        val width = 39.dp.toPx() * grow * (1f + stretch)
+        val height = 24.dp.toPx() * grow * (1f - stretch * 0.4f)
+        val centerX = 21.5.dp.toPx() + 21.dp.toPx() * t
+        val topLeft = Offset(centerX - width / 2f, center.y - height / 2f)
+        val knob = Size(width, height)
+        val round = CornerRadius(height / 2f)
+        drawRoundRect(Color.Black.copy(alpha = 0.10f), topLeft + Offset(0f, 1.5.dp.toPx()), knob, round)
+        // Solid at rest, see-through with a bright rim while lifted
+        drawRoundRect(Color.White.copy(alpha = (1f - 0.85f * lift).coerceIn(0.15f, 1f)), topLeft, knob, round)
+        if (lift > 0.01f) {
+            drawRoundRect(Color.White.copy(alpha = lift.coerceIn(0f, 1f) * 0.9f), topLeft, knob, round, style = Stroke(1.2.dp.toPx()))
+        }
     }
 }
 
 /**
- * iOS 27 Liquid Glass transparency slider (Clear <-> Tinted).
+ * iOS 27 slider: a thin track with a white capsule knob that lifts into a clear lens while held.
  */
 @Composable
 fun IosGlassSlider(
@@ -237,17 +305,64 @@ fun IosGlassSlider(
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
-    Slider(
-        value = value,
-        onValueChange = onValueChange,
-        valueRange = 0f..1f,
-        modifier = modifier,
-        colors = SliderDefaults.colors(
-            thumbColor = Color.White,
-            activeTrackColor = colors.accent,
-            inactiveTrackColor = colors.pillBackground
-        )
+    val latestChange by rememberUpdatedState(onValueChange)
+    var pressed by remember { mutableStateOf(false) }
+    val lift by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = SafariMotion.iosSpring(dampingRatio = 0.62f, stiffness = 420f),
+        label = "sliderLift"
     )
+    val rest = if (colors.isDark) Color(0x5C787880) else Color(0x33787878)
+
+    Canvas(
+        modifier = modifier
+            .height(36.dp)
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
+                setProgress { target -> latestChange(target.coerceIn(0f, 1f)); true }
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val knobWidth = 37.dp.toPx()
+                    val travel = (size.width - knobWidth).coerceAtLeast(1f)
+                    fun report(x: Float) = latestChange(((x - knobWidth / 2f) / travel).coerceIn(0f, 1f))
+                    pressed = true
+                    var dragged = false
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.isConsumed) break
+                        if (!change.pressed) {
+                            if (!dragged) report(change.position.x)
+                            change.consume()
+                            break
+                        }
+                        if (!dragged && kotlin.math.abs(change.position.x - down.position.x) > viewConfiguration.touchSlop) dragged = true
+                        if (dragged) {
+                            report(change.position.x)
+                            change.consume()
+                        }
+                    }
+                    pressed = false
+                }
+            }
+    ) {
+        val knobWidth = 37.dp.toPx()
+        val line = 6.dp.toPx()
+        val centerX = knobWidth / 2f + (size.width - knobWidth) * value.coerceIn(0f, 1f)
+        val top = center.y - line / 2f
+        val corner = CornerRadius(line / 2f)
+        drawRoundRect(rest, Offset(0f, top), Size(size.width, line), corner)
+        drawRoundRect(colors.accent, Offset(0f, top), Size(centerX, line), corner)
+        val width = knobWidth * (1f + 0.3f * lift)
+        val height = 24.dp.toPx() * (1f + 0.3f * lift)
+        val topLeft = Offset(centerX - width / 2f, center.y - height / 2f)
+        val knob = Size(width, height)
+        val round = CornerRadius(height / 2f)
+        drawRoundRect(Color.Black.copy(alpha = 0.14f), topLeft + Offset(0f, 1.5.dp.toPx()), knob, round)
+        drawRoundRect(Color.White.copy(alpha = (1f - 0.8f * lift).coerceIn(0.2f, 1f)), topLeft, knob, round)
+        drawRoundRect(rest, topLeft, knob, round, style = Stroke(0.7.dp.toPx()))
+    }
 }
 
 /**
@@ -792,4 +907,26 @@ fun SiteMonogramAvatar(
             )
         }
     }
+}
+
+/** The one pop-up menu style: a rounded glass-tinted card that grows from its button. */
+@Composable
+fun IosDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = SafariTheme.colors
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier.widthIn(min = 230.dp, max = 286.dp),
+        shape = RoundedCornerShape(26.dp),
+        containerColor = colors.glassElevated,
+        tonalElevation = 0.dp,
+        shadowElevation = 24.dp,
+        border = BorderStroke(0.8.dp, colors.glassBorder),
+        content = content
+    )
 }

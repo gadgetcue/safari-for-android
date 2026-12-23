@@ -83,6 +83,9 @@ interface SafariWebViewCallbacks {
     fun onTrackerBlocked(tabId: String, pageHost: String, trackerHost: String, category: String)
     fun onScrollChanged(tabId: String, scrollY: Int, deltaY: Int)
     fun onOpenNewTab(url: String, isPrivate: Boolean, selectImmediately: Boolean)
+    /** A tab for a window the page opens itself; returns its id, and nothing is loaded into it here. */
+    fun onOpenPopup(openerTabId: String, isPrivate: Boolean): String
+    fun onClosePopup(tabId: String, openerTabId: String)
     fun onShowJsDialog(request: JsDialogRequest)
     fun onShowContextMenu(target: ContextMenuTarget)
     fun onDownloadStarted(item: DownloadItem)
@@ -125,13 +128,17 @@ class SafariWebViewManager(
 
     fun getOrCreateWebView(tabId: String, isPrivate: Boolean, desktopMode: Boolean): WebView {
         webViews[tabId]?.let { existing ->
-            applySettingsToWebView(existing, isPrivate, desktopMode)
+            // A pop-up keeps the name it started with for as long as it lives
+            if (tabId !in popupOpeners) applySettingsToWebView(existing, isPrivate, desktopMode)
             return existing
         }
         val wv = createWebView(tabId, isPrivate, desktopMode)
         webViews[tabId] = wv
         return wv
     }
+
+    /** Windows opened by pages, mapped to the tab that opened each. */
+    private val popupOpeners = HashMap<String, String>()
 
     fun getExistingWebView(tabId: String): WebView? = webViews[tabId]
 
@@ -323,7 +330,7 @@ class SafariWebViewManager(
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase() ?: return false
                 if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob") {
-                    if (scheme.startsWith("http") && request.isForMainFrame && view != null && request.method == "GET" &&
+                    if (tabId !in popupOpeners && scheme.startsWith("http") && request.isForMainFrame && view != null && request.method == "GET" &&
                         callbacks.getSettings().preventCrossSiteTracking
                     ) {
                         val clean = ShieldScripts.clean(uri.toString())
@@ -332,7 +339,7 @@ class SafariWebViewManager(
                             return true
                         }
                     }
-                    if (scheme.startsWith("http") && request.isForMainFrame && view != null) {
+                    if (tabId !in popupOpeners && scheme.startsWith("http") && request.isForMainFrame && view != null) {
                         val host = BrowserUtils.extractHost(uri.toString())
                         val desktop = callbacks.getDesktopForHost(host, desktopMode)
                         val expected = userAgentFor(uri.toString(), desktop)
@@ -386,7 +393,7 @@ class SafariWebViewManager(
                     )
                 }
                 callbacks.onPageUrlChanged(tabId, safeUrl, isPrivate)
-                applyHostOverrides(view, safeUrl, desktopMode)
+                if (tabId !in popupOpeners) applyHostOverrides(view, safeUrl, desktopMode)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -506,25 +513,31 @@ class SafariWebViewManager(
                 resultMsg: Message?
             ): Boolean {
                 if (callbacks.getSettings().blockPopups && !isUserGesture) return false
+                // The new window must be the one the page opened, so that it can talk back to the page.
+                // Sign-in pop-ups (Google and others) depend on that.
+                // A plain text link that only wants a new tab is opened as one, with the usual privacy handling
                 val hit = view?.hitTestResult
-                val targetUrl = hit?.extra
-                if (!targetUrl.isNullOrBlank()) {
-                    callbacks.onOpenNewTab(targetUrl, isPrivate, true)
+                val link = hit?.extra
+                if (hit?.type == WebView.HitTestResult.SRC_ANCHOR_TYPE && link != null && link.startsWith("http") &&
+                    !Regex("auth|login|signin|sign-in|sso|accounts\\.", RegexOption.IGNORE_CASE).containsMatchIn(link)
+                ) {
+                    callbacks.onOpenNewTab(link, isPrivate, true)
                     return true
                 }
-                val temp = WebView(context)
-                if (isPrivate) usePrivateProfile(temp)
-                temp.webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(v: WebView?, req: WebResourceRequest?): Boolean {
-                        req?.url?.toString()?.let { callbacks.onOpenNewTab(it, isPrivate, true) }
-                        temp.destroy()
-                        return true
-                    }
-                }
-                val transport = resultMsg?.obj as? WebView.WebViewTransport
-                transport?.webView = temp
-                resultMsg?.sendToTarget()
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val popupId = callbacks.onOpenPopup(tabId, isPrivate)
+                popupOpeners[popupId] = tabId
+                val popup = getOrCreateWebView(popupId, isPrivate, desktopMode)
+                // Told the truth about the engine from the start: renaming it later would reload the pop-up
+                popup.settings.userAgentString = userAgentFor("https://accounts.google.com/", desktopMode)
+                transport.webView = popup
+                resultMsg.sendToTarget()
                 return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                val opener = popupOpeners.remove(tabId) ?: return
+                callbacks.onClosePopup(tabId, opener)
             }
 
             override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
@@ -1007,6 +1020,7 @@ class SafariWebViewManager(
             PackageManager.PERMISSION_GRANTED
 
     fun destroyTabWebView(tabId: String) {
+        popupOpeners.remove(tabId)
         webViews.remove(tabId)?.let { wv ->
             wv.stopLoading()
             wv.removeAllViews()

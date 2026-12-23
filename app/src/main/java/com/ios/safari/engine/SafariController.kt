@@ -1396,6 +1396,27 @@ class SafariController(
         openNewTab(url, isPrivate, selectImmediately)
     }
 
+    override fun onOpenPopup(openerTabId: String, isPrivate: Boolean): String {
+        val opener = persistedState.tabs.firstOrNull { it.id == openerTabId }
+        val tab = TabItem(
+            url = "about:blank",
+            title = "",
+            isPrivate = isPrivate,
+            groupId = opener?.groupId ?: if (isPrivate) TabItem.PRIVATE_GROUP_ID else persistedState.activeGroupId
+        )
+        updateState { it.copy(tabs = it.tabs + tab, activeTabId = tab.id) }
+        showTabOverview = false
+        isBarCompacted = false
+        scrollCompactProgress = 0f
+        return tab.id
+    }
+
+    override fun onClosePopup(tabId: String, openerTabId: String) {
+        closeTab(tabId)
+        showUndoCloseBanner = false
+        if (persistedState.tabs.any { it.id == openerTabId }) selectTab(openerTabId)
+    }
+
     override fun onShowJsDialog(request: JsDialogRequest) {
         if (currentDialog == null) currentDialog = request else queuedDialogs.addLast(request)
     }

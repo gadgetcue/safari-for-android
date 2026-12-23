@@ -1,5 +1,8 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.AnimationVector1D
 import android.graphics.Bitmap
@@ -101,6 +104,32 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
+ * The edge of Safari's toolbar glass, measured from iOS 27.3. Dark: light catches the top and bottom
+ * and a black line closes the sides. Light: a grey line, strongest at the sides, faint top and bottom.
+ */
+private fun Modifier.toolbarRim(shape: Shape, dark: Boolean): Modifier = drawWithCache {
+    // Stops run down the height: 0.15 is the 45 degree point of a round end, 0.5 its side
+    fun vertical(color: Color, edge: Float, diagonal: Float, near: Float, side: Float) = Brush.verticalGradient(
+        0f to color.copy(alpha = edge), 0.15f to color.copy(alpha = diagonal), 0.35f to color.copy(alpha = near),
+        0.5f to color.copy(alpha = side), 0.65f to color.copy(alpha = near), 0.85f to color.copy(alpha = diagonal),
+        1f to color.copy(alpha = edge)
+    )
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val path = Path().apply { addOutline(outline) }
+    val line = 0.67.dp.toPx()
+    val shine = vertical(Color.White, 0.34f, 0.11f, 0.03f, 0f)
+    val edge = if (dark) vertical(Color.Black, 0f, 0.22f, 0.7f, 0.9f) else vertical(Color.Black, 0.11f, 0.2f, 0.28f, 0.31f)
+    onDrawBehind {
+        // Half of each stroke falls outside the clipped shape, so widths are doubled
+        if (dark) {
+            drawPath(path, shine, alpha = 0.45f, style = Stroke(line * 5f))
+            drawPath(path, shine, style = Stroke(line * 3f))
+        }
+        drawPath(path, edge, style = Stroke(line * 2f))
+    }
+}
+
+/**
  * Authentic iOS 27.3 Liquid Glass material surface:
  * - Real blurred backdrop bitmap underneath (GPU Modifier.blur on Android 12+ / pre-blurred on 8-11)
  * - Diagonal specular rim reflection (lensing edge)
@@ -131,6 +160,9 @@ fun LiquidGlassSurface(
     val frosted = LocalFrostedGlass.current
     val chrome = if (source == null && !popupBlur) LocalChromeBackdrop.current else null
 
+    // Toolbar buttons and pills; menus, sheets and custom borders keep their own edge
+    val bars = !popupBlur && borderColor == null
+
     Box(
         modifier = modifier
             .shadow(
@@ -156,7 +188,12 @@ fun LiquidGlassSurface(
             Box(Modifier.matchParentSize().background(base.copy(alpha = if (chrome != null && tintColor == null) {
                 base.alpha.coerceIn(0.25f, 0.6f)
             } else if (seeThrough) base.alpha.coerceIn(0.5f, 0.82f) else (base.alpha + 0.3f).coerceAtMost(0.96f))))
-            Box(Modifier.matchParentSize().border(0.85.dp, Brush.linearGradient(listOf(colors.glassInnerHighlight, colors.glassBorder, rimBottom)), shape))
+            if (!bars) Box(Modifier.matchParentSize().border(0.85.dp, Brush.linearGradient(listOf(colors.glassInnerHighlight, colors.glassBorder, rimBottom)), shape))
+        }
+        if (bars) {
+            // Dark glass sits a clear step lighter than a black page
+            if (colors.isDark) Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.09f)))
+            Box(Modifier.matchParentSize().toolbarRim(shape, colors.isDark))
         }
 
         // Foreground interactive content

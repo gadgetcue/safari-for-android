@@ -13,6 +13,13 @@ class SafariWebView(context: Context) : WebView(context) {
     /** Called on every scroll; set by the on-screen scroll indicator. */
     var onScrollMetrics: (() -> Unit)? = null
 
+    private var touchedAt = -10_000L
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        touchedAt = android.os.SystemClock.uptimeMillis()
+        return super.dispatchTouchEvent(event)
+    }
+
     private var downX = 0f
     private var downY = 0f
     private var overScrolledTop = false
@@ -23,7 +30,8 @@ class SafariWebView(context: Context) : WebView(context) {
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
-        onScrollMetrics?.invoke()
+        // Only the finger brings the scroll bar up, never a page that moves by itself
+        if (t != oldt && android.os.SystemClock.uptimeMillis() - touchedAt < 2500) onScrollMetrics?.invoke()
     }
 
     // Only the page itself calls this; a scrolling box inside the page does not reach the top edge here.

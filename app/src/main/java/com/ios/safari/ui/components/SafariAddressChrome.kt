@@ -552,17 +552,6 @@ fun SafariAddressChrome(
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Box(modifier = Modifier.size(21.dp), contentAlignment = Alignment.Center) {
                                     SafariGlyph(SafariIcon.Tabs, colors.toolbarIcon, size = 21.dp, strokeWidth = 1.9f)
-                                    if (tabCount > 1) {
-                                        val badgeSp = with(androidx.compose.ui.platform.LocalDensity.current) { 8.5.dp.toSp() }
-                                        Text(
-                                            text = if (tabCount > 99) "∞" else tabCount.toString(),
-                                            fontSize = badgeSp,
-                                            lineHeight = badgeSp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = colors.toolbarIcon,
-                                            modifier = Modifier.offset(x = (-1.26).dp, y = 1.26.dp)
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -677,17 +666,6 @@ fun BottomNavigationGlassPill(
                 tabsMenu?.let { TabsMenu(showTabsMenu, { showTabsMenu = false }, it) }
                 Box(modifier = Modifier.size(21.dp), contentAlignment = Alignment.Center) {
                     SafariGlyph(SafariIcon.Tabs, colors.toolbarIcon, size = 21.dp)
-                    if (tabCount > 1) {
-                        val badgeSp = with(androidx.compose.ui.platform.LocalDensity.current) { 8.5.dp.toSp() }
-                        Text(
-                            text = if (tabCount > 99) "∞" else tabCount.toString(),
-                            fontSize = badgeSp,
-                            lineHeight = badgeSp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.toolbarIcon,
-                            modifier = Modifier.offset(x = (-1.26).dp, y = 1.26.dp)
-                        )
-                    }
                 }
             }
         }

@@ -219,15 +219,15 @@ private fun DrawScope.drawGlyph(
             drawPath(right, c, style = stroke)
         }
         SafariIcon.Tabs -> {
-            // square.on.square: the front one low and to the right
-            drawRoundRect(c, topLeft = p(0.34f, 0.35f), size = Size(x(0.52f), y(0.52f)), cornerRadius = CornerRadius(x(0.11f)), style = stroke)
+            // square.on.square: two equal squares, the front one low and to the right
+            drawRoundRect(c, topLeft = p(0.32f, 0.32f), size = Size(x(0.58f), y(0.58f)), cornerRadius = CornerRadius(x(0.13f)), style = stroke)
             val back = Path().apply {
-                moveTo(x(0.23f), y(0.66f))
-                cubicTo(x(0.17f), y(0.66f), x(0.14f), y(0.62f), x(0.14f), y(0.56f))
-                lineTo(x(0.14f), y(0.25f))
-                cubicTo(x(0.14f), y(0.18f), x(0.18f), y(0.14f), x(0.25f), y(0.14f))
-                lineTo(x(0.56f), y(0.14f))
-                cubicTo(x(0.62f), y(0.14f), x(0.66f), y(0.17f), x(0.66f), y(0.23f))
+                moveTo(x(0.21f), y(0.68f))
+                cubicTo(x(0.14f), y(0.68f), x(0.10f), y(0.63f), x(0.10f), y(0.56f))
+                lineTo(x(0.10f), y(0.23f))
+                cubicTo(x(0.10f), y(0.15f), x(0.15f), y(0.10f), x(0.23f), y(0.10f))
+                lineTo(x(0.56f), y(0.10f))
+                cubicTo(x(0.63f), y(0.10f), x(0.68f), y(0.14f), x(0.68f), y(0.21f))
             }
             drawPath(back, c, style = stroke)
         }

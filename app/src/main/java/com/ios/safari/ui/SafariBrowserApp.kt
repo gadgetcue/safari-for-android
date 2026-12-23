@@ -435,7 +435,8 @@ fun SafariBrowserApp(
                                     desktopMode = activeTab.isDesktopMode
                                 )
                                 (wv.parent as? ViewGroup)?.removeView(wv)
-                                if (wv.url.isNullOrBlank() && activeTab.url.isNotBlank()) {
+                                // about:blank is a window a page opened; loading over it would cut it off from that page
+                                if (wv.url.isNullOrBlank() && activeTab.url.isNotBlank() && activeTab.url != "about:blank") {
                                     wv.loadUrl(activeTab.url)
                                 }
                                 // The glass samples this wrapper, which lets the library cache the WebView beneath it

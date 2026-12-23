@@ -16,7 +16,7 @@ SHA-256: `68f8f01b432ef6063b09a048d77aae6ea0c6fc4ac68db62678d4ea8aa87cd79f`
 ![Dark mode](docs/screenshots/mockup-dark.png)
 ![Customising the menu, Start Page and passwords](docs/screenshots/mockup-customize.png)
 
-*About the screenshots: they are rendered by the app's own interface code in a test environment, placed in drawn phone frames. They were not captured on a phone, so live blur, web pages and site icons do not appear.*
+*About the screenshots: they are rendered by the app's own interface code in a test environment, placed in the iPhone frame from the GadgetCue website. They were not captured on a phone, so live blur, web pages and site icons do not appear.*
 
 ## Features
 

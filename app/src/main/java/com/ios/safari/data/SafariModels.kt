@@ -173,7 +173,7 @@ data class SafariSettings(
     // Blur the screen behind every pop-up menu, sheet and alert
     val frostedPopups: Boolean = true,
     // iOS 27.3 Adaptive Dark Mode for light-only websites
-    val adaptiveDarkMode: Boolean = false,
+    val adaptiveDarkMode: Boolean = true,
     val newTabOpens: String = "start", // "start", "blank", "homepage"
     val homepageUrl: String = "https://www.apple.com",
     val blockPopups: Boolean = true,

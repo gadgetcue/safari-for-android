@@ -245,10 +245,60 @@ class MainActivity : FragmentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
+        val tabId = controller.activeTab.id
+        val controls = androidx.compose.ui.platform.ComposeView(this).apply {
+            setContent {
+                com.ios.safari.ui.components.VideoControls(
+                    evaluate = { script, done -> controller.webViewManager.evaluate(tabId, script, done) },
+                    onClose = { exitFullscreenVideo() },
+                    onPictureInPicture = { floatVideo() },
+                    onRotate = {
+                        requestedOrientation = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                        } else {
+                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        }
+                    }
+                )
+            }
+        }
+        videoControls = controls
+        decor.addView(controls)
+        androidx.core.view.WindowInsetsControllerCompat(window, decor).apply {
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private var videoControls: View? = null
+
+    private fun floatVideo() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            videoControls?.visibility = View.GONE
+            val entered = runCatching {
+                enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().build())
+            }.getOrDefault(false)
+            if (!entered) {
+                videoControls?.visibility = View.VISIBLE
+                toastMessage.value = "Picture in Picture isn’t available"
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        videoControls?.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
     }
 
     private fun exitFullscreenVideo() {
         val decor = window.decorView as ViewGroup
+        if (customVideoView != null) {
+            controller.webViewManager.evaluate(controller.activeTab.id, com.ios.safari.ui.components.VideoScripts.RESTORE) {}
+            androidx.core.view.WindowInsetsControllerCompat(window, decor).show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        videoControls?.let { decor.removeView(it) }
+        videoControls = null
         customVideoView?.let { decor.removeView(it) }
         customVideoView = null
         customVideoCallback?.onCustomViewHidden()

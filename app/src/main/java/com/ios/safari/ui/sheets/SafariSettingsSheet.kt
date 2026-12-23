@@ -186,6 +186,12 @@ fun SafariSettingsSheetContent(
                 }
             }
 
+            item {
+                IosInsetGroup(header = "App Icon", footer = "Your Home Screen may take a few seconds to update.") {
+                    AppIconPicker()
+                }
+            }
+
             // === iOS 27.3 Tabs Visual Layout Picker (Compact / Bottom / Top / Vertical!) ===
             item {
                 IosInsetGroup(

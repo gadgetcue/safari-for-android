@@ -75,8 +75,24 @@ class FilterEngine {
         private set
 
     fun load(lines: Sequence<String>, tag: String) {
+        // uBlock's lists fence off rules for other browsers with !#if blocks
+        val skipping = ArrayList<Boolean>()
         for (raw in lines) {
             val line = raw.trim()
+            if (line.startsWith("!#if ")) {
+                val condition = line.removePrefix("!#if ").trim()
+                skipping.add(listOf("env_firefox", "env_safari", "env_edge", "cap_html_filtering", "ext_devbuild").any { it == condition })
+                continue
+            }
+            if (line == "!#else") {
+                if (skipping.isNotEmpty()) skipping[skipping.lastIndex] = !skipping.last()
+                continue
+            }
+            if (line == "!#endif") {
+                skipping.removeLastOrNull()
+                continue
+            }
+            if (true in skipping) continue
             if (line.isEmpty() || line[0] == '!' || line[0] == '[') continue
             if (parseCosmetic(line)) continue
             parseNetwork(line, tag)
@@ -144,14 +160,17 @@ class FilterEngine {
                     type != null -> if (not) excluded = excluded or bit(type) else included = included or bit(type)
                     name == "third-party" || name == "3p" -> thirdParty = !not
                     name == "first-party" || name == "1p" -> thirdParty = not
-                    name.startsWith("domain=") -> {
-                        val all = name.removePrefix("domain=").split('|')
+                    name.startsWith("domain=") || name.startsWith("from=") -> {
+                        val all = name.substringAfter('=').split('|')
                         include = all.filterNot { it.startsWith('~') }
                         exclude = all.filter { it.startsWith('~') }.map { it.drop(1) }
                     }
                     isAllow && (name == "elemhide" || name == "generichide" || name == "ehide" || name == "ghide") -> hidingException = true
                     isAllow && (name == "document" || name == "doc") -> documentException = true
                     name == "important" || name == "match-case" -> Unit
+                    name == "all" -> included = included or ALL_SUBRESOURCES
+                    // Brave and uBlock swap in a stand-in here; blocking the request is the part that matters
+                    !isAllow && (name.startsWith("redirect=") || name == "empty" || name == "mp4") -> Unit
                     else -> return // popup, csp, redirect, removeparam and other things we don't do
                 }
             }

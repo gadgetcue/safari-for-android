@@ -25,13 +25,19 @@ object ContentBlocker {
         loading = true
         val app = context.applicationContext
         Thread({
-            fun read(name: String, tag: String) = runCatching {
+            fun read(tag: String, vararg names: String) = runCatching {
                 FilterEngine().also { engine ->
-                    app.assets.open("filters/$name").bufferedReader().useLines { engine.load(it, tag) }
+                    names.forEach { name ->
+                        val downloaded = FilterUpdater.fresh(app, name)
+                        val stream = downloaded?.inputStream() ?: app.assets.open("filters/$name")
+                        stream.bufferedReader().useLines { engine.load(it, tag) }
+                    }
                 }
             }.getOrNull()
-            adFilters = read("easylist.txt", "ad")
-            privacyFilters = read("easyprivacy.txt", "tracker")
+            // EasyList with uBlock's own and Brave's rules, as Brave's shields combine them
+            adFilters = read("ad", "easylist.txt", "ublock.txt")
+            privacyFilters = read("tracker", "easyprivacy.txt")
+            FilterUpdater.update(app)
         }, "filter-lists").apply { priority = Thread.NORM_PRIORITY - 1 }.start()
     }
 

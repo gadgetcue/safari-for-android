@@ -70,10 +70,13 @@ fun AddToHomeSheet(
             .background(Color(0x55000000))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
     ) {
+        // A sheet with text to read is frosted and nearly solid, not a lens
         LiquidGlassSurface(
-            shape = RoundedCornerShape(30.dp),
+            shape = RoundedCornerShape(34.dp),
             elevation = 20.dp,
-            tintColor = colors.glassElevated,
+            tintColor = colors.groupedBackground,
+            enableLiveBlur = false,
+            popupBlur = true,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()

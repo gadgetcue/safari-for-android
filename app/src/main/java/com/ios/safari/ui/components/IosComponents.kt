@@ -120,6 +120,11 @@ fun LiquidGlassSurface(
 ) {
     val colors = SafariTheme.colors
     val base = tintColor ?: colors.glassSurface
+    // The glass must bend at the same corners the shape has, or a sheet bulges into an oval
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val corner = if (shape is androidx.compose.foundation.shape.CornerBasedShape && shape != CircleShape) {
+        with(density) { shape.topStart.toPx(androidx.compose.ui.geometry.Size(10_000f, 10_000f), this).toDp().value }
+    } else cornerRadiusDp
     val rimBottom = borderColor ?: colors.glassBottomHighlight
     val source = if (enableLiveBlur) LocalGlassSource.current?.get() else null
     val frosted = LocalFrostedGlass.current
@@ -143,7 +148,7 @@ fun LiquidGlassSurface(
             GlassPlate(
                 source = source,
                 tint = base.copy(alpha = if (frosted) (base.alpha + 0.2f).coerceIn(0.4f, 0.75f) else (base.alpha * 0.6f).coerceIn(0.12f, 0.62f)),
-                cornerRadiusDp = cornerRadiusDp,
+                cornerRadiusDp = corner,
                 modifier = Modifier.matchParentSize()
             )
         } else {

@@ -42,6 +42,7 @@ class WebAppActivity : ComponentActivity() {
         }
         val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
         ContentBlocker.load(applicationContext)
+        applyWebTheme(resources.configuration)
         web = WebView(this)
         val frame = FrameLayout(this).apply { addView(web) }
         setContentView(frame)
@@ -57,6 +58,11 @@ class WebAppActivity : ComponentActivity() {
             useWideViewPort = true
             loadWithOverviewMode = true
             mediaPlaybackRequiresUserGesture = true
+        }
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                web, com.ios.safari.engine.ShieldScripts.YOUTUBE_JS, setOf("https://youtube.com", "https://*.youtube.com")
+            )
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
         web.webViewClient = object : WebViewClient() {
@@ -114,6 +120,16 @@ class WebAppActivity : ComponentActivity() {
             setTaskDescription(ActivityManager.TaskDescription(name))
         }
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(start.toString())
+    }
+
+    private fun applyWebTheme(config: android.content.res.Configuration) {
+        val dark = config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        theme.applyStyle(if (dark) R.style.WebSchemeDark else R.style.WebSchemeLight, true)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        applyWebTheme(newConfig)
+        super.onConfigurationChanged(newConfig)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

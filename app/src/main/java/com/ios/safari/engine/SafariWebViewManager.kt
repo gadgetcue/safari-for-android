@@ -173,6 +173,7 @@ class SafariWebViewManager(
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(tabId: String, isPrivate: Boolean, desktopMode: Boolean): WebView {
         ContentBlocker.load(context)
+        applyWebTheme()
         val webView = SafariWebView(context)
         if (isPrivate) {
             privateTabIds += tabId
@@ -308,6 +309,15 @@ class SafariWebViewManager(
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase() ?: return false
                 if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob") {
+                    if (scheme.startsWith("http") && request.isForMainFrame && view != null && request.method == "GET" &&
+                        callbacks.getSettings().preventCrossSiteTracking
+                    ) {
+                        val clean = ShieldScripts.clean(uri.toString())
+                        if (clean != uri.toString()) {
+                            view.loadUrl(clean)
+                            return true
+                        }
+                    }
                     if (scheme.startsWith("http") && request.isForMainFrame && view != null) {
                         val host = BrowserUtils.extractHost(uri.toString())
                         val desktop = callbacks.getDesktopForHost(host, desktopMode)
@@ -402,12 +412,7 @@ class SafariWebViewManager(
                     view?.evaluateJavascript(SafariScripts.REMOVE_COSMETIC_ADBLOCK_JS, null)
                 }
 
-                // Inject iOS 27.3 Adaptive Dark Mode for light-only websites
-                if (settings.adaptiveDarkMode && callbacks.isAdaptiveDarkAllowedForHost(host)) {
-                    view?.evaluateJavascript(SafariScripts.ENABLE_ADAPTIVE_DARK_MODE_JS, null)
-                } else {
-                    view?.evaluateJavascript(SafariScripts.DISABLE_ADAPTIVE_DARK_MODE_JS, null)
-                }
+                view?.let { applyAdaptiveDark(it, host) }
 
                 // Inject theme-color extractor for Safari Website Tinting
                 view?.evaluateJavascript(SafariScripts.EXTRACT_THEME_COLOR_JS) { result ->
@@ -444,6 +449,15 @@ class SafariWebViewManager(
                     )
                 )
             }
+        }
+
+        // Has to run before the site's own scripts
+        if (callbacks.getSettings().contentBlockerEnabled &&
+            androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
+        ) {
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                webView, ShieldScripts.YOUTUBE_JS, setOf("https://youtube.com", "https://*.youtube.com")
+            )
         }
 
         webView.webChromeClient = object : WebChromeClient() {
@@ -647,10 +661,39 @@ class SafariWebViewManager(
         cookieMgr.setAcceptCookie(!settings.blockAllCookies)
         cookieMgr.setAcceptThirdPartyCookies(webView, !settings.preventCrossSiteTracking && !settings.blockAllCookies)
 
-        // Force algorithmic darkening where supported when Dark Mode is active
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+    }
+
+    /** Pages ask which look is wanted; WebView answers from the theme of the screen it is in. */
+    private fun applyWebTheme() {
+        val style = if (callbacks.isDarkModeEffective()) com.ios.safari.R.style.WebSchemeDark else com.ios.safari.R.style.WebSchemeLight
+        context.theme.applyStyle(style, true)
+    }
+
+    private fun shouldDarken(host: String) = callbacks.isDarkModeEffective() &&
+        callbacks.getSettings().adaptiveDarkMode && callbacks.isAdaptiveDarkAllowedForHost(host)
+
+    /**
+     * Adaptive Dark: in Dark Mode, pages with no dark style of their own are darkened. The engine
+     * does it where it can; older WebViews get the script.
+     */
+    private fun applyAdaptiveDark(webView: WebView, host: String) {
+        val darken = shouldDarken(host)
+        val native = WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING) &&
             // Some WebViews report the feature and then refuse it; darkening is not worth a crash
-            runCatching { WebSettingsCompat.setAlgorithmicDarkeningAllowed(ws, dark) }
+            runCatching { WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, darken) }.isSuccess
+        webView.evaluateJavascript(
+            if (darken && !native) SafariScripts.ENABLE_ADAPTIVE_DARK_MODE_JS else SafariScripts.DISABLE_ADAPTIVE_DARK_MODE_JS,
+            null
+        )
+    }
+
+    /** Called when the phone or Safari switches between light and dark. */
+    fun applyColorScheme() {
+        applyWebTheme()
+        webViews.forEach { (tabId, webView) ->
+            webView.setBackgroundColor(if (callbacks.isDarkModeEffective()) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+            webView.dispatchConfigurationChanged(context.resources.configuration)
+            applyAdaptiveDark(webView, BrowserUtils.extractHost(tabUrls[tabId].orEmpty()))
         }
     }
 
@@ -750,6 +793,10 @@ class SafariWebViewManager(
         wv.evaluateJavascript(
             "(function(){var t=(document.body&&document.body.innerText||'').toLowerCase();return t.split($needle).length-1;})()"
         ) { onResult(it?.toIntOrNull() ?: 0) }
+    }
+
+    fun evaluate(tabId: String, script: String, onResult: (String?) -> Unit) {
+        webViews[tabId]?.evaluateJavascript(script) { onResult(it) }
     }
 
     fun findNext(tabId: String, forward: Boolean) {
@@ -853,11 +900,7 @@ class SafariWebViewManager(
         } else {
             wv.evaluateJavascript(SafariScripts.REMOVE_COSMETIC_ADBLOCK_JS, null)
         }
-        if (settings.adaptiveDarkMode && callbacks.isAdaptiveDarkAllowedForHost(host)) {
-            wv.evaluateJavascript(SafariScripts.ENABLE_ADAPTIVE_DARK_MODE_JS, null)
-        } else {
-            wv.evaluateJavascript(SafariScripts.DISABLE_ADAPTIVE_DARK_MODE_JS, null)
-        }
+        applyAdaptiveDark(wv, host)
     }
 
     fun captureThumbnail(tabId: String) {

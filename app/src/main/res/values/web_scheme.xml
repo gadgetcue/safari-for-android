@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Laid over the activity theme; WebView reads it to answer prefers-color-scheme -->
+    <style name="WebSchemeLight" />
+    <style name="WebSchemeDark" />
+</resources>

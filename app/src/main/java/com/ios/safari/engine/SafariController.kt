@@ -1128,6 +1128,22 @@ class SafariController(
         val host = BrowserUtils.extractHost(activeTab.url)
         val root = ContentBlocker.extractRootDomain(host)
         if (root.isBlank()) return
+        if (!isDarkModeEffective()) {
+            onToast("Adaptive Dark works when Dark Mode is on")
+            return
+        }
+        // Turning it on for a site also turns the feature back on in Settings
+        if (!settings.adaptiveDarkMode) {
+            updateState { state ->
+                state.copy(
+                    settings = state.settings.copy(adaptiveDarkMode = true),
+                    adaptiveDarkDisabledDomains = state.adaptiveDarkDisabledDomains.filterNot { ContentBlocker.extractRootDomain(it) == root }
+                )
+            }
+            webViewManager.refreshPageEnhancements(activeTab.id)
+            onToast("Adaptive Dark Mode enabled on $root")
+            return
+        }
         val isDisabled = persistedState.adaptiveDarkDisabledDomains.any { ContentBlocker.extractRootDomain(it) == root }
         updateState { state ->
             val nextList = if (isDisabled) {
@@ -1143,7 +1159,7 @@ class SafariController(
 
     fun isAdaptiveDarkActiveOnCurrentSite(): Boolean {
         val host = BrowserUtils.extractHost(activeTab.url)
-        return settings.adaptiveDarkMode && isAdaptiveDarkAllowedForHost(host)
+        return isDarkModeEffective() && settings.adaptiveDarkMode && isAdaptiveDarkAllowedForHost(host)
     }
 
     fun shareCurrentPage() {

@@ -169,6 +169,7 @@ fun SafariBrowserApp(
             label = "pageColor"
         )
         val darkStatusIcons = if (pageColorShown) pageColor!!.luminance() >= 0.45f else !colors.isDark
+        LaunchedEffect(colors.isDark) { controller.webViewManager.applyColorScheme() }
         LaunchedEffect(darkStatusIcons) {
             onStatusBarDarkIcons(darkStatusIcons)
         }

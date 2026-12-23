@@ -31,3 +31,17 @@
 -keep class com.example.blur.** { *; }
 -dontwarn android.graphics.RuntimeColorFilter
 -dontwarn android.graphics.RuntimeXfermode
+
+# Claude SDK (Describe Extension): it reads its model classes by reflection
+-keep class com.anthropic.** { *; }
+-keepattributes Signature,*Annotation*
+-dontwarn com.anthropic.**
+-dontwarn com.fasterxml.jackson.**
+-dontwarn org.slf4j.**
+-dontwarn java.beans.**
+# Parts of the SDK's schema helpers that Android lacks; the app never calls them
+-dontwarn com.google.auto.value.**
+-dontwarn java.lang.reflect.AnnotatedType
+-dontwarn java.lang.reflect.AnnotatedParameterizedType
+-dontwarn com.github.victools.**
+-dontwarn io.swagger.**

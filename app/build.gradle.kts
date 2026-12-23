@@ -13,8 +13,8 @@ android {
         applicationId = "com.ios.safari"
         minSdk = 26
         targetSdk = 35
-        versionCode = 34
-        versionName = "0.1"
+        versionCode = 35
+        versionName = "0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -76,6 +76,7 @@ android {
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.11.00")
+    implementation("com.anthropic:anthropic-java:3.24.0")
     implementation(composeBom)
     androidTestImplementation(composeBom)
 

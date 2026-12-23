@@ -1,5 +1,7 @@
 package com.ios.safari.ui.screens
 
+import com.ios.safari.ui.components.liquidPress
+import com.ios.safari.ui.components.stretchWith
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -237,11 +239,7 @@ fun TopHomeSegmentPill(
     var trackWidthPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val segWidthPx = trackWidthPx / 4f
-    val thumbX by animateFloatAsState(
-        targetValue = selectedIndex * segWidthPx,
-        animationSpec = SafariMotion.iosSpring(dampingRatio = 0.78f, stiffness = 440f),
-        label = "homeTopPillThumb"
-    )
+    val thumb = com.ios.safari.ui.components.rememberStretchyOffset(selectedIndex * segWidthPx, segWidthPx)
 
     LiquidGlassSurface(
         shape = CircleShape,
@@ -249,6 +247,7 @@ fun TopHomeSegmentPill(
         modifier = modifier
             .fillMaxWidth()
             .height(44.dp)
+            .liquidPress(grow = 1.03f)
     ) {
         Box(
             modifier = Modifier
@@ -259,9 +258,10 @@ fun TopHomeSegmentPill(
             if (segWidthPx > 0f) {
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(thumbX.roundToInt(), 0) }
+                        .offset { IntOffset(thumb.value.roundToInt(), 0) }
                         .width(with(density) { segWidthPx.toDp() })
                         .fillMaxSize()
+                        .stretchWith(thumb, segWidthPx)
                         .clip(CircleShape)
                         .background(if (colors.isDark) Color(0x42FFFFFF) else Color(0xCCFFFFFF))
                         .border(0.6.dp, colors.glassInnerHighlight.copy(alpha = 0.55f), CircleShape)
@@ -487,6 +487,34 @@ private fun StartPageGridContent(
                             modifier = Modifier.weight(1f)
                         )
                         SafariGlyph(SafariIcon.ChevronRight, colors.tertiaryLabel, size = 14.dp)
+                    }
+                }
+            }
+        }
+
+        // Resume Browsing: recent pages that no tab has open any more
+        val openUrls = allTabs.mapTo(HashSet()) { it.url }
+        val dayAgo = System.currentTimeMillis() - 3 * 24 * 60 * 60 * 1000L
+        val resume = history.asSequence()
+            .filter { it.visitedAt > dayAgo && it.url !in openUrls }
+            .distinctBy { BrowserUtils.extractHost(it.url) }
+            .take(3).toList()
+        if (config.showSuggestions && resume.isNotEmpty() && !isPrivate) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Resume Browsing", style = SafariTypography.title3, color = primaryText)
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.cardBackground)) {
+                        resume.forEachIndexed { index, page ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenUrl(page.url) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SiteMonogramAvatar(page.title, page.url, size = 32.dp, cornerRadius = 8.dp, favicon = faviconsByHost[BrowserUtils.extractHost(page.url)])
+                                Spacer(Modifier.width(12.dp))
+                                Text(page.title, style = SafariTypography.subheadline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (index < resume.lastIndex) IosDivider(startIndent = 58.dp)
+                        }
                     }
                 }
             }

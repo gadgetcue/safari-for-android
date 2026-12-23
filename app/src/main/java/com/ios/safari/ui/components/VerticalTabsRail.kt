@@ -60,7 +60,9 @@ fun VerticalTabsRail(
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
-    var expanded by remember { mutableStateOf(false) }
+    // Wide screens have room for tab titles, so show them from the start
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+    var expanded by remember(wide) { mutableStateOf(wide) }
     val railWidth by animateDpAsState(
         targetValue = if (expanded) 196.dp else 56.dp,
         animationSpec = SafariMotion.iosSpring(dampingRatio = 0.80f, stiffness = 380f),
@@ -114,6 +116,7 @@ fun VerticalTabsRail(
                     val host = BrowserUtils.extractHost(tab.url)
                     Row(
                         modifier = Modifier
+                            .liquidPress(grow = 1.04f)
                             .fillMaxWidth()
                             .height(40.dp)
                             .clip(RoundedCornerShape(14.dp))

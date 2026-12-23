@@ -1,5 +1,6 @@
 package com.ios.safari.ui.sheets
 
+import com.ios.safari.ui.components.liquidPress
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -101,6 +102,8 @@ fun FloatingPageMenuPopover(
     onTranslate: (String) -> Unit,
     onPrint: () -> Unit,
     onTogglePin: () -> Unit,
+    onSummarize: () -> Unit,
+    onExtensions: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -144,6 +147,7 @@ fun FloatingPageMenuPopover(
                 cornerRadiusDp = 34f,
                 tintColor = if (colors.isDark) Color(0xD91C1E24) else Color(0xD9F6F6F8),
                 modifier = Modifier
+                    .liquidPress(grow = 1.015f)
                     .fillMaxWidth(0.76f)
                     .widthIn(min = 256.dp, max = 286.dp)
                     .heightIn(max = 560.dp)
@@ -181,6 +185,8 @@ fun FloatingPageMenuPopover(
                                 PopoverRow(SafariIcon.Waveform, "Listen to Page", onClick = run(onListenToPage))
                                 PopoverRow(SafariIcon.Translate, "Translate", submenu = true) { page = MenuPage.TRANSLATE }
                                 PopoverRow(SafariIcon.Search, "Find on Page", onClick = onFindOnPage)
+                                PopoverRow(SafariIcon.Reader, "Highlights", onClick = onSummarize)
+                                PopoverRow(SafariIcon.Puzzle, "Extensions", onClick = onExtensions)
                                 PopoverGroupDivider()
                                 PopoverRow(SafariIcon.Share, "Share", onClick = run(onShare))
                                 PopoverRow(SafariIcon.BookmarkRibbon, "Add to Favorites", onClick = run(onQuickAddBookmark))

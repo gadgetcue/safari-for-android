@@ -49,6 +49,7 @@ private class PassiveGlassView(context: Context) : LiquidGlassView(context) {
 @Composable
 fun GlassPlate(source: View, tint: Color, cornerRadiusDp: Float, modifier: Modifier = Modifier) {
     val density = LocalDensity.current.density
+    val frosted = LocalFrostedGlass.current
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -65,6 +66,9 @@ fun GlassPlate(source: View, tint: Color, cornerRadiusDp: Float, modifier: Modif
             glass.backdropSource = source
             glass.cornerRadius = cornerRadiusDp * density
             glass.glassTint = tint.toArgb()
+            // Frosted: heavy blur and no lensing. The other values are the library's own defaults
+            glass.blurAmount = if (frosted) 0.4f else 0.0625f
+            glass.refractionHeight = if (frosted) 0f else 160f
         }
     )
 }

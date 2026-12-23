@@ -167,6 +167,10 @@ data class SafariSettings(
     val liquidGlassTint: Float = 0.42f,
     // ColorOS 17 manual blur toggle for performance/battery choice
     val glassBlurEnabled: Boolean = true,
+    // "liquid" refracts the page, "frosted" blurs it heavily
+    val glassStyle: String = "liquid",
+    // Blur the screen behind every pop-up menu, sheet and alert
+    val frostedPopups: Boolean = true,
     // iOS 27.3 Adaptive Dark Mode for light-only websites
     val adaptiveDarkMode: Boolean = false,
     val newTabOpens: String = "start", // "start", "blank", "homepage"
@@ -191,6 +195,37 @@ data class SafariSettings(
 
 @Serializable
 data class PageWatch(val url: String, val title: String, val intervalHours: Int)
+
+/** A user extension: CSS and JavaScript added to the pages of one site, or all of them. */
+@Serializable
+data class UserScript(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val match: String = "*",
+    val css: String = "",
+    val js: String = "",
+    val enabled: Boolean = true
+) {
+    fun appliesTo(host: String): Boolean {
+        val site = match.trim().lowercase().removePrefix("*.").removePrefix("www.")
+        val at = host.lowercase().removePrefix("www.")
+        return site == "*" || at == site || at.endsWith(".$site")
+    }
+
+    fun injectionJs(): String = """
+        (function() {
+            var css = ${org.json.JSONObject.quote(css)};
+            if (css) {
+                var s = document.createElement('style');
+                s.textContent = css;
+                (document.head || document.documentElement).appendChild(s);
+            }
+            try {
+                new Function(${org.json.JSONObject.quote(js)})();
+            } catch (e) { console.log('Extension failed: ' + e); }
+        })();
+    """.trimIndent()
+}
 
 @Serializable
 data class PersistedSafariState(
@@ -219,7 +254,8 @@ data class PersistedSafariState(
     val adaptiveDarkDisabledDomains: List<String> = emptyList(),
     val recentSearches: List<String> = emptyList(),
     val settings: SafariSettings = SafariSettings(),
-    val pageWatches: List<PageWatch> = emptyList()
+    val pageWatches: List<PageWatch> = emptyList(),
+    val userScripts: List<UserScript> = emptyList()
 )
 
 @Serializable

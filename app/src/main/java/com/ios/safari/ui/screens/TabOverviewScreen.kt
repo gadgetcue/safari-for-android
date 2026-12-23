@@ -1,5 +1,6 @@
 package com.ios.safari.ui.screens
 
+import com.ios.safari.ui.components.liquidPress
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
@@ -140,6 +141,7 @@ fun TabOverviewScreen(
     onDuplicateTab: (String) -> Unit,
     onCloseAllTabs: () -> Unit,
     onSortTabs: (byWebsite: Boolean) -> Unit,
+    onGroupByTopic: () -> Unit = {},
     onRestoreClosedTab: (ClosedTabItem) -> Unit,
     onUnlockPrivate: () -> Unit,
     onExitPrivate: () -> Unit,
@@ -317,6 +319,7 @@ fun TabOverviewScreen(
                             IosDropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                                 DropdownMenuItem(text = { Text("Manage Tab Groups", color = colors.label) }, onClick = { showMoreMenu = false; onOpenTabGroups() })
                                 DropdownMenuItem(text = { Text("Organize Tabs by Topic", color = colors.label) }, onClick = { showMoreMenu = false; showTopicFilter = true })
+                                DropdownMenuItem(text = { Text("Make Topic Groups", color = colors.label) }, onClick = { showMoreMenu = false; onGroupByTopic() })
                                 DropdownMenuItem(text = { Text("Arrange by Title", color = colors.label) }, onClick = { showMoreMenu = false; onSortTabs(false) })
                                 DropdownMenuItem(text = { Text("Arrange by Website", color = colors.label) }, onClick = { showMoreMenu = false; onSortTabs(true) })
                                 DropdownMenuItem(text = { Text(if (isPrivateMode) "Close All Private Tabs" else "Close All Tabs", color = colors.destructive) }, onClick = { showMoreMenu = false; onCloseAllTabs() })
@@ -495,6 +498,7 @@ private fun GroupDockPillItem(
     val colors = SafariTheme.colors
     Box(
         modifier = Modifier
+            .liquidPress(grow = 1.12f)
             .height(40.dp)
             .clip(CircleShape)
             .background(if (selected) (if (colors.isDark) Color(0x4AFFFFFF) else Color(0xD9FFFFFF)) else Color.Transparent)
@@ -536,6 +540,7 @@ private fun TabOverviewCard(
 
     Box(
         modifier = Modifier
+            .liquidPress(grow = 1.03f)
             .offset { IntOffset(animX.roundToInt(), 0) }
             .alpha(cardAlpha)
             .graphicsLayer { rotationZ = (animX / 55f).coerceIn(-6f, 6f) }

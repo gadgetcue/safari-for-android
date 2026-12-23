@@ -289,7 +289,8 @@ class MainActivity : FragmentActivity() {
         try {
             val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
             val file = File(item.localPath)
-            val uri = manager.getUriForDownloadedFile(item.systemDownloadId)
+            val uri = item.localPath.takeIf { it.startsWith("content:") }?.let(Uri::parse)
+                ?: manager.getUriForDownloadedFile(item.systemDownloadId)
                 ?: file.takeIf { it.exists() }?.let {
                     FileProvider.getUriForFile(this, "${packageName}.fileprovider", it)
                 }

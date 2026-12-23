@@ -2,6 +2,9 @@ package com.ios.safari.engine
 
 import android.Manifest
 import android.content.Context
+import com.ios.safari.util.PageSummarizer
+import com.ios.safari.util.TabTopicCategorizer
+import com.ios.safari.data.UserScript
 import android.os.Build
 import com.ios.safari.data.PageWatch
 import android.net.Uri
@@ -44,7 +47,8 @@ import java.util.concurrent.Executors
 enum class SafariSheet {
     NONE, BOOKMARKS, PAGE_MENU, SHARE, PRIVACY_REPORT, DOWNLOADS,
     SETTINGS, CUSTOMIZE_START, TAB_GROUPS, SSL_INFO, QR_CODE,
-    HISTORY_STACK, READER_OPTIONS, CLEAR_HISTORY, ADD_BOOKMARK, EDIT_FAVORITE
+    HISTORY_STACK, READER_OPTIONS, CLEAR_HISTORY, ADD_BOOKMARK, EDIT_FAVORITE,
+    EXTENSIONS, SUMMARY
 }
 
 class SafariController(
@@ -451,6 +455,60 @@ class SafariController(
         onRequestBiometric { success ->
             if (success) isPrivateLocked = false
             else onToast("Could not unlock Private Tabs")
+        }
+    }
+
+    /** Makes a tab group for each topic that two or more of this group's tabs share. */
+    fun groupTabsByTopic() {
+        val topics = TabTopicCategorizer.groupByTopic(visibleTabs.filter { !it.isStartPage && !it.isPinned && !it.isPrivate })
+            .filter { it.key != "General" && it.value.size >= 2 }
+        if (topics.isEmpty()) {
+            onToast("No two tabs share a topic yet")
+            return
+        }
+        updateState { state ->
+            var groups = state.tabGroups
+            val moves = HashMap<String, String>()
+            topics.forEach { (topic, tabs) ->
+                val group = groups.firstOrNull { it.name == topic } ?: TabGroup(name = topic).also { groups = groups + it }
+                tabs.forEach { moves[it.id] = group.id }
+            }
+            val tabs = state.tabs.map { tab -> moves[tab.id]?.let { tab.copy(groupId = it) } ?: tab }
+            state.copy(
+                tabGroups = groups,
+                tabs = tabs,
+                activeGroupId = tabs.firstOrNull { it.id == state.activeTabId }?.groupId ?: state.activeGroupId
+            )
+        }
+        onToast("Grouped into " + topics.keys.joinToString())
+    }
+
+    // --- Extensions and summaries ---
+
+
+    fun saveUserScript(script: UserScript) {
+        updateState { state ->
+            val exists = state.userScripts.any { it.id == script.id }
+            state.copy(userScripts = if (exists) state.userScripts.map { if (it.id == script.id) script else it } else state.userScripts + script)
+        }
+        webViewManager.reload(activeTab.id)
+    }
+
+    fun deleteUserScript(id: String) {
+        updateState { state -> state.copy(userScripts = state.userScripts.filterNot { it.id == id }) }
+        webViewManager.reload(activeTab.id)
+    }
+
+    override fun getUserScripts(): List<UserScript> = persistedState.userScripts
+
+    var summaryPoints by mutableStateOf<List<String>?>(null)
+        private set
+
+    fun summarizePage() {
+        summaryPoints = null
+        activeSheet = SafariSheet.SUMMARY
+        webViewManager.extractReaderArticle(activeTab.id) { article ->
+            summaryPoints = PageSummarizer.summarize(article?.blocks.orEmpty().filter { it.type == "p" || it.type == "li" }.map { it.text })
         }
     }
 
@@ -1173,6 +1231,9 @@ class SafariController(
             recentDownloadCount.intValue += 1
             onToast("Downloading ${item.fileName}")
             scheduleDownloadPoll()
+        } else if (item.status == "completed") {
+            recentDownloadCount.intValue += 1
+            onToast("Downloaded ${item.fileName}")
         } else {
             onToast("Couldn't download ${item.fileName}")
         }

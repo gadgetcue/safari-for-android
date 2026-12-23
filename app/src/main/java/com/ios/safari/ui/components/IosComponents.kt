@@ -1,5 +1,6 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.animation.core.AnimationVector1D
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.ui.semantics.setProgress
@@ -119,6 +120,7 @@ fun LiquidGlassSurface(
     val base = tintColor ?: colors.glassSurface
     val rimBottom = borderColor ?: colors.glassBottomHighlight
     val source = if (enableLiveBlur) LocalGlassSource.current?.get() else null
+    val frosted = LocalFrostedGlass.current
 
     Box(
         modifier = modifier
@@ -134,7 +136,7 @@ fun LiquidGlassSurface(
             // The library draws refraction, blur and highlights; keep the tint light so they show
             GlassPlate(
                 source = source,
-                tint = base.copy(alpha = (base.alpha * 0.6f).coerceIn(0.12f, 0.62f)),
+                tint = base.copy(alpha = if (frosted) (base.alpha + 0.2f).coerceIn(0.4f, 0.75f) else (base.alpha * 0.6f).coerceIn(0.12f, 0.62f)),
                 cornerRadiusDp = cornerRadiusDp,
                 modifier = Modifier.matchParentSize()
             )
@@ -380,11 +382,7 @@ fun IosSegmentedControl(
     var trackWidthPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val segmentWidthPx = if (items.isNotEmpty()) trackWidthPx / items.size else 0f
-    val thumbOffsetX by animateFloatAsState(
-        targetValue = selectedIndex * segmentWidthPx,
-        animationSpec = SafariMotion.iosSpring(dampingRatio = 0.78f, stiffness = 460f),
-        label = "segmentThumb"
-    )
+    val thumb = rememberStretchyOffset(selectedIndex * segmentWidthPx, segmentWidthPx)
 
     Box(
         modifier = modifier
@@ -398,9 +396,10 @@ fun IosSegmentedControl(
         if (segmentWidthPx > 0f) {
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(thumbOffsetX.roundToInt(), 0) }
+                    .offset { IntOffset(thumb.value.roundToInt(), 0) }
                     .width(with(density) { segmentWidthPx.toDp() })
                     .fillMaxSize()
+                    .stretchWith(thumb, segmentWidthPx)
                     .shadow(3.dp, CircleShape, ambientColor = Color.Black.copy(0.18f))
                     .clip(CircleShape)
                     .background(if (colors.isDark) Color(0xFF636368) else Color.White)
@@ -447,6 +446,7 @@ fun IosBottomSheetOverlay(
     onDismiss: () -> Unit,
     heightFraction: Float = 0.86f,
     backgroundColor: Color? = null,
+    surfaceModifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -485,7 +485,7 @@ fun IosBottomSheetOverlay(
             contentAlignment = Alignment.BottomCenter
         ) {
             Column(
-                modifier = Modifier
+                modifier = surfaceModifier
                     .fillMaxWidth()
                     .fillMaxSize(heightFraction)
                     .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtLeast(0)) }
@@ -567,6 +567,7 @@ fun IosAlertDialog(
     ) {
         Column(
             modifier = Modifier
+                .liquidPopup()
                 .width(304.dp)
                 .shadow(28.dp, RoundedCornerShape(28.dp))
                 .clip(RoundedCornerShape(28.dp))
@@ -921,12 +922,32 @@ fun IosDropdownMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = modifier.widthIn(min = 230.dp, max = 286.dp),
+        modifier = modifier.liquidPopup().widthIn(min = 230.dp, max = 286.dp),
         shape = RoundedCornerShape(26.dp),
         containerColor = colors.glassElevated,
         tonalElevation = 0.dp,
         shadowElevation = 24.dp,
         border = BorderStroke(0.8.dp, colors.glassBorder),
-        content = content
+        content = {
+            CountAsOpenMenu()
+            content()
+        }
     )
+}
+
+/** A sliding position that keeps its speed, so the pill it moves can stretch along the way. */
+@Composable
+fun rememberStretchyOffset(target: Float, width: Float): Animatable<Float, AnimationVector1D> {
+    val offset = remember { Animatable(target) }
+    LaunchedEffect(target, width) {
+        offset.animateTo(target, spring(dampingRatio = 0.74f, stiffness = 420f))
+    }
+    return offset
+}
+
+/** Longer and flatter the faster it moves, like a drop of liquid. */
+fun Modifier.stretchWith(offset: Animatable<Float, AnimationVector1D>, width: Float): Modifier = graphicsLayer {
+    val speed = if (width <= 0f) 0f else (abs(offset.velocity) / (width * 14f)).coerceAtMost(0.35f)
+    scaleX = 1f + speed
+    scaleY = 1f - speed * 0.45f
 }

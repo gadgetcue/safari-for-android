@@ -1,5 +1,7 @@
 package com.ios.safari.ui
 
+import com.ios.safari.ui.components.liquidPopup
+import com.ios.safari.ui.components.frostedBehind
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import com.ios.safari.data.TabItem
@@ -192,6 +194,7 @@ fun SafariBrowserApp(
         val layoutMode = settings.tabBarPosition
         val isTopLayout = layoutMode == "top"
         val isVerticalLayout = layoutMode == "vertical"
+        val railPad = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 206.dp else 66.dp
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val topChromePad = if (isTopLayout) 62.dp else 0.dp
@@ -208,13 +211,19 @@ fun SafariBrowserApp(
         } else null
 
         androidx.compose.runtime.CompositionLocalProvider(
-            com.ios.safari.ui.components.LocalGlassSource provides glassSource
+            com.ios.safari.ui.components.LocalGlassSource provides glassSource,
+            com.ios.safari.ui.components.LocalFrostedGlass provides (settings.glassStyle == "frosted")
         ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.background)
         ) {
+            val frost = settings.frostedPopups
+            val alertOpen = controller.contextMenuTarget != null || controller.jsDialog != null
+            val popupOpen = controller.activeSheet != SafariSheet.NONE || alertOpen || com.ios.safari.ui.components.OpenMenus.count.intValue > 0
+            // Everything under the pop-ups, frosted together while one is open
+            Box(Modifier.fillMaxSize().frostedBehind(popupOpen, frost)) {
             // Swiping the address bar drags the page sideways with the next tab beside it, as in iOS
             val tabSwipe = remember { androidx.compose.animation.core.Animatable(0f) }
             val tabGapPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
@@ -268,7 +277,7 @@ fun SafariBrowserApp(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .let { if (isVerticalLayout) it.padding(start = 66.dp) else it }
+                        .let { if (isVerticalLayout) it.padding(start = railPad) else it }
                 ) {
                     SafariHomeHub(
                                             selectedSegment = controller.homeSegment,
@@ -318,7 +327,7 @@ fun SafariBrowserApp(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .statusBarsPadding()
-                            .let { if (isVerticalLayout) it.padding(start = 66.dp) else it }
+                            .let { if (isVerticalLayout) it.padding(start = railPad) else it }
                             .padding(start = 16.dp, end = 16.dp, top = topChromePad + 8.dp)
                     )
                 }
@@ -331,7 +340,7 @@ fun SafariBrowserApp(
                             .fillMaxSize()
                             .background(colors.background)
                             .statusBarsPadding()
-                            .let { if (isVerticalLayout) it.padding(start = 66.dp) else it }
+                            .let { if (isVerticalLayout) it.padding(start = railPad) else it }
                     ) {
                         AndroidView(
                             modifier = Modifier
@@ -692,10 +701,12 @@ fun SafariBrowserApp(
                     onDuplicateTab = { controller.duplicateTab(it) },
                     onCloseAllTabs = { controller.closeAllVisibleTabs() },
                     onSortTabs = { controller.sortVisibleTabs(it) },
+                    onGroupByTopic = { controller.groupTabsByTopic() },
                     onRestoreClosedTab = { controller.restoreClosedTab(it) },
                     onUnlockPrivate = { controller.unlockPrivateTabs() },
                     onExitPrivate = { controller.switchToPrivateMode(false) }
                 )
+            }
             }
 
             // 7b. Exact photo-2.png Floating Translucent Liquid Glass Page Menu Popover
@@ -740,12 +751,15 @@ fun SafariBrowserApp(
                 onTranslate = { controller.translateCurrentPage(it) },
                 onPrint = { controller.printCurrentPage() },
                 onTogglePin = { controller.togglePinTab(activeTab.id) },
+                onSummarize = { controller.summarizePage() },
+                onExtensions = { controller.activeSheet = SafariSheet.EXTENSIONS },
                 onDismiss = { controller.activeSheet = SafariSheet.NONE }
             )
 
             // 8. All Safari Modal Sheets (excluding PAGE_MENU which uses FloatingPageMenuPopover above!)
             val sheet = controller.activeSheet
             IosBottomSheetOverlay(
+                surfaceModifier = Modifier.frostedBehind(alertOpen, frost),
                 visible = sheet != SafariSheet.NONE && sheet != SafariSheet.PAGE_MENU,
                 onDismiss = { controller.activeSheet = SafariSheet.NONE },
                 heightFraction = when (sheet) {
@@ -756,6 +770,20 @@ fun SafariBrowserApp(
             ) {
                 when (sheet) {
                     SafariSheet.PAGE_MENU -> Unit
+
+                    SafariSheet.EXTENSIONS -> com.ios.safari.ui.sheets.ExtensionsSheetContent(
+                        scripts = state.userScripts,
+                        pageHost = BrowserUtils.extractHost(activeTab.url),
+                        onSave = { controller.saveUserScript(it) },
+                        onDelete = { controller.deleteUserScript(it) },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
+                    SafariSheet.SUMMARY -> com.ios.safari.ui.sheets.SummarySheetContent(
+                        title = activeTab.title,
+                        points = controller.summaryPoints,
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
 
                     SafariSheet.SHARE -> ShareSheetContent(
                         tab = activeTab,
@@ -1033,6 +1061,7 @@ private fun SafariContextMenuOverlay(
     ) {
         Column(
             modifier = Modifier
+                .liquidPopup()
                 .fillMaxWidth()
                 .padding(horizontal = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)

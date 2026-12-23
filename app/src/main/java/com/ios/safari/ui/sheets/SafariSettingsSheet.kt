@@ -154,6 +154,22 @@ fun SafariSettingsSheetContent(
                         }
                     }
                     IosDivider()
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text("Glass Style", style = SafariTypography.body, color = colors.label)
+                        Spacer(Modifier.height(8.dp))
+                        IosSegmentedControl(
+                            items = listOf("Liquid", "Frosted"),
+                            selectedIndex = if (settings.glassStyle == "frosted") 1 else 0,
+                            onSelected = { i -> onUpdateSettings { it.copy(glassStyle = if (i == 1) "frosted" else "liquid") } }
+                        )
+                    }
+                    IosDivider()
+                    IosRow(
+                        title = "Blur Behind Pop-ups",
+                        subtitle = "Menus, sheets and alerts. Android 12 and later",
+                        trailing = { IosToggleSwitch(settings.frostedPopups, { v -> onUpdateSettings { it.copy(frostedPopups = v) } }) }
+                    )
+                    IosDivider()
                     IosRow(
                         title = "Real-Time Glass Blur",
                         subtitle = "Live blurred webpage behind pills",

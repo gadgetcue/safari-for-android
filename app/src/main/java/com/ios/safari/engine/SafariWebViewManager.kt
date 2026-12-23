@@ -67,6 +67,7 @@ data class TabLiveState(
 )
 
 interface SafariWebViewCallbacks {
+    fun getUserScripts(): List<com.ios.safari.data.UserScript> = emptyList()
     fun getSettings(): SafariSettings
     fun isDarkModeEffective(): Boolean
     fun getHiddenSelectorsForHost(host: String): List<String>
@@ -187,6 +188,14 @@ class SafariWebViewManager(
         applySettingsToWebView(webView, isPrivate, desktopMode)
 
         webView.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun saveBlob(token: String, dataUrl: String) {
+                mainHandler.post {
+                    val (url, name) = pendingBlobs.remove(token) ?: return@post
+                    saveLocalDownload(url, name, LocalDownload.parseDataUrl(dataUrl))
+                }
+            }
+
             /** The page sends the classes and ids it uses and gets back the CSS that hides ads among them. */
             @JavascriptInterface
             fun hideRulesFor(names: String): String {
@@ -246,7 +255,16 @@ class SafariWebViewManager(
 
         webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
             val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
-            enqueueDownload(url, fileName, mimeType ?: "application/octet-stream", userAgent, contentLength, isPrivate)
+            when {
+                url.startsWith("data:") -> saveLocalDownload(url, fileName, LocalDownload.parseDataUrl(url))
+                url.startsWith("blob:") -> {
+                    // Only the script injected here knows the token, so a page can't write files on its own
+                    val token = java.util.UUID.randomUUID().toString()
+                    pendingBlobs[token] = url to fileName
+                    webView.evaluateJavascript(LocalDownload.blobReaderJs(url, token), null)
+                }
+                else -> enqueueDownload(url, fileName, mimeType ?: "application/octet-stream", userAgent, contentLength, isPrivate)
+            }
         })
 
         webView.webViewClient = object : WebViewClient() {
@@ -355,6 +373,12 @@ class SafariWebViewManager(
                 val settings = callbacks.getSettings()
                 val allowlisted = callbacks.getAllowlistedAdBlockDomains().any {
                     ContentBlocker.extractRootDomain(it) == ContentBlocker.extractRootDomain(host)
+                }
+
+                // The person's own extensions, on real web pages only
+                if (safeUrl.startsWith("http")) {
+                    callbacks.getUserScripts().filter { it.enabled && it.appliesTo(host) }
+                        .forEach { view?.evaluateJavascript(it.injectionJs(), null) }
                 }
 
                 // Inject Cosmetic Ad & Cookie Banner Blocker CSS
@@ -866,6 +890,25 @@ class SafariWebViewManager(
                 )
             )
         }
+    }
+
+    private val pendingBlobs = HashMap<String, Pair<String, String>>()
+
+    private fun saveLocalDownload(url: String, suggested: String, data: LocalDownload.Data?) {
+        val name = LocalDownload.fileName(suggested, data?.mimeType.orEmpty())
+        val path = data?.let { runCatching { LocalDownload.save(context, name, it) }.getOrNull() }
+        callbacks.onDownloadStarted(
+            DownloadItem(
+                fileName = name,
+                // The address only works while the page is open, and a data: one can be huge
+                url = url.substringBefore(',').take(200),
+                mimeType = data?.mimeType ?: "application/octet-stream",
+                sizeBytes = data?.bytes?.size?.toLong() ?: 0L,
+                downloadedBytes = data?.bytes?.size?.toLong() ?: 0L,
+                localPath = path.orEmpty(),
+                status = if (path != null) "completed" else "failed"
+            )
+        )
     }
 
     /** Before Android 10 the shared Downloads folder needs a storage permission the user may not have given. */

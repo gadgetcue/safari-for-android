@@ -93,8 +93,12 @@ fun Modifier.backdropBlur(source: Backdrop? = LocalBackdrop.current): Modifier {
                 blurred.record {
                     translate(shift.x, shift.y) { drawLayer(backdrop.layer) }
                 }
-                val radius = 24.dp.toPx()
+                val radius = 30.dp.toPx()
                 blurred.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                // Colours behind the glass come through richer, as they do on iOS
+                blurred.colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                    androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(1.6f) }
+                )
                 drawLayer(blurred)
             }
         }

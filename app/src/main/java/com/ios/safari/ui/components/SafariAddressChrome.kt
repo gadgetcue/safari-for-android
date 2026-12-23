@@ -1,5 +1,6 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.core.spring
@@ -196,22 +197,24 @@ fun SafariAddressChrome(
     val isSecure = !tab.isStartPage && BrowserUtils.isSecureUrl(tab.url)
 
     // Scrolled down, iOS shrinks the bar to a capsule that only just holds the site's name
-    val compactStyle = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    val compactStyle = SafariTypography.caption.copy(fontWeight = FontWeight.Medium, fontSize = 12.sp)
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
     val compactWidth = remember(domainText, isSecure, density) {
         val text = with(density) { measurer.measure(domainText, compactStyle, maxLines = 1).size.width.toDp() }
-        (text + if (isSecure) 36.dp else 50.dp).coerceIn(96.dp, 230.dp)
+        (text + if (isSecure) 38.dp else 52.dp).coerceIn(94.dp, 230.dp)
     }
     val pillHorizontalPad by animateDpAsState(
-        targetValue = if (isCompacted) ((screenWidth - compactWidth) / 2).coerceAtLeast(16.dp) else if (isCompactLayout) 14.dp else 16.dp,
+        targetValue = if (isCompacted) ((screenWidth - compactWidth) / 2).coerceAtLeast(16.dp) else if (isCompactLayout) 22.dp else 16.dp,
         animationSpec = SafariMotion.iosSpring(dampingRatio = 0.8f, stiffness = 360f),
         label = "pillHPad"
     )
     // and it drops towards the bottom edge
+    // Compact, it sits over the gesture bar as on iOS; with three button navigation it stays above
+    val navInset = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val edgePad by animateDpAsState(
-        targetValue = if (isCompacted) 1.dp else 12.dp,
+        targetValue = navInset + if (!isCompacted) 10.dp else if (navInset > 32.dp) 2.dp else -(navInset - 12.dp).coerceAtLeast(0.dp),
         animationSpec = SafariMotion.iosSpring(dampingRatio = 0.8f, stiffness = 360f),
         label = "pillEdge"
     )
@@ -221,11 +224,11 @@ fun SafariAddressChrome(
         modifier = modifier
             .fillMaxWidth()
             .let {
-                if (isTopLayout) it.statusBarsPadding() else it.navigationBarsPadding()
+                if (isTopLayout) it.statusBarsPadding() else it
             }
             .padding(
                 top = if (isTopLayout) 6.dp else 0.dp,
-                bottom = if (isTopLayout) 6.dp else edgePad
+                bottom = if (isTopLayout) 6.dp else edgePad.coerceAtLeast(0.dp)
             )
     ) {
         Column(
@@ -236,8 +239,8 @@ fun SafariAddressChrome(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = pillHorizontalPad),
-                horizontalArrangement = Arrangement.spacedBy(if (isCompactLayout && !isCompacted) 10.dp else 0.dp),
+                    .padding(horizontal = pillHorizontalPad.coerceAtLeast(0.dp)),
+                horizontalArrangement = Arrangement.spacedBy(if (isCompactLayout && !isCompacted) 8.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // LEFT SCULPTED LIQUID GLASS CIRCLE: Back (<) — Compact & Vertical modes

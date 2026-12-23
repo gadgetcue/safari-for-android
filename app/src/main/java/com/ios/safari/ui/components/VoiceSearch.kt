@@ -49,6 +49,7 @@ import androidx.core.content.ContextCompat
 import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
 import com.ios.safari.ui.theme.SafariTheme
+import com.ios.safari.ui.theme.popupTint
 import com.ios.safari.ui.theme.SafariTypography
 
 /**
@@ -158,7 +159,8 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
         LiquidGlassSurface(
             shape = CircleShape,
             elevation = 18.dp,
-            tintColor = colors.glassElevated,
+            popupBlur = true,
+            tintColor = colors.popupTint,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()

@@ -2,6 +2,10 @@ package com.ios.safari.engine
 
 import android.Manifest
 import android.content.Context
+import com.ios.safari.data.VaultContents
+import com.ios.safari.data.SavedPassword
+import com.ios.safari.data.PasswordVault
+import com.ios.safari.data.PasswordRules
 import com.ios.safari.util.PageSummarizer
 import com.ios.safari.util.TabTopicCategorizer
 import com.ios.safari.data.UserScript
@@ -48,7 +52,7 @@ enum class SafariSheet {
     NONE, BOOKMARKS, PAGE_MENU, SHARE, PRIVACY_REPORT, DOWNLOADS,
     SETTINGS, CUSTOMIZE_START, TAB_GROUPS, SSL_INFO, QR_CODE,
     HISTORY_STACK, READER_OPTIONS, CLEAR_HISTORY, ADD_BOOKMARK, EDIT_FAVORITE,
-    EXTENSIONS, SUMMARY, CUSTOMIZE_MENU
+    EXTENSIONS, SUMMARY, CUSTOMIZE_MENU, PASSWORDS
 }
 
 class SafariController(
@@ -412,6 +416,97 @@ class SafariController(
     }
 
     // --- Tab Groups & Private Mode ---
+
+    // --- Passwords ---
+
+    /** What the card over the toolbar is offering, for one tab and one site. */
+    data class PasswordOffer(
+        val tabId: String,
+        val host: String,
+        val saved: List<SavedPassword> = emptyList(),
+        val strong: String? = null,
+        // Set when the offer is to keep what was just typed
+        val username: String? = null,
+        val password: String? = null,
+        val isUpdate: Boolean = false
+    )
+
+    private val vault = PasswordVault(context)
+    var passwordOffer by mutableStateOf<PasswordOffer?>(null)
+    var passwords by mutableStateOf<List<SavedPassword>>(emptyList())
+
+    override fun onPasswordMessage(tabId: String, origin: Uri, message: String, isPrivate: Boolean) {
+        val host = PasswordRules.site(origin.host.orEmpty())
+        if (host.isBlank() || tabId != activeTab.id) return
+        val data = runCatching { org.json.JSONObject(message) }.getOrNull() ?: return
+        val contents = vault.read() ?: return
+        val known = PasswordRules.forHost(contents.passwords, host)
+        when (data.optString("type")) {
+            "focus" -> {
+                if (passwordOffer?.password != null) return
+                val strong = if (data.optBoolean("fresh") && !isPrivate) PasswordRules.strongPassword() else null
+                if (known.isNotEmpty() || strong != null) passwordOffer = PasswordOffer(tabId, host, saved = known, strong = strong)
+            }
+            "save" -> {
+                val user = data.optString("user")
+                val secret = data.optString("password")
+                if (isPrivate || secret.isEmpty() || host in contents.neverHosts) return
+                val same = known.firstOrNull { it.username == user }
+                if (same?.password != secret) {
+                    passwordOffer = PasswordOffer(tabId, host, username = user, password = secret, isUpdate = same != null)
+                }
+            }
+        }
+    }
+
+    /** Fills only if the tab is still on the site the offer was made for. */
+    fun fillPassword(username: String?, password: String) {
+        val offer = passwordOffer ?: return
+        val web = webViewManager.getExistingWebView(offer.tabId) ?: return
+        val now = Uri.parse(web.url.orEmpty())
+        if (now.scheme == "https" && PasswordRules.site(now.host.orEmpty()) == offer.host) {
+            web.evaluateJavascript(PasswordScripts.fill(username, password), null)
+        }
+        passwordOffer = null
+    }
+
+    private fun changeVault(change: (VaultContents) -> VaultContents) {
+        val now = vault.read()
+        if (now == null || !vault.write(change(now))) {
+            onToast("Passwords could not be saved")
+            return
+        }
+        passwords = vault.read()?.passwords.orEmpty()
+    }
+
+    fun keepOfferedPassword() {
+        val offer = passwordOffer ?: return
+        val secret = offer.password ?: return
+        changeVault { it.copy(passwords = PasswordRules.save(it.passwords, offer.host, offer.username.orEmpty(), secret)) }
+        passwordOffer = null
+    }
+
+    fun neverSaveForOffer() {
+        val host = passwordOffer?.host ?: return
+        changeVault { it.copy(neverHosts = (it.neverHosts + host).distinct()) }
+        passwordOffer = null
+    }
+
+    fun storePassword(item: SavedPassword) = changeVault { contents ->
+        val exists = contents.passwords.any { it.id == item.id }
+        contents.copy(passwords = if (exists) contents.passwords.map { if (it.id == item.id) item else it } else contents.passwords + item)
+    }
+
+    fun deletePassword(id: String) = changeVault { contents -> contents.copy(passwords = contents.passwords.filterNot { it.id == id }) }
+
+    fun openPasswords() {
+        onRequestBiometric { success ->
+            if (success) {
+                passwords = vault.read()?.passwords.orEmpty()
+                activeSheet = SafariSheet.PASSWORDS
+            }
+        }
+    }
 
     fun switchToPrivateMode(enable: Boolean) {
         if (enable == persistedState.isPrivateMode) return

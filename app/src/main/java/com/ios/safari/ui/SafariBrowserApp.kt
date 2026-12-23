@@ -106,6 +106,7 @@ import com.ios.safari.ui.sheets.TabGroupsSheetContent
 import com.ios.safari.ui.theme.ProvideSafariTheme
 import com.ios.safari.ui.theme.SafariMotion
 import com.ios.safari.ui.theme.SafariTheme
+import com.ios.safari.ui.theme.popupTint
 import com.ios.safari.ui.theme.SafariTypography
 import com.ios.safari.util.BrowserUtils
 import kotlinx.coroutines.delay
@@ -258,7 +259,7 @@ fun SafariBrowserApp(
         var webGlassSource by remember { mutableStateOf<java.lang.ref.WeakReference<android.view.View>?>(null) }
         // Only ever a plain View around a web page. Letting glass draw a Compose view crashes with
         // "Recording currently in progress" as soon as anything on it changes.
-        val glassSource = if (!activeTab.isStartPage && settings.glassBlurEnabled && com.ios.safari.ui.components.liquidGlassSupported) {
+        val glassSource = if (!activeTab.isStartPage && !activeTab.isReaderMode && settings.glassBlurEnabled && com.ios.safari.ui.components.liquidGlassSupported) {
             webGlassSource
         } else null
 
@@ -267,7 +268,7 @@ fun SafariBrowserApp(
         val backdrop = com.ios.safari.ui.components.rememberBackdrop(settings.frostedPopups, popupOpen)
 
         // The start page is drawn by Compose, which the glass library cannot read, so bars blur it this way
-        val chrome = com.ios.safari.ui.components.rememberBackdrop(settings.glassBlurEnabled && activeTab.isStartPage, true)
+        val chrome = com.ios.safari.ui.components.rememberBackdrop(settings.glassBlurEnabled && (activeTab.isStartPage || activeTab.isReaderMode), true)
 
         androidx.compose.runtime.CompositionLocalProvider(
             com.ios.safari.ui.components.LocalBackdrop provides backdrop,
@@ -497,7 +498,8 @@ fun SafariBrowserApp(
                     onToggleSpeak = { controller.toggleListenToPage() },
                     onCycleRate = { controller.cycleSpeechRate() },
                     onOpenOptions = { controller.activeSheet = SafariSheet.READER_OPTIONS },
-                    onCloseReader = { controller.exitReaderMode() }
+                    onCloseReader = { controller.exitReaderMode() },
+                    modifier = Modifier.backdropSource(chrome)
                 )
             }
             }
@@ -525,8 +527,14 @@ fun SafariBrowserApp(
             com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
             CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
             if (!controller.isEditingAddress && !controller.showTabOverview) {
+                val barShown by androidx.compose.animation.core.animateFloatAsState(
+                    if (controller.activeSheet == SafariSheet.PAGE_MENU) 0f else 1f,
+                    androidx.compose.animation.core.tween(160),
+                    label = "barUnderMenu"
+                )
                 val chromeBar = @Composable {
                     SafariAddressChrome(
+                        modifier = Modifier.graphicsLayer { alpha = barShown },
                         tab = activeTab,
                         tabCount = controller.visibleTabs.size,
                         layoutMode = layoutMode,
@@ -879,6 +887,10 @@ fun SafariBrowserApp(
                     controller.activeSheet = SafariSheet.DOWNLOADS
                 },
                 onExtensions = { controller.activeSheet = SafariSheet.EXTENSIONS },
+                onPasswords = {
+                    controller.activeSheet = SafariSheet.NONE
+                    controller.openPasswords()
+                },
                 favourites = settings.menuFavourites,
                 groups = tabsMenu,
                 isSecure = activeTab.url.startsWith("https"),
@@ -891,6 +903,29 @@ fun SafariBrowserApp(
                 onCustomize = { controller.activeSheet = SafariSheet.CUSTOMIZE_MENU },
                 onDismiss = { controller.activeSheet = SafariSheet.NONE }
             )
+
+            val offer = controller.passwordOffer
+            if (offer != null && offer.tabId == activeTab.id && !activeTab.isStartPage && controller.activeSheet == SafariSheet.NONE) {
+                val dismiss: Pair<String, () -> Unit> = "Not Now" to { controller.passwordOffer = null }
+                com.ios.safari.ui.sheets.PasswordCard(
+                    title = if (offer.password == null) "Sign in to ${offer.host}" else if (offer.isUpdate) "Update Password?" else "Save Password?",
+                    detail = if (offer.password != null) "${offer.username?.ifBlank { null } ?: "No user name"} on ${offer.host}. Encrypted on this phone."
+                    else "Choose what to fill in.",
+                    actions = if (offer.password != null) listOf<Pair<String, () -> Unit>>(
+                        (if (offer.isUpdate) "Update Password" else "Save Password") to { controller.keepOfferedPassword() },
+                        "Never for This Website" to { controller.neverSaveForOffer() },
+                        dismiss
+                    ) else offer.saved.take(3).map<com.ios.safari.data.SavedPassword, Pair<String, () -> Unit>> { item ->
+                        "Fill ${item.username.ifBlank { "password" }}" to { controller.fillPassword(item.username, item.password) }
+                    } + listOfNotNull(offer.strong?.let<String, Pair<String, () -> Unit>> { made ->
+                        "Use Strong Password  $made" to { controller.fillPassword(null, made) }
+                    }) + dismiss,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 80.dp)
+                )
+            }
 
             // 8. All Safari Modal Sheets (excluding PAGE_MENU which uses FloatingPageMenuPopover above!)
             val sheet = controller.activeSheet
@@ -905,6 +940,13 @@ fun SafariBrowserApp(
             ) {
                 when (sheet) {
                     SafariSheet.PAGE_MENU -> Unit
+
+                    SafariSheet.PASSWORDS -> com.ios.safari.ui.sheets.PasswordsSheetContent(
+                        passwords = controller.passwords,
+                        onSave = { controller.storePassword(it) },
+                        onDelete = { controller.deletePassword(it) },
+                        onDone = { controller.activeSheet = SafariSheet.NONE }
+                    )
 
                     SafariSheet.CUSTOMIZE_MENU -> com.ios.safari.ui.sheets.CustomizeMenuSheetContent(
                         favourites = settings.menuFavourites,
@@ -1010,6 +1052,7 @@ fun SafariBrowserApp(
                         onAddCustomBlockedDomain = { controller.addCustomBlockedDomain(it) },
                         onRemoveCustomBlockedDomain = { controller.removeCustomBlockedDomain(it) },
                         onOpenCustomizeStart = { controller.activeSheet = SafariSheet.CUSTOMIZE_START },
+                        onOpenPasswords = { controller.openPasswords() },
                         onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
                         onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }
@@ -1262,7 +1305,7 @@ private fun SafariContextMenuOverlay(
                     .shadow(20.dp, RoundedCornerShape(18.dp))
                     .clip(RoundedCornerShape(18.dp))
                     .backdropBlur()
-                    .background(colors.glassElevated)
+                    .background(if (com.ios.safari.ui.components.LocalBackdrop.current != null) colors.popupTint else colors.glassElevated)
                     .padding(16.dp)
             ) {
                 Text(
@@ -1288,7 +1331,7 @@ private fun SafariContextMenuOverlay(
                     .shadow(20.dp, RoundedCornerShape(16.dp))
                     .clip(RoundedCornerShape(16.dp))
                     .backdropBlur()
-                    .background(colors.glassElevated)
+                    .background(if (com.ios.safari.ui.components.LocalBackdrop.current != null) colors.popupTint else colors.glassElevated)
             ) {
                 IosRow("Open", leadingIcon = SafariIcon.ArrowUpRight, leadingIconTint = colors.label, onClick = onOpen)
                 IosDivider()

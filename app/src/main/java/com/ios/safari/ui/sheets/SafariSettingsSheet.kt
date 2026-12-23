@@ -59,6 +59,7 @@ fun SafariSettingsSheetContent(
     onAddCustomBlockedDomain: (String) -> Unit = {},
     onRemoveCustomBlockedDomain: (String) -> Unit = {},
     onOpenCustomizeStart: () -> Unit,
+    onOpenPasswords: () -> Unit = {},
     onOpenClearHistory: () -> Unit,
     onOpenPrivacyReport: () -> Unit,
     onDismiss: () -> Unit
@@ -461,6 +462,14 @@ fun SafariSettingsSheetContent(
             // Privacy & Security
             item {
                 IosInsetGroup(header = "Privacy & Security") {
+                    IosRow(
+                        title = "Passwords",
+                        subtitle = "Encrypted on this phone",
+                        leadingIcon = SafariIcon.Key,
+                        leadingIconBg = Color(0xFF8E8E93),
+                        onClick = onOpenPasswords
+                    )
+                    IosDivider(startIndent = 56.dp)
                     IosRow(
                         title = "Upgrade HTTP to HTTPS",
                         trailing = { IosToggleSwitch(settings.httpsUpgrade, { v -> onUpdateSettings { it.copy(httpsUpgrade = v) } }) }

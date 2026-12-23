@@ -32,7 +32,8 @@ enum class SafariIcon {
     History, AddBookmark, Sparkles, Info, LockShield, ZoomIn, ZoomOut,
     ShareArrowBox, Sidebar, Key, ArrowUpRight, Sliders,
     FilterLines, VerticalTabs, MoonStars, ShieldBan,
-    MenuBarsLeft, Grid3x3, ArrowDownLeftCircle, BookmarkRibbon, Bell, Puzzle
+    MenuBarsLeft, Grid3x3, ArrowDownLeftCircle, BookmarkRibbon, Bell, Puzzle,
+    Assistant, PlusSquare, ShieldHalf, ReportBubble, FindDoc, HalfCircle, Shrink
 }
 
 @Composable
@@ -63,6 +64,75 @@ private fun DrawScope.drawGlyph(
     fun p(fx: Float, fy: Float) = Offset(fx * s, fy * s)
 
     when (icon) {
+        SafariIcon.Assistant -> {
+            drawCircle(c, radius = x(0.37f), center = p(0.5f, 0.5f), style = stroke)
+            val wave = Path().apply {
+                moveTo(x(0.14f), y(0.54f))
+                cubicTo(x(0.32f), y(0.34f), x(0.46f), y(0.36f), x(0.55f), y(0.50f))
+                cubicTo(x(0.64f), y(0.64f), x(0.76f), y(0.62f), x(0.86f), y(0.46f))
+            }
+            drawPath(wave, c, style = stroke)
+        }
+        SafariIcon.PlusSquare -> {
+            drawRoundRect(c, topLeft = p(0.15f, 0.15f), size = Size(x(0.70f), y(0.70f)), cornerRadius = CornerRadius(x(0.17f)), style = stroke)
+            drawLine(c, p(0.50f, 0.33f), p(0.50f, 0.67f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(c, p(0.33f, 0.50f), p(0.67f, 0.50f), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+        SafariIcon.ShieldHalf -> {
+            val shield = Path().apply {
+                moveTo(x(0.50f), y(0.10f))
+                cubicTo(x(0.62f), y(0.18f), x(0.72f), y(0.21f), x(0.83f), y(0.21f))
+                cubicTo(x(0.84f), y(0.58f), x(0.72f), y(0.78f), x(0.50f), y(0.90f))
+                cubicTo(x(0.28f), y(0.78f), x(0.16f), y(0.58f), x(0.17f), y(0.21f))
+                cubicTo(x(0.28f), y(0.21f), x(0.38f), y(0.18f), x(0.50f), y(0.10f))
+                close()
+            }
+            drawPath(shield, c, style = stroke)
+            val half = Path().apply {
+                moveTo(x(0.50f), y(0.12f))
+                cubicTo(x(0.38f), y(0.18f), x(0.28f), y(0.21f), x(0.18f), y(0.22f))
+                cubicTo(x(0.17f), y(0.58f), x(0.28f), y(0.78f), x(0.50f), y(0.89f))
+                close()
+            }
+            drawPath(half, c)
+        }
+        SafariIcon.ReportBubble -> {
+            val bubble = Path().apply {
+                moveTo(x(0.28f), y(0.16f))
+                lineTo(x(0.72f), y(0.16f))
+                cubicTo(x(0.82f), y(0.16f), x(0.87f), y(0.21f), x(0.87f), y(0.31f))
+                lineTo(x(0.87f), y(0.57f))
+                cubicTo(x(0.87f), y(0.67f), x(0.82f), y(0.72f), x(0.72f), y(0.72f))
+                lineTo(x(0.50f), y(0.72f))
+                lineTo(x(0.32f), y(0.88f))
+                lineTo(x(0.32f), y(0.72f))
+                lineTo(x(0.28f), y(0.72f))
+                cubicTo(x(0.18f), y(0.72f), x(0.13f), y(0.67f), x(0.13f), y(0.57f))
+                lineTo(x(0.13f), y(0.31f))
+                cubicTo(x(0.13f), y(0.21f), x(0.18f), y(0.16f), x(0.28f), y(0.16f))
+                close()
+            }
+            drawPath(bubble, c, style = stroke)
+            drawLine(c, p(0.50f, 0.29f), p(0.50f, 0.49f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawCircle(c, radius = sw * 0.65f, center = p(0.50f, 0.60f))
+        }
+        SafariIcon.FindDoc -> {
+            drawRoundRect(c, topLeft = p(0.17f, 0.11f), size = Size(x(0.62f), y(0.78f)), cornerRadius = CornerRadius(x(0.11f)), style = stroke)
+            drawCircle(c, radius = x(0.13f), center = p(0.45f, 0.53f), style = stroke)
+            drawLine(c, p(0.55f, 0.63f), p(0.66f, 0.74f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(c, p(0.32f, 0.27f), p(0.64f, 0.27f), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+        SafariIcon.HalfCircle -> {
+            drawCircle(c, radius = x(0.39f), center = p(0.5f, 0.5f), style = stroke)
+            drawArc(c, startAngle = 90f, sweepAngle = 180f, useCenter = true, topLeft = p(0.11f, 0.11f), size = Size(x(0.78f), y(0.78f)))
+            drawArc(c, startAngle = -90f, sweepAngle = 180f, useCenter = true, topLeft = p(0.32f, 0.32f), size = Size(x(0.36f), y(0.36f)))
+        }
+        SafariIcon.Shrink -> {
+            drawLine(c, p(0.19f, 0.19f), p(0.40f, 0.40f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(c, p(0.60f, 0.60f), p(0.81f, 0.81f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawPath(Path().apply { moveTo(x(0.17f), y(0.38f)); lineTo(x(0.17f), y(0.17f)); lineTo(x(0.38f), y(0.17f)) }, c, style = stroke)
+            drawPath(Path().apply { moveTo(x(0.83f), y(0.62f)); lineTo(x(0.83f), y(0.83f)); lineTo(x(0.62f), y(0.83f)) }, c, style = stroke)
+        }
         SafariIcon.Back -> {
             val path = Path().apply {
                 moveTo(x(0.64f), y(0.18f))
@@ -140,21 +210,15 @@ private fun DrawScope.drawGlyph(
             drawPath(right, c, style = stroke)
         }
         SafariIcon.Tabs -> {
-            drawRoundRect(
-                color = c,
-                topLeft = p(0.16f, 0.28f),
-                size = Size(x(0.56f), y(0.56f)),
-                cornerRadius = CornerRadius(x(0.11f)),
-                style = stroke
-            )
+            // square.on.square: the front one low and to the right
+            drawRoundRect(c, topLeft = p(0.34f, 0.35f), size = Size(x(0.52f), y(0.52f)), cornerRadius = CornerRadius(x(0.11f)), style = stroke)
             val back = Path().apply {
-                moveTo(x(0.30f), y(0.26f))
-                lineTo(x(0.30f), y(0.22f))
-                cubicTo(x(0.30f), y(0.18f), x(0.34f), y(0.15f), x(0.38f), y(0.15f))
-                lineTo(x(0.76f), y(0.15f))
-                cubicTo(x(0.81f), y(0.15f), x(0.84f), y(0.19f), x(0.84f), y(0.24f))
-                lineTo(x(0.84f), y(0.62f))
-                cubicTo(x(0.84f), y(0.67f), x(0.80f), y(0.70f), x(0.75f), y(0.70f))
+                moveTo(x(0.23f), y(0.66f))
+                cubicTo(x(0.17f), y(0.66f), x(0.14f), y(0.62f), x(0.14f), y(0.56f))
+                lineTo(x(0.14f), y(0.25f))
+                cubicTo(x(0.14f), y(0.18f), x(0.18f), y(0.14f), x(0.25f), y(0.14f))
+                lineTo(x(0.56f), y(0.14f))
+                cubicTo(x(0.62f), y(0.14f), x(0.66f), y(0.17f), x(0.66f), y(0.23f))
             }
             drawPath(back, c, style = stroke)
         }
@@ -183,19 +247,12 @@ private fun DrawScope.drawGlyph(
             drawLine(c, p(0.64f, 0.36f), p(0.36f, 0.64f), strokeWidth = sw * 0.9f, cap = StrokeCap.Round)
         }
         SafariIcon.Reload -> {
-            drawArc(
-                color = c,
-                startAngle = -55f,
-                sweepAngle = 295f,
-                useCenter = false,
-                topLeft = p(0.20f, 0.20f),
-                size = Size(x(0.60f), y(0.60f)),
-                style = stroke
-            )
+            // arrow.clockwise: three quarters of a ring from the right round to the top, head pointing on
+            drawArc(c, startAngle = -5f, sweepAngle = 275f, useCenter = false, topLeft = p(0.19f, 0.22f), size = Size(x(0.62f), y(0.62f)), style = stroke)
             val tip = Path().apply {
-                moveTo(x(0.59f), y(0.12f))
-                lineTo(x(0.74f), y(0.25f))
-                lineTo(x(0.58f), y(0.34f))
+                moveTo(x(0.49f), y(0.08f))
+                lineTo(x(0.64f), y(0.22f))
+                lineTo(x(0.49f), y(0.36f))
             }
             drawPath(tip, c, style = stroke)
         }
@@ -661,8 +718,8 @@ private fun DrawScope.drawGlyph(
         SafariIcon.MenuBarsLeft -> {
             // Exact iOS 27.3 photo-3 pill left icon: 3 left-aligned uneven bars (long, medium, short)
             drawLine(c, p(0.16f, 0.28f), p(0.84f, 0.28f), strokeWidth = sw * 1.15f, cap = StrokeCap.Round)
-            drawLine(c, p(0.16f, 0.50f), p(0.66f, 0.50f), strokeWidth = sw * 1.15f, cap = StrokeCap.Round)
-            drawLine(c, p(0.16f, 0.72f), p(0.48f, 0.72f), strokeWidth = sw * 1.15f, cap = StrokeCap.Round)
+            drawLine(c, p(0.16f, 0.50f), p(0.84f, 0.50f), strokeWidth = sw * 1.15f, cap = StrokeCap.Round)
+            drawLine(c, p(0.16f, 0.72f), p(0.60f, 0.72f), strokeWidth = sw * 1.15f, cap = StrokeCap.Round)
         }
         SafariIcon.Grid3x3 -> {
             val dotR = x(0.08f)

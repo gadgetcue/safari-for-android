@@ -70,6 +70,7 @@ import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
 import com.ios.safari.ui.theme.SafariMotion
 import com.ios.safari.ui.theme.SafariTheme
+import com.ios.safari.ui.theme.popupTint
 import com.ios.safari.ui.theme.SafariTypography
 
 /**
@@ -112,6 +113,7 @@ fun FloatingPageMenuPopover(
     onSummarize: () -> Unit,
     onDownloads: () -> Unit = {},
     onExtensions: () -> Unit,
+    onPasswords: () -> Unit,
     favourites: List<String>,
     groups: TabsMenuModel,
     isSecure: Boolean,
@@ -125,7 +127,7 @@ fun FloatingPageMenuPopover(
     // The unfolded submenu, and the row unfolded inside it
     var open by remember(visible) { mutableStateOf("") }
     var inner by remember(visible) { mutableStateOf("") }
-    val origin = TransformOrigin(0.16f, if (fromTop) 0f else 1f)
+    val origin = TransformOrigin(0.5f, if (fromTop) 0f else 1f)
     val shape = RoundedCornerShape(34.dp)
     val context = androidx.compose.ui.platform.LocalContext.current
     // Siri's place is taken by whichever assistant the phone uses
@@ -154,23 +156,29 @@ fun FloatingPageMenuPopover(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(90)),
-        exit = fadeOut(tween(140))
+        enter = fadeIn(tween(70)),
+        exit = fadeOut(tween(90, delayMillis = 170))
     ) {
         // The menu pours out of the address bar: it widens quickly and its height follows with a bounce
         val width by transition.animateFloat(
-            transitionSpec = { SafariMotion.iosSpring(0.74f, 520f) }, label = "menuWidth"
-        ) { if (it == EnterExitState.Visible) 1f else 0.45f }
+            transitionSpec = { SafariMotion.iosSpring(0.78f, 420f) }, label = "menuWidth"
+        ) { if (it == EnterExitState.Visible) 1f else 0.4f }
         val height by transition.animateFloat(
-            transitionSpec = { SafariMotion.iosSpring(0.68f, 300f) }, label = "menuHeight"
-        ) { if (it == EnterExitState.Visible) 1f else 0.12f }
+            transitionSpec = { SafariMotion.iosSpring(0.72f, 380f) }, label = "menuHeight"
+        ) { if (it == EnterExitState.Visible) 1f else 0.09f }
+        // The rows come into focus just after the glass has grown, and leave before it shrinks
+        val focus by transition.animateFloat(
+            transitionSpec = {
+                if (targetState == EnterExitState.Visible) tween(150, delayMillis = 90) else tween(90)
+            }, label = "menuFocus"
+        ) { if (it == EnterExitState.Visible) 1f else 0f }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(top = if (fromTop) 64.dp else 16.dp, bottom = if (fromTop) 16.dp else 74.dp, start = 14.dp),
-            contentAlignment = if (fromTop) Alignment.TopStart else Alignment.BottomStart
+                .padding(top = if (fromTop) 6.dp else 16.dp, bottom = if (fromTop) 16.dp else 12.dp),
+            contentAlignment = if (fromTop) Alignment.TopCenter else Alignment.BottomCenter
         ) {
             LiquidGlassSurface(
                 shape = shape,
@@ -178,13 +186,12 @@ fun FloatingPageMenuPopover(
                 cornerRadiusDp = 34f,
                 popupBlur = true,
                 enableLiveBlur = com.ios.safari.ui.components.LocalBackdrop.current == null,
-                tintColor = if (colors.isDark) Color(0xD91C1E24) else Color(0xD9F6F6F8),
+                tintColor = colors.popupTint,
                 modifier = Modifier
                     .graphicsLayer { scaleX = width; scaleY = height; transformOrigin = origin }
                     .liquidPress(grow = 1.015f)
-                    .fillMaxWidth(0.76f)
-                    .widthIn(min = 256.dp, max = 286.dp)
-                    .heightIn(max = 560.dp)
+                    .width(250.dp)
+                    .heightIn(max = 520.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -194,6 +201,8 @@ fun FloatingPageMenuPopover(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer { alpha = focus }
+                        .blur(((1f - focus) * 10f).dp)
                         .animateContentSize(SafariMotion.iosSpring(0.82f, 400f))
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 8.dp)
@@ -291,6 +300,7 @@ fun FloatingPageMenuPopover(
                             MenuAction.DOWNLOADS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onDownloads)
                             MenuAction.HOME -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onAddToHomeScreen))
                             MenuAction.PRINT -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onPrint))
+                            MenuAction.PASSWORDS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onPasswords)
                             MenuAction.SETTINGS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onOpenSettings)
                         }
                     }
@@ -299,7 +309,7 @@ fun FloatingPageMenuPopover(
                     val chosen = favourites.mapNotNull { MenuAction.byId(it) }
                     fun rest(section: String) = MenuAction.entries.filter { it.section == section && it !in chosen }
 
-                    PopoverRow(SafariIcon.Sparkles, "Ask Assistant", modifier = dim(""), onClick = run(askAssistant))
+                    PopoverRow(SafariIcon.Assistant, "Ask Assistant", modifier = dim(""), onClick = run(askAssistant))
                     PopoverGroupDivider()
                     PopoverRow(SafariIcon.Share, "Share", modifier = dim(""), onClick = run(onShare))
                     PopoverRow(SafariIcon.BookmarkRibbon, "Add to Bookmarks", modifier = dim(""), onClick = run(onAddBookmark))
@@ -308,18 +318,18 @@ fun FloatingPageMenuPopover(
                     chosen.forEach { row(it) }
                     rest("Page").forEach { row(it) }
                     PopoverGroupDivider()
-                    PopoverRow(SafariIcon.Sparkles, "Describe Extension", modifier = dim(""), onClick = onExtensions)
+                    PopoverRow(SafariIcon.PlusSquare, "Describe Extension", modifier = dim(""), onClick = onExtensions)
                     PopoverRow(SafariIcon.Puzzle, "Manage Extensions", modifier = dim(""), onClick = onExtensions)
                     PopoverGroupDivider()
-                    submenu("tabs", SafariIcon.Tabs, "Tab Actions") { rest("Tab Actions").forEach { row(it) } }
-                    submenu("privacy", SafariIcon.LockShield, "Privacy & Security") { rest("Privacy & Security").forEach { row(it) } }
+                    submenu("tabs", SafariIcon.ExternalLink, "Tab Actions") { rest("Tab Actions").forEach { row(it) } }
+                    submenu("privacy", SafariIcon.ShieldHalf, "Privacy & Security") { rest("Privacy & Security").forEach { row(it) } }
                     rest("Website").forEach { row(it) }
                     submenu("site", SafariIcon.Gear, "Website Settings...") {
                         PopoverRow(SafariIcon.Desktop, "Desktop Website", checked = tab.isDesktopMode, onClick = onToggleDesktop)
                         PopoverRow(SafariIcon.ShieldBan, "Content Blockers", checked = !isAdBlockPaused, onClick = onToggleAdBlockSite)
                         PopoverZoomRow(zoomPercent, onAdjustZoom)
                     }
-                    PopoverRow(SafariIcon.Warning, "Report Website Issue", modifier = dim(""), onClick = run(onReportIssue))
+                    PopoverRow(SafariIcon.ReportBubble, "Report Website Issue", modifier = dim(""), onClick = run(onReportIssue))
                     submenu("more", SafariIcon.EllipsisCircle, "More") { rest("More").forEach { row(it) } }
                     PopoverGroupDivider()
                     PopoverRow(SafariIcon.Sliders, "Customize Menu", modifier = dim(""), onClick = onCustomize)
@@ -344,13 +354,14 @@ private fun PopoverRow(
         modifier = modifier
             .fillMaxWidth()
             .iosBounceClick(scalePressed = 0.96f, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = if (subtitle == null) 12.dp else 8.dp),
+            .heightIn(min = 40.dp)
+            .padding(horizontal = 17.dp, vertical = if (subtitle == null) 9.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SafariGlyph(icon, colors.label, size = 19.dp, strokeWidth = 1.9f)
-        Spacer(Modifier.width(14.dp))
+        SafariGlyph(icon, colors.label, size = 18.dp, strokeWidth = 1.7f)
+        Spacer(Modifier.width(22.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, style = SafariTypography.callout.copy(fontWeight = FontWeight.Medium), color = colors.label)
+            Text(label, style = SafariTypography.callout, color = colors.label)
             if (subtitle != null) Text(subtitle, style = SafariTypography.caption, color = colors.secondaryLabel)
         }
         if (checked) SafariGlyph(SafariIcon.Check, colors.label, size = 15.dp, strokeWidth = 2.4f)

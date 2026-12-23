@@ -95,6 +95,7 @@ import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
 import com.ios.safari.ui.theme.SafariMotion
 import com.ios.safari.ui.theme.SafariTheme
+import com.ios.safari.ui.theme.popupTint
 import com.ios.safari.ui.theme.SafariTypography
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -154,7 +155,7 @@ fun LiquidGlassSurface(
         } else {
             Box(Modifier.matchParentSize().background(base.copy(alpha = if (chrome != null && tintColor == null) {
                 base.alpha.coerceIn(0.25f, 0.6f)
-            } else if (seeThrough) base.alpha.coerceIn(0.6f, 0.82f) else (base.alpha + 0.3f).coerceAtMost(0.96f))))
+            } else if (seeThrough) base.alpha.coerceIn(0.5f, 0.82f) else (base.alpha + 0.3f).coerceAtMost(0.96f))))
             Box(Modifier.matchParentSize().border(0.85.dp, Brush.linearGradient(listOf(colors.glassInnerHighlight, colors.glassBorder, rimBottom)), shape))
         }
 
@@ -503,7 +504,8 @@ fun IosBottomSheetOverlay(
                     .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtLeast(0)) }
                     .shadow(28.dp, RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
                     .clip(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
-                    .background(backgroundColor ?: colors.groupedBackground)
+                    .backdropBlur()
+                    .background(backgroundColor ?: if (LocalBackdrop.current != null) colors.popupTint else colors.groupedBackground)
                     .border(
                         0.8.dp,
                         Brush.verticalGradient(listOf(colors.glassInnerHighlight, colors.glassBorder)),
@@ -584,7 +586,7 @@ fun IosAlertDialog(
                 .shadow(28.dp, RoundedCornerShape(28.dp))
                 .clip(RoundedCornerShape(28.dp))
                 .backdropBlur()
-                .background(colors.glassElevated)
+                .background(if (LocalBackdrop.current != null) colors.popupTint else colors.glassElevated)
                 .border(
                     0.85.dp,
                     Brush.linearGradient(listOf(colors.glassInnerHighlight, colors.glassBorder)),
@@ -942,8 +944,9 @@ fun IosDropdownMenu(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = SafariTheme.colors
+    val colors = com.ios.safari.ui.theme.LocalAppColors.current ?: SafariTheme.colors
     val blurred = LocalBackdrop.current != null
+    val fill = if (blurred) colors.popupTint else colors.glassElevated.copy(alpha = 0.97f)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
@@ -951,16 +954,16 @@ fun IosDropdownMenu(
             .liquidPopup()
             .clip(RoundedCornerShape(26.dp))
             .backdropBlur()
-            .background(if (blurred) colors.glassElevated else Color.Transparent)
+            .background(if (blurred) fill else Color.Transparent)
             .widthIn(min = 230.dp, max = 286.dp),
         shape = RoundedCornerShape(26.dp),
-        containerColor = if (blurred) Color.Transparent else colors.glassElevated,
+        containerColor = if (blurred) Color.Transparent else fill,
         tonalElevation = 0.dp,
         shadowElevation = if (blurred) 3.dp else 24.dp,
         border = BorderStroke(0.8.dp, colors.glassBorder),
         content = {
             CountAsOpenMenu()
-            content()
+            androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }
         }
     )
 }

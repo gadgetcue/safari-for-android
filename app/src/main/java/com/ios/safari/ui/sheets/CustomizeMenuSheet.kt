@@ -34,7 +34,7 @@ import com.ios.safari.ui.theme.SafariTypography
 
 /** Everything that can sit in the page menu, under the headings Safari files it under. */
 enum class MenuAction(val id: String, val label: String, val icon: SafariIcon, val section: String) {
-    FIND("find", "Find on Page", SafariIcon.Search, "Page"),
+    FIND("find", "Find on Page", SafariIcon.FindDoc, "Page"),
     ZOOM("zoom", "Page Zoom", SafariIcon.ZoomIn, "Page"),
     LISTEN("listen", "Listen to Page", SafariIcon.Waveform, "Page"),
     NOTIFY("notify", "Notify Me", SafariIcon.Bell, "Page"),
@@ -43,17 +43,18 @@ enum class MenuAction(val id: String, val label: String, val icon: SafariIcon, v
     PIN("pin", "Pin Tab", SafariIcon.Pin, "Tab Actions"),
     FAVORITE("favorite", "Add to Favorites", SafariIcon.Star, "Tab Actions"),
     READING("reading", "Add to Reading List", SafariIcon.Glasses, "Tab Actions"),
-    REPORT("report", "Privacy Report", SafariIcon.Shield, "Privacy & Security"),
+    REPORT("report", "Privacy Report", SafariIcon.ShieldHalf, "Privacy & Security"),
     CONNECTION("connection", "Connection Security Details", SafariIcon.Lock, "Privacy & Security"),
     REDUCE("reduce", "Reduce Privacy Protections", SafariIcon.ShieldBan, "Privacy & Security"),
     DESKTOP("desktop", "Request Desktop Website", SafariIcon.Desktop, "Website"),
-    DARK("dark", "Adaptive Dark Mode", SafariIcon.MoonStars, "Website"),
-    TOOLBAR("toolbar", "Hide Toolbar", SafariIcon.ArrowUpRight, "Website"),
+    DARK("dark", "Adaptive Dark Mode", SafariIcon.HalfCircle, "Website"),
+    TOOLBAR("toolbar", "Hide Toolbar", SafariIcon.Shrink, "Website"),
     READER("reader", "Show Reader", SafariIcon.Reader, "More"),
     TRANSLATE("translate", "Translate", SafariIcon.Translate, "More"),
     HIGHLIGHTS("highlights", "Highlights", SafariIcon.Sparkles, "More"),
     DOWNLOADS("downloads", "Downloads", SafariIcon.Download, "More"),
     HOME("home", "Add to Home Screen", SafariIcon.HomeAdd, "More"),
+    PASSWORDS("passwords", "Passwords", SafariIcon.Key, "More"),
     PRINT("print", "Print", SafariIcon.Copy, "More"),
     SETTINGS("settings", "Settings", SafariIcon.Gear, "More");
 

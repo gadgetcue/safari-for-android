@@ -223,8 +223,8 @@ class MainActivity : FragmentActivity() {
             }
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock Private Browsing")
-            .setSubtitle("Verify your identity to view Private Tabs")
+            .setTitle("Verify it's you")
+            .setSubtitle("Unlock to continue")
             .setAllowedAuthenticators(authenticators)
             .build()
         prompt.authenticate(info)

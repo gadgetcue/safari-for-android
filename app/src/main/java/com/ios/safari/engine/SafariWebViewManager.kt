@@ -92,6 +92,8 @@ interface SafariWebViewCallbacks {
     fun onHideFullscreenVideo()
     fun onFindMatchUpdated(activeMatchOrdinal: Int, numberOfMatches: Int, isDone: Boolean)
     fun onDistractionSelectorPicked(selector: String)
+    /** A message from the sign-in watcher. [origin] comes from WebView itself, not from the page. */
+    fun onPasswordMessage(tabId: String, origin: Uri, message: String, isPrivate: Boolean) {}
 }
 
 class SafariWebViewManager(
@@ -187,6 +189,18 @@ class SafariWebViewManager(
         webView.overScrollMode = View.OVER_SCROLL_ALWAYS
 
         applySettingsToWebView(webView, isPrivate, desktopMode)
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        ) {
+            WebViewCompat.addWebMessageListener(webView, "safariPasswords", setOf("*")) { _, message, origin, isMainFrame, _ ->
+                val data = message.data
+                if (isMainFrame && origin.scheme == "https" && data != null) {
+                    callbacks.onPasswordMessage(tabId, origin, data, isPrivate)
+                }
+            }
+            WebViewCompat.addDocumentStartJavaScript(webView, PasswordScripts.WATCH_JS, setOf("*"))
+        }
 
         webView.addJavascriptInterface(object {
             @JavascriptInterface

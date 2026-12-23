@@ -279,6 +279,13 @@ fun PageTint(pageColor: Color?, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSafariColors provides palette, content = content)
 }
 
+/** The app's own colours. Page tinting of the bars does not reach pop-ups through this. */
+val LocalAppColors = androidx.compose.runtime.compositionLocalOf<SafariColors?> { null }
+
+/** The one glass every pop-up is tinted with, measured from Safari: smoked in dark, milky in light. */
+val SafariColors.popupTint: Color
+    get() = if (isDark) Color(0x8C141418) else Color(0xB3F6F6F8)
+
 @Composable
 fun ProvideSafariTheme(
     appearanceMode: String, // "auto", "light", "dark"
@@ -333,6 +340,7 @@ fun ProvideSafariTheme(
 
     CompositionLocalProvider(
         LocalSafariColors provides tinted,
+            LocalAppColors provides tinted,
         androidx.compose.foundation.LocalIndication provides com.ios.safari.ui.components.IosIndication(),
         androidx.compose.ui.platform.LocalDensity provides clampedDensity
     ) {

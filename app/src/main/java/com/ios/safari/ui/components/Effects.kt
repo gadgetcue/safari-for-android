@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
 import com.ios.safari.ui.theme.SafariTheme
+import com.ios.safari.ui.theme.popupTint
 import com.ios.safari.ui.theme.SafariTypography
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -152,7 +153,8 @@ fun SafariToast(message: String?, modifier: Modifier = Modifier) {
         if (text == null) {
             Spacer(Modifier.size(1.dp))
         } else {
-            LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, tintColor = colors.glassElevated) {
+            LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, popupBlur = true,
+            tintColor = colors.popupTint) {
                 Row(
                     Modifier.padding(horizontal = 18.dp, vertical = 11.dp).widthIn(max = 300.dp),
                     verticalAlignment = Alignment.CenterVertically

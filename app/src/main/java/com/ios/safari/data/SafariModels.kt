@@ -183,6 +183,8 @@ data class SafariSettings(
     val glassStyle: String = "liquid",
     // Blur the screen behind every pop-up menu, sheet and alert
     val frostedPopups: Boolean = true,
+    // Tab overview > Organise Tabs: show related tabs together under topic headings
+    val autoTopics: Boolean = false,
     // iOS 27.3 Adaptive Dark Mode for light-only websites
     val adaptiveDarkMode: Boolean = true,
     val newTabOpens: String = "start", // "start", "blank", "homepage"

@@ -1,5 +1,21 @@
 package com.ios.safari.ui.screens
 
+import com.ios.safari.ui.components.IosAlertDialog
+import com.ios.safari.ui.components.FavoriteTile
+import com.ios.safari.data.HistoryItem
+import com.ios.safari.data.BookmarkItem
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.draw.blur
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.ios.safari.ui.components.backdropSource
 import kotlinx.coroutines.flow.drop
@@ -171,6 +187,13 @@ fun TabOverviewScreen(
     onExitPrivate: () -> Unit,
     onBookmarkTabs: (List<TabItem>) -> Unit = {},
     glassBlur: Boolean = true,
+    autoTopics: Boolean = false,
+    onAutoTopics: (Boolean) -> Unit = {},
+    onMoveTabToGroup: (tabId: String, groupId: String) -> Unit = { _, _ -> },
+    onNewGroupWithTab: (name: String, tabId: String) -> Unit = { _, _ -> },
+    onCloseOtherTabs: (keepId: String) -> Unit = {},
+    bookmarks: List<BookmarkItem> = emptyList(),
+    history: List<HistoryItem> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
@@ -179,8 +202,21 @@ fun TabOverviewScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showClosedMenu by remember { mutableStateOf(false) }
-    var showTopicFilter by remember { mutableStateOf(false) }
-    var selectedTopic by remember { mutableStateOf("All") }
+    var showOrganise by remember { mutableStateOf(false) }
+    var organiseOpen by remember { mutableStateOf(false) }
+    var showDoneMenu by remember { mutableStateOf(false) }
+    var groupForTab by remember { mutableStateOf<String?>(null) }
+    var plusBounds by remember { mutableStateOf<Rect?>(null) }
+    val assistantContext = androidx.compose.ui.platform.LocalContext.current
+    val voice = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { searchQuery = it }
+    }
+    // What the Start Page shows, for its small previews
+    val startFavorites = remember(bookmarks) { bookmarks.filter { it.isFavorite }.take(8) }
+    val startRecents = remember(history) { history.sortedByDescending { it.visitedAt }.distinctBy { it.url }.take(2) }
+    val favoritesTitle = if (groupName == "Tabs") "Favorites" else groupName
     var arrangeOpen by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf(setOf<String>()) }
@@ -197,8 +233,21 @@ fun TabOverviewScreen(
     fun isStart(id: String?) = allTabs.firstOrNull { it.id == id }?.isStartPage == true
     fun canZoom(id: String) = thumbnails[id] != null || isStart(id)
 
+    // A new tab grows out of the + button
+    fun newTab() {
+        if (plusBounds == null) { onNewTab(); return }
+        scope.launch {
+            zoom.snapTo(0f)
+            zoomTab = NEW_TAB
+            zoom.animateTo(1f, zoomSpring)
+            onNewTab()
+        }
+    }
+
     LaunchedEffect(visible) {
         if (!visible) {
+            showSearchBar = false
+            searchQuery = ""
             delay(350)
             zoomTab = null
             cardBounds.clear()
@@ -244,8 +293,9 @@ fun TabOverviewScreen(
             snapshotFlow { pager.settledPage }.drop(1).collect { page ->
                 selecting = false
                 picked = emptySet()
-                showTopicFilter = false
-                selectedTopic = "All"
+                showOrganise = false
+                showSearchBar = false
+                searchQuery = ""
                 if (page != latestStatePage) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (page == 0) onSelectPrivate() else latestGroups.getOrNull(page - 1)?.let { onSelectGroup(it.id) }
@@ -268,17 +318,29 @@ fun TabOverviewScreen(
             }
         }
         val current = tabsFor(pager.currentPage)
-        val groupedTopics = remember(current) { TabTopicCategorizer.groupByTopic(current.filter { !it.isPinned }) }
 
         Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { screen = it.boundsInRoot() }.background(bg)) {
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().backdropSource(chrome), pageSpacing = 16.dp) { page ->
+            // The grid goes soft behind an empty search field and behind a card that is growing
+            val soften = if (zoomTab != null) 14f * zoom.value else if (showSearchBar && searchQuery.isBlank()) 18f else 0f
+            HorizontalPager(
+                state = pager,
+                userScrollEnabled = !showSearchBar,
+                modifier = Modifier.fillMaxSize().backdropSource(chrome).then(if (soften > 0.5f) Modifier.blur(soften.dp) else Modifier),
+                pageSpacing = 16.dp
+            ) { page ->
                 val pageGroup = tabGroups.getOrNull(page - 1)
                 val pageTabs = tabsFor(page)
                 val q = searchQuery.trim().lowercase()
                 val shown = pageTabs.filter { tab ->
-                    (q.isEmpty() || tab.title.lowercase().contains(q) || tab.url.lowercase().contains(q)) &&
-                        (selectedTopic == "All" || TabTopicCategorizer.categorize(tab) == selectedTopic)
+                    q.isEmpty() || tab.title.lowercase().contains(q) || tab.url.lowercase().contains(q)
                 }.sortedByDescending { it.isPinned }
+                // With Organise Tabs on, each topic gets a heading; pinned tabs stay on top
+                val sections: List<Pair<String, List<TabItem>>> =
+                    if (!autoTopics || page == 0 || q.isNotEmpty()) listOf("" to shown)
+                    else listOf("" to shown.filter { it.isPinned }) + shown.filter { !it.isPinned }
+                        .groupBy { TabTopicCategorizer.categorize(it) }.toList()
+                        .sortedWith(compareBy<Pair<String, List<TabItem>>> { it.first == "General" }.thenByDescending { it.second.size })
+                        .map { (topic, list) -> (if (topic == "General") "Other" else topic) to list }
 
                 when {
                     page == 0 && isPrivateMode && isPrivateLocked ->
@@ -298,7 +360,7 @@ fun TabOverviewScreen(
                         contentPadding = PaddingValues(
                             start = 12.dp,
                             end = 12.dp,
-                            top = statusBarTop + (if (showSearchBar) 112.dp else 64.dp),
+                            top = statusBarTop + 64.dp,
                             bottom = navBarBottom + 88.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -314,9 +376,14 @@ fun TabOverviewScreen(
                                 )
                             }
                         }
-                        items(shown, key = { it.id }) { tab ->
+                        sections.forEach { (heading, list) ->
+                        if (heading.isNotEmpty()) item(key = "topic-$heading", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(heading, style = SafariTypography.headline, color = if (page == 0) Color.White else colors.label, modifier = Modifier.animateItem().padding(start = 4.dp))
+                        }
+                        items(list, key = { it.id }) { tab ->
                             val host = BrowserUtils.extractHost(tab.url)
-                            Box {
+                            // Cards slide into the gap a closed tab leaves
+                            Box(Modifier.animateItem(placementSpec = spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold))) {
                                 TabOverviewCard(
                                     tab = tab,
                                     isActive = tab.id == activeTabId,
@@ -332,7 +399,20 @@ fun TabOverviewScreen(
                                     onBounds = { cardBounds[tab.id] = it },
                                     onClose = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onCloseTab(tab.id) },
                                     onTogglePin = { onTogglePin(tab.id) },
-                                    onDuplicate = { onDuplicateTab(tab.id) }
+                                    onDuplicate = { onDuplicateTab(tab.id) },
+                                    groups = if (tab.isPrivate) emptyList() else tabGroups,
+                                    tabCount = allTabs.count { !it.isPrivate && it.groupId == TabItem.DEFAULT_GROUP_ID },
+                                    onSelectTabs = { picked = setOf(tab.id); selecting = true },
+                                    onMoveToGroup = { onMoveTabToGroup(tab.id, it) },
+                                    onNewGroup = { groupForTab = tab.id },
+                                    canCloseOthers = list.size > 1 || sections.sumOf { it.second.size } > 1,
+                                    onCloseOthers = { onCloseOtherTabs(tab.id) },
+                                    onAskAssistant = {
+                                        runCatching {
+                                            assistantContext.startActivity(android.content.Intent(android.content.Intent.ACTION_VOICE_COMMAND).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        }
+                                    },
+                                    startPage = { MiniStartPage(wallpaperId, page == 0, favoritesTitle, startFavorites, startRecents, faviconsByHost) }
                                 )
                                 if (selecting) {
                                     val on = tab.id in picked
@@ -350,6 +430,7 @@ fun TabOverviewScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -373,7 +454,7 @@ fun TabOverviewScreen(
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         LiquidGlassCircleButton(
-                            onClick = { showSearchBar = !showSearchBar; if (!showSearchBar) searchQuery = "" },
+                            onClick = { showSearchBar = !showSearchBar; searchQuery = "" },
                             size = 44.dp,
                             tintColor = if (showSearchBar) colors.accent else null
                         ) {
@@ -385,25 +466,37 @@ fun TabOverviewScreen(
                             exit = fadeOut() + scaleOut(targetScale = 0.4f)
                         ) {
                             Box {
-                                val filtering = selectedTopic != "All"
-                                LiquidGlassCircleButton(
-                                    onClick = { showTopicFilter = true },
-                                    size = 44.dp,
-                                    tintColor = if (filtering) colors.accent else null
-                                ) {
-                                    SafariGlyph(SafariIcon.FilterLines, if (filtering) Color.White else colors.label, size = 20.dp)
+                                LiquidGlassCircleButton(onClick = { organiseOpen = false; showOrganise = true }, size = 44.dp) {
+                                    SafariGlyph(SafariIcon.FilterLines, colors.label, size = 20.dp)
                                 }
-                                IosDropdownMenu(expanded = showTopicFilter, onDismissRequest = { showTopicFilter = false }) {
-                                    MenuHeading("Filter By")
-                                    if (filtering) MenuRow("All Tabs", null) { selectedTopic = "All"; showTopicFilter = false }
-                                    groupedTopics.entries.sortedByDescending { it.value.size }.forEach { (topic, list) ->
-                                        MenuRow("$topic  ${list.size}", if (selectedTopic == topic) SafariIcon.Check else null) {
-                                            selectedTopic = topic
-                                            showTopicFilter = false
+                                IosDropdownMenu(expanded = showOrganise, onDismissRequest = { showOrganise = false }) {
+                                    Column(Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 420f))) {
+                                        DropdownMenuItem(
+                                            leadingIcon = { SafariGlyph(SafariIcon.TabGroups, colors.label, size = 18.dp) },
+                                            text = {
+                                                Column {
+                                                    Text("Organise Tabs", color = colors.label)
+                                                    Text(if (autoTopics) "Automatically" else "Never", style = SafariTypography.caption, color = colors.secondaryLabel)
+                                                }
+                                            },
+                                            trailingIcon = { SafariGlyph(if (organiseOpen) SafariIcon.ChevronDown else SafariIcon.ChevronRight, colors.secondaryLabel, size = 14.dp) },
+                                            onClick = { organiseOpen = !organiseOpen }
+                                        )
+                                        if (organiseOpen) {
+                                            IosDivider()
+                                            DropdownMenuItem(
+                                                leadingIcon = { if (autoTopics) SafariGlyph(SafariIcon.Check, colors.label, size = 18.dp) else Spacer(Modifier.size(18.dp)) },
+                                                text = {
+                                                    Column(Modifier.padding(vertical = 6.dp)) {
+                                                        Text("Automatically Create Topics", color = colors.label)
+                                                        Text("Safari groups related tabs into topics.", style = SafariTypography.caption, color = colors.secondaryLabel)
+                                                    }
+                                                },
+                                                onClick = { onAutoTopics(true); showOrganise = false }
+                                            )
+                                            MenuRow("Never", if (autoTopics) null else SafariIcon.Check) { onAutoTopics(false); showOrganise = false }
                                         }
                                     }
-                                    IosDivider()
-                                    MenuRow("Organize Tabs into Groups", SafariIcon.TabGroups) { showTopicFilter = false; onGroupByTopic() }
                                 }
                             }
                         }
@@ -418,12 +511,12 @@ fun TabOverviewScreen(
                             val dim = if (arrangeOpen) 0.38f else 1f
                             Column(Modifier.alpha(dim)) {
                                 MenuRow("Manage Tab Groups", SafariIcon.TabGroups, enabled = !arrangeOpen) { showMoreMenu = false; onOpenTabGroups() }
-                                MenuRow("Select Tabs", SafariIcon.Check, enabled = !arrangeOpen) { showMoreMenu = false; picked = emptySet(); selecting = true }
+                                MenuRow("Select Tabs", SafariIcon.CheckCircle, enabled = !arrangeOpen) { showMoreMenu = false; picked = emptySet(); selecting = true }
                             }
                             IosDivider()
                             // Opens in place, as the iOS submenu does
                             Column(Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 420f))) {
-                                MenuRow("Arrange Tabs By", if (arrangeOpen) SafariIcon.ChevronDown else SafariIcon.ChevronRight, bold = arrangeOpen) {
+                                MenuRow("Arrange Tabs By", SafariIcon.Sort, bold = arrangeOpen, trailing = if (arrangeOpen) SafariIcon.ChevronDown else SafariIcon.ChevronRight) {
                                     arrangeOpen = !arrangeOpen
                                 }
                                 if (arrangeOpen) {
@@ -432,42 +525,66 @@ fun TabOverviewScreen(
                                 }
                             }
                             if (!arrangeOpen) {
-                                MenuRow("Copy ${pages.size} ${if (pages.size == 1) "Link" else "Links"}", SafariIcon.Copy, enabled = pages.isNotEmpty()) {
+                                MenuRow(if (pages.size == 1) "Copy Link" else "Copy ${pages.size} Links", SafariIcon.Link, enabled = pages.isNotEmpty()) {
                                     showMoreMenu = false
                                     clipboard.setText(androidx.compose.ui.text.AnnotatedString(pages.joinToString("\n") { it.url }))
                                 }
-                                MenuRow("Add Bookmarks for ${pages.size} ${if (pages.size == 1) "Tab" else "Tabs"}", SafariIcon.Book, enabled = pages.isNotEmpty()) {
+                                MenuRow(if (pages.size == 1) "Add Bookmark for Tab" else "Add Bookmarks for ${pages.size} Tabs", SafariIcon.AddBookmark, enabled = pages.isNotEmpty()) {
                                     showMoreMenu = false
                                     onBookmarkTabs(pages)
                                 }
-                                IosDivider()
-                                DropdownMenuItem(
-                                    text = { Text(if (privatePage) "Close All Private Tabs" else "Close All Tabs", color = colors.destructive) },
-                                    onClick = { showMoreMenu = false; onCloseAllTabs() }
-                                )
                             }
                         }
                     }
                 }
 
-                AnimatedVisibility(visible = showSearchBar) {
-                    LiquidGlassSurface(shape = CircleShape, elevation = 6.dp, modifier = Modifier.fillMaxWidth().height(40.dp)) {
+            }
+
+            AnimatedVisibility(
+                visible = showSearchBar,
+                enter = fadeIn(tween(160)) + slideInVertically(spring(dampingRatio = 0.82f, stiffness = 340f)) { it },
+                exit = fadeOut(tween(120)) + slideOutVertically(tween(180)) { it },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                BackHandler { showSearchBar = false; searchQuery = "" }
+                Row(
+                    Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LiquidGlassSurface(shape = CircleShape, elevation = 8.dp, modifier = Modifier.weight(1f).height(44.dp)) {
                         Row(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            SafariGlyph(SafariIcon.Search, colors.secondaryLabel, size = 16.dp)
+                            SafariGlyph(SafariIcon.Search, colors.secondaryLabel, size = 17.dp)
                             Spacer(Modifier.width(8.dp))
                             BasicTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 singleLine = true,
-                                textStyle = SafariTypography.subheadline.copy(color = colors.label),
+                                textStyle = SafariTypography.body.copy(color = onPage),
                                 cursorBrush = SolidColor(colors.accent),
-                                modifier = Modifier.weight(1f),
-                                decorationBox = { inner -> if (searchQuery.isEmpty()) Text("Search Tabs", style = SafariTypography.subheadline, color = colors.tertiaryLabel); inner() }
+                                modifier = Modifier.weight(1f).focusRequester(focus),
+                                decorationBox = { inner -> Box { if (searchQuery.isEmpty()) Text("Search Tabs", style = SafariTypography.body, color = colors.tertiaryLabel); inner() } }
                             )
-                            if (searchQuery.isNotEmpty()) {
-                                SafariGlyph(SafariIcon.CloseCircle, colors.secondaryLabel, size = 16.dp, modifier = Modifier.clickable { searchQuery = "" })
-                            }
+                            SafariGlyph(
+                                if (searchQuery.isEmpty()) SafariIcon.Mic else SafariIcon.CloseCircle,
+                                colors.secondaryLabel,
+                                size = 18.dp,
+                                modifier = Modifier.clickable {
+                                    if (searchQuery.isNotEmpty()) searchQuery = ""
+                                    else runCatching {
+                                        voice.launch(
+                                            android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+                                        )
+                                    }
+                                }
+                            )
                         }
+                    }
+                    LiquidGlassCircleButton(onClick = { showSearchBar = false; searchQuery = "" }, size = 44.dp) {
+                        SafariGlyph(SafariIcon.Close, onPage, size = 20.dp, strokeWidth = 2f)
                     }
                 }
             }
@@ -483,6 +600,7 @@ fun TabOverviewScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .alpha(if (showSearchBar) 0f else 1f)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, bg.copy(0.65f), bg.copy(0.92f))))
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -501,12 +619,13 @@ fun TabOverviewScreen(
                                 modifier = Modifier
                                     .liquidPress(grow = 1.12f)
                                     .size(48.dp)
+                                    .onGloballyPositioned { plusBounds = it.boundsInRoot() }
                                     .combinedClickable(
                                         onClick = {
                                             if (selecting) { selecting = false; picked = emptySet() }
                                             else if (pager.currentPage != statePage) {
                                                 if (privatePage) onSelectPrivate() else group?.let { onSelectGroup(it.id) }
-                                            } else onNewTab()
+                                            } else newTab()
                                         },
                                         onLongClick = {
                                             if (closedTabs.isNotEmpty()) {
@@ -566,21 +685,38 @@ fun TabOverviewScreen(
                         exit = shrinkHorizontally(bud) + scaleOut(targetScale = 0.3f) + fadeOut()
                     ) {
                         Box(Modifier.padding(start = 10.dp)) {
-                            LiquidGlassCircleButton(
-                                onClick = {
-                                    if (selecting) { selecting = false; picked = emptySet() }
-                                    else {
-                                        if (pager.currentPage != statePage) {
-                                            if (privatePage) onSelectPrivate() else group?.let { onSelectGroup(it.id) }
-                                        }
-                                        expand(activeTabId, onDone)
-                                    }
-                                },
-                                size = 48.dp,
+                            LiquidGlassSurface(
+                                shape = CircleShape,
+                                elevation = 12.dp,
                                 tintColor = Color(0xFF0A84FF),
-                                borderColor = Color(0x80FFFFFF)
+                                modifier = Modifier
+                                    .liquidPress(grow = 1.12f)
+                                    .size(48.dp)
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (selecting) { selecting = false; picked = emptySet() }
+                                            else {
+                                                if (pager.currentPage != statePage) {
+                                                    if (privatePage) onSelectPrivate() else group?.let { onSelectGroup(it.id) }
+                                                }
+                                                expand(activeTabId, onDone)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            showDoneMenu = true
+                                        }
+                                    )
                             ) {
-                                SafariGlyph(SafariIcon.Check, Color.White, size = 22.dp, strokeWidth = 2.4f)
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    SafariGlyph(SafariIcon.Check, Color.White, size = 22.dp, strokeWidth = 2.4f)
+                                }
+                            }
+                            IosDropdownMenu(expanded = showDoneMenu, onDismissRequest = { showDoneMenu = false }) {
+                                MenuRow(if (privatePage) "Close All Private Tabs" else "Close All ${current.size} Tabs", SafariIcon.Close, tint = colors.destructive) {
+                                    showDoneMenu = false
+                                    onCloseAllTabs()
+                                }
                             }
                         }
                     }
@@ -590,8 +726,8 @@ fun TabOverviewScreen(
 
             val zooming = zoomTab
             val picture = zooming?.let { thumbnails[it] }
-            val card = zooming?.let { cardBounds[it] }
-            val drawStart = zooming != null && picture == null && isStart(zooming)
+            val card = zooming?.let { if (it == NEW_TAB) plusBounds else cardBounds[it] }
+            val drawStart = zooming != null && picture == null && (zooming == NEW_TAB || isStart(zooming))
             if (((picture != null && !picture.isRecycled) || drawStart) && screen.width > 0f) {
                 val density = LocalDensity.current
                 val t = zoom.value
@@ -615,7 +751,86 @@ fun TabOverviewScreen(
                         modifier = flying
                     )
                 } else {
-                    Box(flying) { SafariWallpaperBackground(wallpaperId = wallpaperId, isPrivate = isPrivateMode) }
+                    Box(flying) { MiniStartPage(wallpaperId, isPrivateMode, favoritesTitle, startFavorites, startRecents, faviconsByHost) }
+                }
+            }
+            groupForTab?.let { id ->
+                var name by remember(id) { mutableStateOf("") }
+                IosAlertDialog(
+                    title = "New Tab Group",
+                    message = "Enter a name for this group.",
+                    confirmText = "Save",
+                    onConfirm = { onNewGroupWithTab(name, id); groupForTab = null },
+                    onDismiss = { groupForTab = null },
+                    customContent = {
+                        BasicTextField(
+                            name, { name = it }, singleLine = true,
+                            textStyle = SafariTypography.body.copy(color = colors.label),
+                            cursorBrush = SolidColor(colors.accent),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.pillBackground).padding(12.dp)
+                        )
+                    }
+                )
+            }
+        }
+    }
+}
+
+private const val NEW_TAB = "new-tab"
+
+/** The Start Page drawn small, for tab cards and for a tab that is opening. */
+@Composable
+private fun MiniStartPage(
+    wallpaperId: String,
+    isPrivate: Boolean,
+    title: String,
+    favorites: List<BookmarkItem>,
+    recents: List<HistoryItem>,
+    favicons: Map<String, Bitmap>
+) {
+    val colors = SafariTheme.colors
+    val ink = if (isPrivate || wallpaperId == "obsidian") Color.White else colors.label
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        SafariWallpaperBackground(wallpaperId = wallpaperId, isPrivate = isPrivate)
+        // Laid out at phone width and then shrunk as one piece, so it stays in proportion
+        val scale = maxWidth / 390.dp
+        Column(
+            Modifier
+                .wrapContentSize(Alignment.TopStart, unbounded = true)
+                .requiredSize(390.dp, 620.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
+                .padding(horizontal = 16.dp, vertical = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (isPrivate) {
+                Text("Private Browsing", style = SafariTypography.title2, color = ink)
+                return@Column
+            }
+            Text(title, style = SafariTypography.title2, color = ink)
+            favorites.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth()) {
+                    row.forEach { item ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            FavoriteTile(item.title, item.url, favicons[BrowserUtils.extractHost(item.url)], 66.dp)
+                            Spacer(Modifier.height(6.dp))
+                            Text(item.title, style = SafariTypography.caption, color = ink, maxLines = 1)
+                        }
+                    }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            if (recents.isNotEmpty()) {
+                Text("Recently Viewed", style = SafariTypography.title2, color = ink)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    recents.forEach { item ->
+                        Column(
+                            Modifier.weight(1f).height(140.dp).clip(RoundedCornerShape(20.dp)).background(colors.cardBackground).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SiteMonogramAvatar(title = item.title, url = item.url, size = 30.dp, cornerRadius = 8.dp, favicon = favicons[BrowserUtils.extractHost(item.url)])
+                            Text(item.title, style = SafariTypography.subheadline, color = colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
         }
@@ -742,12 +957,21 @@ private fun MenuHeading(text: String) {
 }
 
 @Composable
-private fun MenuRow(label: String, icon: SafariIcon?, enabled: Boolean = true, bold: Boolean = false, onClick: () -> Unit) {
+private fun MenuRow(
+    label: String,
+    icon: SafariIcon?,
+    enabled: Boolean = true,
+    bold: Boolean = false,
+    tint: Color? = null,
+    trailing: SafariIcon? = null,
+    onClick: () -> Unit
+) {
     val colors = SafariTheme.colors
     DropdownMenuItem(
         enabled = enabled,
-        leadingIcon = { if (icon != null) SafariGlyph(icon, colors.label, size = 18.dp) else Spacer(Modifier.size(18.dp)) },
-        text = { Text(label, color = colors.label, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal) },
+        leadingIcon = { if (icon != null) SafariGlyph(icon, tint ?: colors.label, size = 18.dp) else Spacer(Modifier.size(18.dp)) },
+        trailingIcon = trailing?.let { { SafariGlyph(it, colors.secondaryLabel, size = 14.dp) } },
+        text = { Text(label, color = tint ?: colors.label, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal) },
         onClick = onClick
     )
 }
@@ -786,11 +1010,21 @@ private fun TabOverviewCard(
     onBounds: (Rect) -> Unit,
     onClose: () -> Unit,
     onTogglePin: () -> Unit,
-    onDuplicate: () -> Unit
+    onDuplicate: () -> Unit,
+    groups: List<TabGroup>,
+    tabCount: Int,
+    onSelectTabs: () -> Unit,
+    onMoveToGroup: (String) -> Unit,
+    onNewGroup: () -> Unit,
+    canCloseOthers: Boolean,
+    onCloseOthers: () -> Unit,
+    onAskAssistant: () -> Unit,
+    startPage: @Composable () -> Unit
 ) {
     val colors = SafariTheme.colors
     var dragX by remember { mutableFloatStateOf(0f) }
     var showMenu by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
     val animX by animateFloatAsState(dragX, SafariMotion.snappySpring, label = "tabCardDrag")
     val cardAlpha = (1f - (abs(animX) / 480f)).coerceIn(0.2f, 1f)
 
@@ -823,7 +1057,7 @@ private fun TabOverviewCard(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = androidx.compose.foundation.LocalIndication.current,
                     onClick = onSelect,
-                    onLongClick = { showMenu = true }
+                    onLongClick = { moving = false; showMenu = true }
                 ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -842,14 +1076,7 @@ private fun TabOverviewCard(
                     }
             ) {
                 if (tab.isStartPage) {
-                    Box(Modifier.fillMaxSize()) {
-                        SafariWallpaperBackground(wallpaperId = wallpaperId, isPrivate = isPrivateMode)
-                        Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                            SafariGlyph(if (isPrivateMode) SafariIcon.PrivateMask else SafariIcon.Grid3x3, if (isPrivateMode) Color.White else colors.accent, size = 30.dp)
-                            Spacer(Modifier.height(6.dp))
-                            Text(if (isPrivateMode) "Private" else "Start Page", style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold), color = if (isPrivateMode || wallpaperId == "obsidian") Color.White else colors.label)
-                        }
-                    }
+                    startPage()
                 } else if (thumbnail != null && !thumbnail.isRecycled) {
                     Image(bitmap = thumbnail.asImageBitmap(), contentDescription = tab.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 } else {
@@ -875,7 +1102,8 @@ private fun TabOverviewCard(
             }
             Spacer(Modifier.height(7.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
-                SiteMonogramAvatar(title = tab.title, url = tab.url, size = 16.dp, cornerRadius = 4.dp, favicon = favicon)
+                if (tab.isStartPage) SafariGlyph(SafariIcon.Grid3x3, colors.label, size = 13.dp)
+                else SiteMonogramAvatar(title = tab.title, url = tab.url, size = 16.dp, cornerRadius = 4.dp, favicon = favicon)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = if (tab.isStartPage) "Start Page" else tab.title,
@@ -887,9 +1115,32 @@ private fun TabOverviewCard(
             }
         }
         IosDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(text = { Text(if (tab.isPinned) "Unpin Tab" else "Pin Tab", color = colors.label) }, onClick = { showMenu = false; onTogglePin() })
-            DropdownMenuItem(text = { Text("Duplicate Tab", color = colors.label) }, onClick = { showMenu = false; onDuplicate() })
-            DropdownMenuItem(text = { Text("Close Tab", color = colors.destructive) }, onClick = { showMenu = false; onClose() })
+            fun pick(action: () -> Unit): () -> Unit = { showMenu = false; action() }
+            Column(Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 420f))) {
+                if (moving) {
+                    // The submenu takes over the menu, under its own header
+                    MenuRow("Move Tab", SafariIcon.ArrowRight, bold = true, trailing = SafariIcon.ChevronDown) { moving = false }
+                    IosDivider()
+                    groups.forEach { group ->
+                        val label = if (group.isBuiltIn) "$tabCount ${if (tabCount == 1) "Tab" else "Tabs"}" else group.name
+                        MenuRow(label, if (group.id == tab.groupId) SafariIcon.Check else SafariIcon.TabGroups, onClick = pick { if (group.id != tab.groupId) onMoveToGroup(group.id) })
+                    }
+                    IosDivider()
+                    MenuRow("New Tab Group", SafariIcon.PlusSquare, onClick = pick(onNewGroup))
+                } else {
+                    if (!tab.isStartPage) MenuRow(if (tab.isPinned) "Unpin Tab" else "Pin Tab", SafariIcon.Pin, onClick = pick(onTogglePin))
+                    MenuRow("Duplicate Tab", SafariIcon.PlusSquare, onClick = pick(onDuplicate))
+                    MenuRow("Select Tabs", SafariIcon.CheckCircle, onClick = pick(onSelectTabs))
+                    if (groups.isNotEmpty()) MenuRow("Move Tab", SafariIcon.ArrowRight, trailing = SafariIcon.ChevronRight) { moving = true }
+                    MenuRow("Close Tab", SafariIcon.Close, tint = colors.destructive, onClick = pick(onClose))
+                    if (canCloseOthers) {
+                        IosDivider()
+                        MenuRow("Close Other Tabs", SafariIcon.Close, tint = colors.destructive, onClick = pick(onCloseOthers))
+                    }
+                    IosDivider()
+                    MenuRow("Ask Assistant", SafariIcon.Assistant, onClick = pick(onAskAssistant))
+                }
+            }
         }
     }
 }

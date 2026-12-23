@@ -41,7 +41,8 @@ enum class SafariIcon {
     ShareArrowBox, Sidebar, Key, ArrowUpRight, Sliders,
     FilterLines, VerticalTabs, MoonStars, ShieldBan,
     MenuBarsLeft, Grid3x3, ArrowDownLeftCircle, BookmarkRibbon, Bell, Puzzle,
-    Assistant, PlusSquare, ShieldHalf, ReportBubble, FindDoc, HalfCircle, Shrink
+    Assistant, PlusSquare, ShieldHalf, ReportBubble, FindDoc, HalfCircle, Shrink,
+    CheckCircle, ArrowRight, Link
 }
 
 @Composable
@@ -584,6 +585,22 @@ private fun DrawScope.drawGlyph(
             drawPath(tri, c, style = stroke)
             drawLine(c, p(0.50f, 0.40f), p(0.50f, 0.60f), strokeWidth = sw, cap = StrokeCap.Round)
             drawCircle(c, radius = x(0.035f), center = p(0.50f, 0.70f))
+        }
+        SafariIcon.CheckCircle -> {
+            drawCircle(c, radius = x(0.38f), center = p(0.5f, 0.5f), style = stroke)
+            drawPath(Path().apply { moveTo(x(0.33f), y(0.51f)); lineTo(x(0.45f), y(0.63f)); lineTo(x(0.68f), y(0.38f)) }, c, style = stroke)
+        }
+        SafariIcon.ArrowRight -> {
+            drawLine(c, p(0.16f, 0.50f), p(0.82f, 0.50f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawPath(Path().apply { moveTo(x(0.58f), y(0.26f)); lineTo(x(0.83f), y(0.50f)); lineTo(x(0.58f), y(0.74f)) }, c, style = stroke)
+        }
+        SafariIcon.Link -> {
+            // Two open rings hooked through each other on the diagonal
+            rotate(-45f, p(0.5f, 0.5f)) {
+                val ring = CornerRadius(x(0.15f), x(0.15f))
+                drawRoundRect(c, topLeft = p(0.08f, 0.36f), size = Size(x(0.50f), y(0.28f)), cornerRadius = ring, style = stroke)
+                drawRoundRect(c, topLeft = p(0.42f, 0.36f), size = Size(x(0.50f), y(0.28f)), cornerRadius = ring, style = stroke)
+            }
         }
         SafariIcon.Sort -> {
             drawLine(c, p(0.32f, 0.22f), p(0.32f, 0.78f), strokeWidth = sw, cap = StrokeCap.Round)

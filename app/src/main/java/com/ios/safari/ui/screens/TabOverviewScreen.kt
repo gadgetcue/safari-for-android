@@ -1,5 +1,6 @@
 package com.ios.safari.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import com.ios.safari.ui.components.IosAlertDialog
 import com.ios.safari.ui.components.FavoriteTile
 import com.ios.safari.data.HistoryItem
@@ -239,7 +240,7 @@ fun TabOverviewScreen(
         scope.launch {
             zoom.snapTo(0f)
             zoomTab = NEW_TAB
-            zoom.animateTo(1f, zoomSpring)
+            zoom.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 380f))
             onNewTab()
         }
     }
@@ -383,7 +384,7 @@ fun TabOverviewScreen(
                         items(list, key = { it.id }) { tab ->
                             val host = BrowserUtils.extractHost(tab.url)
                             // Cards slide into the gap a closed tab leaves
-                            Box(Modifier.animateItem(placementSpec = spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold))) {
+                            Box(Modifier.animateItem(fadeOutSpec = tween(110), placementSpec = spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold))) {
                                 TabOverviewCard(
                                     tab = tab,
                                     isActive = tab.id == activeTabId,
@@ -726,7 +727,7 @@ fun TabOverviewScreen(
 
             val zooming = zoomTab
             val picture = zooming?.let { thumbnails[it] }
-            val card = zooming?.let { if (it == NEW_TAB) plusBounds else cardBounds[it] }
+            val card = zooming?.let { if (it == NEW_TAB) nextSlot(cardBounds.values, screen) ?: plusBounds else cardBounds[it] }
             val drawStart = zooming != null && picture == null && (zooming == NEW_TAB || isStart(zooming))
             if (((picture != null && !picture.isRecycled) || drawStart) && screen.width > 0f) {
                 val density = LocalDensity.current
@@ -778,6 +779,16 @@ fun TabOverviewScreen(
 
 private const val NEW_TAB = "new-tab"
 
+/** Where the card after the last visible one will sit, or null if that is off the screen. */
+private fun nextSlot(cards: Collection<Rect>, screen: Rect): Rect? {
+    val last = cards.maxByOrNull { it.top * 10_000f + it.left } ?: return null
+    val left = cards.minOf { it.left }
+    val gap = last.width * 0.06f
+    val slot = if (last.left - left < last.width / 2) last.translate(last.width + gap, 0f)
+    else last.translate(left - last.left, last.height * 1.14f)
+    return slot.takeIf { it.top < screen.bottom - it.height / 2 }
+}
+
 /** The Start Page drawn small, for tab cards and for a tab that is opening. */
 @Composable
 private fun MiniStartPage(
@@ -790,28 +801,42 @@ private fun MiniStartPage(
 ) {
     val colors = SafariTheme.colors
     val ink = if (isPrivate || wallpaperId == "obsidian") Color.White else colors.label
+    // Same sizes and places as the real Start Page, so a growing tab turns into it without a jump
+    val screenDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         SafariWallpaperBackground(wallpaperId = wallpaperId, isPrivate = isPrivate)
         // Laid out at phone width and then shrunk as one piece, so it stays in proportion
-        val scale = maxWidth / 390.dp
+        val scale = maxWidth / screenDp
         Column(
             Modifier
                 .wrapContentSize(Alignment.TopStart, unbounded = true)
-                .requiredSize(390.dp, 620.dp)
+                .requiredSize(screenDp, screenDp * 2.2f)
                 .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
-                .padding(horizontal = 16.dp, vertical = 40.dp),
+                .padding(start = 16.dp, end = 16.dp, top = statusBar + 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (isPrivate) {
                 Text("Private Browsing", style = SafariTypography.title2, color = ink)
                 return@Column
             }
+            Row(
+                Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(colors.pillBackground).padding(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(SafariIcon.Grid3x3, SafariIcon.Book, SafariIcon.Glasses, SafariIcon.Clock).forEachIndexed { i, icon ->
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(if (i == 0) Color.White.copy(alpha = if (colors.isDark) 0.26f else 0.8f) else Color.Transparent),
+                        contentAlignment = Alignment.Center
+                    ) { SafariGlyph(icon, ink, size = 19.dp) }
+                }
+            }
             Text(title, style = SafariTypography.title2, color = ink)
             favorites.chunked(4).forEach { row ->
                 Row(Modifier.fillMaxWidth()) {
                     row.forEach { item ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            FavoriteTile(item.title, item.url, favicons[BrowserUtils.extractHost(item.url)], 66.dp)
+                            FavoriteTile(item.title, item.url, favicons[BrowserUtils.extractHost(item.url)], 62.dp)
                             Spacer(Modifier.height(6.dp))
                             Text(item.title, style = SafariTypography.caption, color = ink, maxLines = 1)
                         }
@@ -1030,7 +1055,6 @@ private fun TabOverviewCard(
 
     Box(
         modifier = Modifier
-            .liquidPress(grow = 1.03f)
             .offset { IntOffset(animX.roundToInt(), 0) }
             .alpha(cardAlpha)
             .graphicsLayer { rotationZ = (animX / 55f).coerceIn(-6f, 6f) }

@@ -6,11 +6,11 @@ A browser for Android that recreates the look and feel of Safari on iOS 27.3, bu
 
 > **Unofficial project.** It is not made by, endorsed by or affiliated with Apple. "Safari", "iOS" and "iCloud" are trademarks of Apple Inc. The icons and symbols here are drawn for this project.
 
-[**Download Safari 0.9.1 (APK)**](releases/Safari-0.9.1.apk?raw=true)
+[**Download Safari 0.9.2 (APK)**](releases/Safari-0.9.2.apk?raw=true)
 
 The package is `com.safari.browser`. It installs as a separate app from earlier builds, so their data does not carry over.
 
-SHA-256: `87eea7d93f75b549960d621fe643a161553934ccdc42dafd4046cc19fdce0fb6`
+SHA-256: `a3bece04e9f3fd77e6fbc8a645d6e4b57b17b270dc94c3db296e90a74da4af2e`
 
 ![Light mode](docs/screenshots/mockup-light.png)
 ![Dark mode](docs/screenshots/mockup-dark.png)

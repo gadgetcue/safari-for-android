@@ -67,7 +67,7 @@ fun GlassPlate(source: View, tint: Color, cornerRadiusDp: Float, modifier: Modif
             glass.cornerRadius = cornerRadiusDp * density
             glass.glassTint = tint.toArgb()
             // Frosted: heavy blur and no lensing. Liquid: the library's lens with enough blur to be seen
-            glass.blurAmount = if (frosted) 0.5f else 0.28f
+            glass.blurAmount = if (frosted) 0.6f else 0.46f
             glass.refractionHeight = if (frosted) 0f else 160f
         }
     )
@@ -99,8 +99,8 @@ fun Modifier.liquidPress(enabled: Boolean = true, grow: Float = 1.07f): Modifier
                     val moved = change.position - down.position
                     scope.launch { pull.snapTo(Offset(rubberBand(moved.x, limit), rubberBand(moved.y, limit))) }
                 } while (change.pressed)
-                scope.launch { press.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 320f)) }
-                scope.launch { pull.animateTo(Offset.Zero, spring(dampingRatio = 0.5f, stiffness = 300f)) }
+                scope.launch { press.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 380f)) }
+                scope.launch { pull.animateTo(Offset.Zero, spring(dampingRatio = 0.82f, stiffness = 360f)) }
             }
         }
         .graphicsLayer {

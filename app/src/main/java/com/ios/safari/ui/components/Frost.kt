@@ -95,9 +95,9 @@ fun Modifier.backdropBlur(source: Backdrop? = LocalBackdrop.current): Modifier {
                 }
                 val radius = 30.dp.toPx()
                 blurred.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
-                // Colours behind the glass come through richer, as they do on iOS
+                // Kept at the page's own strength; the tint above keeps pop-ups neutral
                 blurred.colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
-                    androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(1.6f) }
+                    androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(1.0f) }
                 )
                 drawLayer(blurred)
             }
@@ -107,12 +107,11 @@ fun Modifier.backdropBlur(source: Backdrop? = LocalBackdrop.current): Modifier {
 /** A pop-up springs open and then gives and stretches towards the finger, like liquid glass. */
 @Composable
 fun Modifier.liquidPopup(): Modifier {
-    val open = remember { Animatable(0.86f) }
-    LaunchedEffect(Unit) { open.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f)) }
+    val open = remember { Animatable(0.9f) }
+    LaunchedEffect(Unit) { open.animateTo(1f, spring(dampingRatio = 0.84f, stiffness = 420f)) }
     return this
         .graphicsLayer {
             scaleX = open.value
             scaleY = open.value
         }
-        .liquidPress(grow = 1.015f)
 }

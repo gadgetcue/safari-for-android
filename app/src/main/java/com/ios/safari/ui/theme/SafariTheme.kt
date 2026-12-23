@@ -185,7 +185,7 @@ object SafariMotion {
     val mediumFade = tween<Float>(durationMillis = 240)
 
     val bouncyPress = spring<Float>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
+        dampingRatio = 0.82f,
         stiffness = Spring.StiffnessMedium
     )
 }
@@ -282,9 +282,9 @@ fun PageTint(pageColor: Color?, content: @Composable () -> Unit) {
 /** The app's own colours. Page tinting of the bars does not reach pop-ups through this. */
 val LocalAppColors = androidx.compose.runtime.compositionLocalOf<SafariColors?> { null }
 
-/** The one glass every pop-up is tinted with, measured from Safari: smoked in dark, milky in light. */
+/** The one glass every menu and alert is tinted with: neutral, so only a hint of the page shows. */
 val SafariColors.popupTint: Color
-    get() = if (isDark) Color(0x8C141418) else Color(0xB3F6F6F8)
+    get() = if (isDark) Color(0xC7232325) else Color(0xD6F6F6F8)
 
 @Composable
 fun ProvideSafariTheme(

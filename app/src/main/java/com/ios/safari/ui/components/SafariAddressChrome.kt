@@ -494,7 +494,7 @@ fun SafariAddressChrome(
                                             SafariGlyph(
                                                 icon = if (isLoading) SafariIcon.Stop else SafariIcon.Reload,
                                                 tint = colors.label,
-                                                size = 16.dp
+                                                size = 19.dp
                                             )
                                         }
                                     }

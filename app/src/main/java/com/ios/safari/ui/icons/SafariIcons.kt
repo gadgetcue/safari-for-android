@@ -256,14 +256,13 @@ private fun DrawScope.drawGlyph(
             drawLine(c, p(0.64f, 0.36f), p(0.36f, 0.64f), strokeWidth = sw * 0.9f, cap = StrokeCap.Round)
         }
         SafariIcon.Reload -> {
-            // arrow.clockwise: three quarters of a ring from the right round to the top, head pointing on
-            drawArc(c, startAngle = -5f, sweepAngle = 275f, useCenter = false, topLeft = p(0.19f, 0.22f), size = Size(x(0.62f), y(0.62f)), style = stroke)
-            val tip = Path().apply {
-                moveTo(x(0.49f), y(0.08f))
-                lineTo(x(0.64f), y(0.22f))
-                lineTo(x(0.49f), y(0.36f))
-            }
-            drawPath(tip, c, style = stroke)
+            // As in Safari: the ring runs from three o'clock round to the top, where a chevron points on
+            drawArc(c, startAngle = 0f, sweepAngle = 270f, useCenter = false, topLeft = p(0.14f, 0.19f), size = Size(x(0.72f), y(0.72f)), style = stroke)
+            drawPath(Path().apply {
+                moveTo(x(0.47f), y(0.015f))
+                lineTo(x(0.68f), y(0.19f))
+                lineTo(x(0.47f), y(0.375f))
+            }, c, style = stroke)
         }
         SafariIcon.Stop -> {
             drawLine(c, p(0.28f, 0.28f), p(0.72f, 0.72f), strokeWidth = sw, cap = StrokeCap.Round)

@@ -189,7 +189,6 @@ fun FloatingPageMenuPopover(
                 tintColor = colors.popupTint,
                 modifier = Modifier
                     .graphicsLayer { scaleX = width; scaleY = height; transformOrigin = origin }
-                    .liquidPress(grow = 1.015f)
                     .width(250.dp)
                     .heightIn(max = 520.dp)
                     .clickable(

@@ -148,7 +148,7 @@ fun LiquidGlassSurface(
             // The library draws refraction, blur and highlights; keep the tint light so they show
             GlassPlate(
                 source = source,
-                tint = base.copy(alpha = if (frosted) (base.alpha + 0.2f).coerceIn(0.4f, 0.75f) else (base.alpha * 0.6f).coerceIn(0.12f, 0.62f)),
+                tint = base.copy(alpha = if (frosted) (base.alpha + 0.2f).coerceIn(0.4f, 0.75f) else (base.alpha * 0.75f).coerceIn(0.32f, 0.68f)),
                 cornerRadiusDp = corner,
                 modifier = Modifier.matchParentSize()
             )
@@ -207,10 +207,15 @@ fun Modifier.iosBounceClick(
         animationSpec = SafariMotion.bouncyPress,
         label = "iosBounce"
     )
+    // Rows of text only highlight, as on iOS. Small round controls still give under the finger.
+    var small by remember { mutableStateOf(false) }
+    val limit = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.roundToPx() }
     return this
+        .onSizeChanged { small = it.width <= limit }
         .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+            val shown = if (small) scale else 1f
+            scaleX = shown
+            scaleY = shown
         }
         .clickable(
             enabled = enabled,
@@ -504,8 +509,8 @@ fun IosBottomSheetOverlay(
                     .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtLeast(0)) }
                     .shadow(28.dp, RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
                     .clip(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
-                    .backdropBlur()
-                    .background(backgroundColor ?: if (LocalBackdrop.current != null) colors.popupTint else colors.groupedBackground)
+                    // Full sheets are solid in Safari: no page colour shows through them
+                    .background(backgroundColor ?: colors.groupedBackground)
                     .border(
                         0.8.dp,
                         Brush.verticalGradient(listOf(colors.glassInnerHighlight, colors.glassBorder)),

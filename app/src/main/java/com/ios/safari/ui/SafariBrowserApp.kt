@@ -815,7 +815,8 @@ fun SafariBrowserApp(
                     history = state.history,
                     onBookmarkTabs = { controller.bookmarkTabs(it) },
                     onCloseTab = { controller.closeTab(it) },
-                    onNewTab = { controller.openNewTab() },
+                    // Already grown into place by the overview, so the page does not rise a second time
+                    onNewTab = { knownTabs.add(controller.openNewTab().id) },
                     onDone = { controller.showTabOverview = false },
                     onSelectPrivate = { controller.switchToPrivateMode(true) },
                     onSelectGroup = { controller.selectTabGroup(it) },

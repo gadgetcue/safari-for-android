@@ -56,7 +56,8 @@ fun GlassPlate(source: View, tint: Color, cornerRadiusDp: Float, modifier: Modif
             PassiveGlassView(context).apply {
                 enablePressEffect = false
                 collectFrameStats = false
-                enableSensorHighlight = true
+                // The app draws its own even rim; a highlight that leans with the phone made circles look lopsided
+                enableSensorHighlight = false
                 // The pre-lens fallback for colour fringing fails to compile on some renderers and throws while drawing
                 enableChromaticAberration = false
                 enableDynamicBackground = true

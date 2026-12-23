@@ -1,5 +1,7 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.draw.drawWithCache
@@ -103,6 +105,19 @@ import com.ios.safari.ui.theme.SafariTypography
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** Dark glass has a black line round its sides. It goes outside the glass, which keeps its full width. */
+private fun Modifier.toolbarShadowLine(shape: Shape): Modifier = drawWithCache {
+    val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+    val brush = Brush.verticalGradient(
+        0f to Color.Transparent, 0.15f to Color.Black.copy(alpha = 0.15f), 0.5f to Color.Black.copy(alpha = 0.45f),
+        0.85f to Color.Black.copy(alpha = 0.15f), 1f to Color.Transparent
+    )
+    val width = 1.2.dp.toPx()
+    onDrawBehind {
+        clipPath(path, ClipOp.Difference) { drawPath(path, brush, style = Stroke(width)) }
+    }
+}
+
 /**
  * The edge of Safari's toolbar glass, measured from iOS 27.3. Dark: light catches the top and bottom
  * and a black line closes the sides. Light: a grey line, strongest at the sides, faint top and bottom.
@@ -117,15 +132,17 @@ private fun Modifier.toolbarRim(shape: Shape, dark: Boolean): Modifier = drawWit
     val outline = shape.createOutline(size, layoutDirection, this)
     val path = Path().apply { addOutline(outline) }
     val line = 0.67.dp.toPx()
-    val shine = vertical(Color.White, 0.34f, 0.11f, 0.03f, 0f)
-    val edge = if (dark) vertical(Color.Black, 0f, 0.22f, 0.7f, 0.9f) else vertical(Color.Black, 0.11f, 0.2f, 0.28f, 0.31f)
+    // The faint light down the sides closes the circle, so a round button never looks flattened
+    val shine = vertical(Color.White, 0.3f, 0.15f, 0.1f, 0.09f)
+    val edge = vertical(Color.Black, 0.11f, 0.2f, 0.28f, 0.31f)
     onDrawBehind {
         // Half of each stroke falls outside the clipped shape, so widths are doubled
         if (dark) {
-            drawPath(path, shine, alpha = 0.45f, style = Stroke(line * 5f))
-            drawPath(path, shine, style = Stroke(line * 3f))
+            drawPath(path, shine, alpha = 0.35f, style = Stroke(line * 4f))
+            drawPath(path, shine, style = Stroke(line * 2f))
+        } else {
+            drawPath(path, edge, style = Stroke(line * 2f))
         }
-        drawPath(path, edge, style = Stroke(line * 2f))
     }
 }
 
@@ -165,6 +182,7 @@ fun LiquidGlassSurface(
 
     Box(
         modifier = modifier
+            .then(if (bars && colors.isDark) Modifier.toolbarShadowLine(shape) else Modifier)
             .shadow(
                 elevation = elevation,
                 shape = shape,

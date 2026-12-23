@@ -147,6 +147,7 @@ fun SafariAddressChrome(
     onOpenInput: (String) -> Unit = {},
     onMoveToGroup: (String) -> Unit = {},
     onDownloadButtonPlaced: (Offset) -> Unit = {},
+    tabsMenu: TabsMenuModel? = null,
     onTabDrag: (distance: Float) -> Unit,
     onTabDragEnd: (distance: Float) -> Unit,
     onSwipeUpOverview: () -> Unit,
@@ -171,7 +172,7 @@ fun SafariAddressChrome(
 
     val animatedDragX by animateFloatAsState(dragX, SafariMotion.snappySpring, label = "pillDragX")
     val pillHeight by animateDpAsState(
-        targetValue = if (isCompacted) 32.dp else 48.dp,
+        targetValue = if (isCompacted) 30.dp else 48.dp,
         animationSpec = SafariMotion.iosSpring(dampingRatio = 0.78f, stiffness = 400f),
         label = "pillHeight"
     )
@@ -185,11 +186,6 @@ fun SafariAddressChrome(
         animationSpec = SafariMotion.iosSpring(dampingRatio = 0.78f, stiffness = 400f),
         label = "sideBubbleWidth"
     )
-    val pillHorizontalPad by animateDpAsState(
-        targetValue = if (isCompacted) 72.dp else if (isCompactLayout) 14.dp else 16.dp,
-        animationSpec = SafariMotion.iosSpring(dampingRatio = 0.78f, stiffness = 380f),
-        label = "pillHPad"
-    )
     val animatedProgress by animateFloatAsState(
         targetValue = if (isLoading) progress.coerceIn(0.06f, 0.98f) else 0f,
         animationSpec = SafariMotion.snappySpring,
@@ -198,6 +194,27 @@ fun SafariAddressChrome(
 
     val domainText = if (tab.isStartPage) "Search or enter website" else BrowserUtils.formatDisplayDomain(tab.url)
     val isSecure = !tab.isStartPage && BrowserUtils.isSecureUrl(tab.url)
+
+    // Scrolled down, iOS shrinks the bar to a capsule that only just holds the site's name
+    val compactStyle = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    val compactWidth = remember(domainText, isSecure, density) {
+        val text = with(density) { measurer.measure(domainText, compactStyle, maxLines = 1).size.width.toDp() }
+        (text + if (isSecure) 36.dp else 50.dp).coerceIn(96.dp, 230.dp)
+    }
+    val pillHorizontalPad by animateDpAsState(
+        targetValue = if (isCompacted) ((screenWidth - compactWidth) / 2).coerceAtLeast(16.dp) else if (isCompactLayout) 14.dp else 16.dp,
+        animationSpec = SafariMotion.iosSpring(dampingRatio = 0.8f, stiffness = 360f),
+        label = "pillHPad"
+    )
+    // and it drops towards the bottom edge
+    val edgePad by animateDpAsState(
+        targetValue = if (isCompacted) 1.dp else 12.dp,
+        animationSpec = SafariMotion.iosSpring(dampingRatio = 0.8f, stiffness = 360f),
+        label = "pillEdge"
+    )
 
     // Ultra-subtle ColorOS 17 progressive scroll-edge mist (NO solid opaque slab!)
     Box(
@@ -208,7 +225,7 @@ fun SafariAddressChrome(
             }
             .padding(
                 top = if (isTopLayout) 6.dp else 0.dp,
-                bottom = if (isTopLayout) 6.dp else 12.dp
+                bottom = if (isTopLayout) 6.dp else edgePad
             )
     ) {
         Column(
@@ -333,22 +350,20 @@ fun SafariAddressChrome(
                             )
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            IosDropdownMenu(expanded = showAddressMenu, onDismissRequest = { showAddressMenu = false }) {
-                                fun item(label: String, action: () -> Unit): @Composable () -> Unit = {
-                                    DropdownMenuItem(text = { Text(label, color = colors.label) }, onClick = { showAddressMenu = false; action() })
-                                }
-                                if (!tab.isStartPage) {
-                                    item("Copy") { clipboard.setText(androidx.compose.ui.text.AnnotatedString(tab.url)) }()
-                                    item("Share", onShare)()
-                                }
-                                item("Paste and Go") { clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(onOpenInput) }()
-                                item("Voice Search", onVoiceSearch)()
-                                if (!tab.isPrivate) {
-                                    tabGroups.filter { it.id != tab.groupId }.forEach { group ->
-                                        item("Move to ${group.name}") { onMoveToGroup(group.id) }()
+                            AddressMenu(
+                                expanded = showAddressMenu,
+                                onDismiss = { showAddressMenu = false },
+                                model = tabsMenu,
+                                pageActions = buildList {
+                                    if (!tab.isStartPage) {
+                                        add("Copy" to { clipboard.setText(androidx.compose.ui.text.AnnotatedString(tab.url)) })
+                                        add("Share" to onShare)
                                     }
-                                }
-                            }
+                                    val copied = if (showAddressMenu) clipboard.getText()?.text?.trim().orEmpty() else ""
+                                    if (copied.isNotEmpty()) add("Paste and Go" to { onOpenInput(copied) })
+                                },
+                                onVoiceSearch = onVoiceSearch
+                            )
                             Row(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -417,7 +432,7 @@ fun SafariAddressChrome(
                                     Text(
                                         text = domainText,
                                         style = if (isCompacted) {
-                                            SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                            compactStyle
                                         } else {
                                             SafariTypography.callout.copy(fontWeight = FontWeight.Medium)
                                         },
@@ -549,31 +564,7 @@ fun SafariAddressChrome(
                             }
                         }
                         // Long-press quick menu on All Tabs (exact iOS 27 behavior!)
-                        IosDropdownMenu(
-                            expanded = showTabsQuickMenu,
-                            onDismissRequest = { showTabsQuickMenu = false },
-                        ) {
-                            DropdownMenuItem(text = { Text("New Tab", color = colors.label) }, onClick = { showTabsQuickMenu = false; onNewTab() })
-                            DropdownMenuItem(text = { Text(if (colors.isPrivate) "Exit Private" else "New Private Tab", color = colors.label) }, onClick = { showTabsQuickMenu = false; onTogglePrivate() })
-                            if (tabGroups.size > 1) {
-                                HorizontalDivider(color = colors.separator)
-                                tabGroups.forEach { group ->
-                                    DropdownMenuItem(
-                                        text = { Text((if (group.id == activeGroupId && !colors.isPrivate) "\u2713 " else "") + group.name, color = colors.label) },
-                                        onClick = { showTabsQuickMenu = false; onSelectGroup(group.id) }
-                                    )
-                                }
-                                HorizontalDivider(color = colors.separator)
-                            }
-                            if (!tab.isStartPage) {
-                                DropdownMenuItem(text = { Text("Share", color = colors.label) }, onClick = { showTabsQuickMenu = false; onShare() })
-                            }
-                            DropdownMenuItem(text = { Text("Bookmarks", color = colors.label) }, onClick = { showTabsQuickMenu = false; onBookmarks() })
-                            DropdownMenuItem(text = { Text("Reading List", color = colors.label) }, onClick = { showTabsQuickMenu = false; onReadingList() })
-                            DropdownMenuItem(text = { Text("History", color = colors.label) }, onClick = { showTabsQuickMenu = false; onHistory() })
-                            DropdownMenuItem(text = { Text("Close All Tabs", color = colors.destructive) }, onClick = { showTabsQuickMenu = false; onCloseAllTabs() })
-                            DropdownMenuItem(text = { Text("Close This Tab", color = colors.destructive) }, onClick = { showTabsQuickMenu = false; onCloseCurrentTab() })
-                        }
+                        tabsMenu?.let { TabsMenu(showTabsQuickMenu, { showTabsQuickMenu = false }, it) }
                     }
                 }
             }
@@ -592,7 +583,8 @@ fun SafariAddressChrome(
                     onShare = onShare,
                     onBookmarks = onBookmarks,
                     onBookmarksLongPress = onBookmarksLongPress,
-                    onTabs = onTabs
+                    onTabs = onTabs,
+                    tabsMenu = tabsMenu
                 )
             }
         }
@@ -617,8 +609,10 @@ fun BottomNavigationGlassPill(
     onBookmarks: () -> Unit,
     onBookmarksLongPress: () -> Unit,
     onTabs: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    tabsMenu: TabsMenuModel? = null
 ) {
+    var showTabsMenu by remember { mutableStateOf(false) }
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
     LiquidGlassSurface(
@@ -671,9 +665,13 @@ fun BottomNavigationGlassPill(
                 SafariGlyph(SafariIcon.Book, colors.toolbarIcon, size = 21.dp)
             }
             Box(
-                modifier = Modifier.size(42.dp).clip(CircleShape).iosBounceClick(onClick = onTabs),
+                modifier = Modifier.size(42.dp).clip(CircleShape).combinedClickable(
+                    onClick = onTabs,
+                    onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); showTabsMenu = true }
+                ),
                 contentAlignment = Alignment.Center
             ) {
+                tabsMenu?.let { TabsMenu(showTabsMenu, { showTabsMenu = false }, it) }
                 Box(modifier = Modifier.size(21.dp), contentAlignment = Alignment.Center) {
                     SafariGlyph(SafariIcon.Tabs, colors.toolbarIcon, size = 21.dp)
                     if (tabCount > 1) {

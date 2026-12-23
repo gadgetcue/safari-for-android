@@ -1,10 +1,12 @@
 package com.ios.safari.ui.components
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.BackHandler
@@ -64,6 +66,15 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
     var problem by remember { mutableStateOf<String?>(null) }
     var level by remember { mutableFloatStateOf(0f) }
     var attempt by remember { mutableIntStateOf(0) }
+    // Phones ship different speech services and some are broken, so each gets a turn
+    var service by remember { mutableIntStateOf(0) }
+    var unavailable by remember { mutableStateOf(false) }
+    val services = remember {
+        listOf<ComponentName?>(null) + context.packageManager
+            .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+            .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
+            .sortedByDescending { "google" in it.packageName }
+    }
 
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) allowed = true else problem = "Allow the microphone to search by voice"
@@ -73,16 +84,24 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
         onDispose { }
     }
 
-    DisposableEffect(allowed, attempt) {
+    DisposableEffect(allowed, attempt, service) {
         var recognizer: SpeechRecognizer? = null
-        if (allowed) {
+        fun nextService(code: Int) {
+            if (service < services.lastIndex) service++
+            else {
+                unavailable = true
+                problem = "Voice search failed (code $code). Tap the mic for your phone’s voice input"
+            }
+        }
+        if (allowed && !unavailable) {
             words = ""
             problem = null
-            recognizer = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
-            if (recognizer == null) {
-                onDismiss()
-                onFallback()
-            }
+            recognizer = runCatching {
+                val chosen = services[service]
+                if (chosen == null) SpeechRecognizer.createSpeechRecognizer(context)
+                else SpeechRecognizer.createSpeechRecognizer(context, chosen)
+            }.getOrNull()
+            if (recognizer == null) nextService(0)
             recognizer?.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) = Unit
                 override fun onBeginningOfSpeech() = Unit
@@ -113,10 +132,7 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
                             problem = "Didn’t catch that. Tap the mic to try again"
                         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                             problem = "Voice search needs a connection"
-                        else -> {
-                            onDismiss()
-                            onFallback()
-                        }
+                        else -> nextService(error)
                     }
                 }
             })
@@ -156,7 +172,12 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
                 Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size((28f + 14f * swell).dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.22f)))
                     Box(
-                        Modifier.size(30.dp).clip(CircleShape).background(colors.accent).clickable { attempt++ },
+                        Modifier.size(30.dp).clip(CircleShape).background(colors.accent).clickable {
+                            if (unavailable) {
+                                onDismiss()
+                                onFallback()
+                            } else attempt++
+                        },
                         contentAlignment = Alignment.Center
                     ) {
                         SafariGlyph(SafariIcon.Mic, Color.White, size = 16.dp)
@@ -167,7 +188,7 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
                     text = problem ?: words.ifBlank { "Listening…" },
                     style = SafariTypography.callout,
                     color = if (words.isBlank() || problem != null) colors.secondaryLabel else colors.label,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )

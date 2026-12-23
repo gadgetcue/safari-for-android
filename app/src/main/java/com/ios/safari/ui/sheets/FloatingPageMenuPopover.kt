@@ -3,6 +3,12 @@ package com.ios.safari.ui.sheets
 import com.ios.safari.ui.components.liquidPress
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import com.ios.safari.ui.components.TabsMenuModel
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -87,6 +93,7 @@ fun FloatingPageMenuPopover(
     onShare: () -> Unit,
     onQuickAddBookmark: () -> Unit,
     onAddBookmarkTo: () -> Unit,
+    onAddBookmark: () -> Unit,
     onFindOnPage: () -> Unit,
     onAdjustZoom: (Int) -> Unit,
     onHideDistractions: () -> Unit,
@@ -105,12 +112,28 @@ fun FloatingPageMenuPopover(
     onSummarize: () -> Unit,
     onDownloads: () -> Unit = {},
     onExtensions: () -> Unit,
+    favourites: List<String>,
+    groups: TabsMenuModel,
+    isSecure: Boolean,
+    onConnectionDetails: () -> Unit,
+    onHideToolbar: () -> Unit,
+    onReportIssue: () -> Unit,
+    onCustomize: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = SafariTheme.colors
-    var page by remember(visible) { mutableStateOf(MenuPage.ROOT) }
+    // The unfolded submenu, and the row unfolded inside it
+    var open by remember(visible) { mutableStateOf("") }
+    var inner by remember(visible) { mutableStateOf("") }
     val origin = TransformOrigin(0.16f, if (fromTop) 0f else 1f)
     val shape = RoundedCornerShape(34.dp)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Siri's place is taken by whichever assistant the phone uses
+    val askAssistant: () -> Unit = {
+        runCatching {
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VOICE_COMMAND).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
 
     AnimatedVisibility(
         visible = visible,
@@ -131,9 +154,16 @@ fun FloatingPageMenuPopover(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.2f, transformOrigin = origin, animationSpec = SafariMotion.iosSpring(0.72f, 420f)),
-        exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.3f, transformOrigin = origin, animationSpec = SafariMotion.iosSpring(0.9f, 500f))
+        enter = fadeIn(tween(90)),
+        exit = fadeOut(tween(140))
     ) {
+        // The menu pours out of the address bar: it widens quickly and its height follows with a bounce
+        val width by transition.animateFloat(
+            transitionSpec = { SafariMotion.iosSpring(0.74f, 520f) }, label = "menuWidth"
+        ) { if (it == EnterExitState.Visible) 1f else 0.45f }
+        val height by transition.animateFloat(
+            transitionSpec = { SafariMotion.iosSpring(0.68f, 300f) }, label = "menuHeight"
+        ) { if (it == EnterExitState.Visible) 1f else 0.12f }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -150,6 +180,7 @@ fun FloatingPageMenuPopover(
                 enableLiveBlur = com.ios.safari.ui.components.LocalBackdrop.current == null,
                 tintColor = if (colors.isDark) Color(0xD91C1E24) else Color(0xD9F6F6F8),
                 modifier = Modifier
+                    .graphicsLayer { scaleX = width; scaleY = height; transformOrigin = origin }
                     .liquidPress(grow = 1.015f)
                     .fillMaxWidth(0.76f)
                     .widthIn(min = 256.dp, max = 286.dp)
@@ -160,120 +191,170 @@ fun FloatingPageMenuPopover(
                         onClick = {}
                     )
             ) {
-                AnimatedContent(
-                    targetState = page,
-                    transitionSpec = {
-                        val forward = targetState != MenuPage.ROOT
-                        (slideInHorizontally(SafariMotion.iosSpring(0.86f, 420f)) { if (forward) it else -it / 3 } + fadeIn(tween(160)))
-                            .togetherWith(slideOutHorizontally(SafariMotion.iosSpring(0.86f, 420f)) { if (forward) -it / 3 else it } + fadeOut(tween(120)))
-                            .using(SizeTransform(clip = true) { _, _ -> SafariMotion.iosSpring(0.82f, 400f) })
-                    },
-                    label = "pageMenu"
-                ) { current ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(vertical = 8.dp)
-                    ) {
-                        fun run(action: () -> Unit): () -> Unit = { onDismiss(); action() }
-                        if (current != MenuPage.ROOT) {
-                            PopoverRow(SafariIcon.Back, current.title) { page = MenuPage.ROOT }
-                            PopoverGroupDivider()
-                        }
-                        when (current) {
-                            MenuPage.ROOT -> {
-                                // iOS 27 lists every control in one scrolling menu
-                                PopoverRow(SafariIcon.Reader, if (tab.isReaderMode) "Hide Reader" else "Show Reader", onClick = run(onToggleReader))
-                                PopoverRow(SafariIcon.Waveform, "Listen to Page", onClick = run(onListenToPage))
-                                PopoverRow(SafariIcon.Translate, "Translate", submenu = true) { page = MenuPage.TRANSLATE }
-                                PopoverRow(SafariIcon.Search, "Find on Page", onClick = onFindOnPage)
-                                PopoverRow(SafariIcon.Reader, "Highlights", onClick = onSummarize)
-                                PopoverRow(SafariIcon.Puzzle, "Extensions", onClick = onExtensions)
-                                PopoverRow(SafariIcon.Download, "Downloads", onClick = onDownloads)
-                                PopoverGroupDivider()
-                                PopoverRow(SafariIcon.Share, "Share", onClick = run(onShare))
-                                PopoverRow(SafariIcon.BookmarkRibbon, "Add to Favorites", onClick = run(onQuickAddBookmark))
-                                PopoverRow(SafariIcon.AddBookmark, "Add Bookmark to...", onClick = onAddBookmarkTo)
-                                PopoverRow(SafariIcon.Glasses, "Add to Reading List", onClick = run(onAddToReadingList))
-                                PopoverRow(SafariIcon.Mobile, "Add to Home Screen", onClick = run(onAddToHomeScreen))
-                                PopoverRow(SafariIcon.Tabs, if (tab.isPinned) "Unpin Tab" else "Pin Tab", onClick = run(onTogglePin))
-                                if (canWatch) {
-                                    PopoverRow(SafariIcon.Eye, if (watchHours == null) "Notify Me" else "Notify Me: On", submenu = true) { page = MenuPage.NOTIFY }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(SafariMotion.iosSpring(0.82f, 400f))
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 8.dp)
+                ) {
+                    fun run(action: () -> Unit): () -> Unit = { onDismiss(); action() }
+                    fun toggle(id: String) { open = if (open == id) "" else id; inner = "" }
+                    // Everything but the unfolded submenu steps back
+                    fun dim(id: String) = Modifier.alpha(if (open.isEmpty() || open == id) 1f else 0.4f)
+
+                    @Composable
+                    fun submenu(id: String, icon: SafariIcon, label: String, subtitle: String? = null, content: @Composable () -> Unit) {
+                        val expanded = open == id
+                        Column(
+                            dim(id).then(
+                                if (expanded) Modifier.padding(horizontal = 6.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(colors.label.copy(alpha = 0.08f))
+                                else Modifier
+                            )
+                        ) {
+                            PopoverRow(icon, label, subtitle = subtitle, chevron = if (expanded) SafariIcon.ChevronDown else SafariIcon.ChevronRight) { toggle(id) }
+                            AnimatedVisibility(expanded) {
+                                Column {
+                                    PopoverGroupDivider()
+                                    content()
                                 }
-                                PopoverGroupDivider()
-                                PopoverZoomRow(zoomPercent, onAdjustZoom)
-                                PopoverRow(
-                                    if (tab.isDesktopMode) SafariIcon.Mobile else SafariIcon.Desktop,
-                                    if (tab.isDesktopMode) "Request Mobile Website" else "Request Desktop Website",
-                                    onClick = run(onToggleDesktop)
-                                )
-                                PopoverRow(SafariIcon.MoonStars, if (isAdaptiveDarkActive) "Adaptive Dark: On" else "Adaptive Dark: Off", onClick = onToggleAdaptiveDark)
-                                PopoverRow(SafariIcon.EyeSlash, "Hide Distracting Items", onClick = onHideDistractions)
-                                if (hiddenItemsCount > 0) {
-                                    PopoverRow(SafariIcon.Eye, "Show Hidden ($hiddenItemsCount)", onClick = run(onRestoreDistractions))
-                                }
-                                PopoverRow(
-                                    SafariIcon.ShieldBan,
-                                    if (isAdBlockPaused) "Blocker: Paused" else "Blocker: On ($blockedOnPageCount)",
-                                    onClick = onToggleAdBlockSite
-                                )
-                                PopoverGroupDivider()
-                                PopoverRow(SafariIcon.Copy, "Print", onClick = run(onPrint))
-                                PopoverRow(SafariIcon.LockShield, "Privacy Report", onClick = onOpenPrivacyReport)
-                                PopoverRow(SafariIcon.Puzzle, "Settings", onClick = onOpenSettings)
                             }
-                            MenuPage.TRANSLATE -> {
+                        }
+                    }
+
+                    @Composable
+                    fun row(action: MenuAction) {
+                        val d = dim(action.id)
+                        when (action) {
+                            MenuAction.FIND -> PopoverRow(action.icon, action.label, modifier = d, onClick = onFindOnPage)
+                            MenuAction.ZOOM -> submenu(action.id, action.icon, action.label, "$zoomPercent%") { PopoverZoomRow(zoomPercent, onAdjustZoom) }
+                            MenuAction.LISTEN -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onListenToPage))
+                            MenuAction.NOTIFY -> if (canWatch) submenu(action.id, action.icon, action.label, if (watchHours == null) null else "On") {
+                                listOf(1 to "Check hourly", 24 to "Check daily", 168 to "Check weekly").forEach { (hours, label) ->
+                                    PopoverRow(SafariIcon.Eye, label, checked = watchHours == hours, onClick = run { onSetWatch(hours) })
+                                }
+                                if (watchHours != null) PopoverRow(SafariIcon.Stop, "Turn Off", onClick = run { onSetWatch(null) })
+                            }
+                            MenuAction.HIDE -> {
+                                PopoverRow(action.icon, action.label, modifier = d, onClick = onHideDistractions)
+                                if (hiddenItemsCount > 0) PopoverRow(SafariIcon.Eye, "Show Hidden ($hiddenItemsCount)", modifier = d, onClick = run(onRestoreDistractions))
+                            }
+                            MenuAction.MOVE -> if (!tab.isPrivate) {
+                                PopoverRow(action.icon, action.label, modifier = d, chevron = if (inner == "move") SafariIcon.ChevronDown else SafariIcon.ChevronRight) {
+                                    inner = if (inner == "move") "" else "move"
+                                }
+                                AnimatedVisibility(inner == "move") {
+                                    Column(Modifier.padding(start = 22.dp)) {
+                                        groups.groups.forEach { group ->
+                                            PopoverRow(SafariIcon.TabGroups, group.name, checked = group.id == tab.groupId, onClick = run { groups.onMoveToGroup(group.id) })
+                                        }
+                                    }
+                                }
+                            }
+                            MenuAction.PIN -> PopoverRow(action.icon, if (tab.isPinned) "Unpin Tab" else "Pin Tab", modifier = d, onClick = run(onTogglePin))
+                            MenuAction.FAVORITE -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onQuickAddBookmark))
+                            MenuAction.READING -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onAddToReadingList))
+                            MenuAction.REPORT -> PopoverRow(
+                                action.icon, action.label, modifier = d,
+                                subtitle = if (blockedOnPageCount == 0) "No Trackers Contacted" else "$blockedOnPageCount Trackers Blocked",
+                                onClick = onOpenPrivacyReport
+                            )
+                            MenuAction.CONNECTION -> PopoverRow(
+                                action.icon, action.label, modifier = d,
+                                subtitle = if (isSecure) "Secure Connection" else "Not Secure",
+                                onClick = onConnectionDetails
+                            )
+                            MenuAction.REDUCE -> PopoverRow(
+                                action.icon, if (isAdBlockPaused) "Restore Privacy Protections" else "Reduce Privacy Protections",
+                                modifier = d, onClick = onToggleAdBlockSite
+                            )
+                            MenuAction.DESKTOP -> PopoverRow(
+                                if (tab.isDesktopMode) SafariIcon.Mobile else SafariIcon.Desktop,
+                                if (tab.isDesktopMode) "Request Mobile Website" else action.label,
+                                modifier = d, onClick = run(onToggleDesktop)
+                            )
+                            MenuAction.DARK -> submenu(action.id, action.icon, action.label, if (isAdaptiveDarkActive) "On" else "Off") {
+                                PopoverRow(SafariIcon.MoonStars, "On", checked = isAdaptiveDarkActive, onClick = { if (!isAdaptiveDarkActive) onToggleAdaptiveDark() })
+                                PopoverRow(SafariIcon.Stop, "Off", checked = !isAdaptiveDarkActive, onClick = { if (isAdaptiveDarkActive) onToggleAdaptiveDark() })
+                                PopoverRow(SafariIcon.Warning, "Report an Issue", onClick = run(onReportIssue))
+                            }
+                            MenuAction.TOOLBAR -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onHideToolbar))
+                            MenuAction.READER -> PopoverRow(action.icon, if (tab.isReaderMode) "Hide Reader" else "Show Reader", modifier = d, onClick = run(onToggleReader))
+                            MenuAction.TRANSLATE -> submenu(action.id, action.icon, action.label) {
                                 listOf("en" to "English", "hi" to "Hindi", "es" to "Spanish", "fr" to "French", "de" to "German", "ja" to "Japanese").forEach { (code, label) ->
                                     PopoverRow(SafariIcon.Translate, label, onClick = run { onTranslate(code) })
                                 }
                             }
-                            MenuPage.NOTIFY -> {
-                                listOf(1 to "Check hourly", 24 to "Check daily", 168 to "Check weekly").forEach { (hours, label) ->
-                                    PopoverRow(SafariIcon.Eye, label, accentDot = if (watchHours == hours) Color(0xFF30D158) else null, onClick = run { onSetWatch(hours) })
-                                }
-                                if (watchHours != null) PopoverRow(SafariIcon.Stop, "Turn Off", onClick = run { onSetWatch(null) })
-                            }
+                            MenuAction.HIGHLIGHTS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onSummarize)
+                            MenuAction.DOWNLOADS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onDownloads)
+                            MenuAction.HOME -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onAddToHomeScreen))
+                            MenuAction.PRINT -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onPrint))
+                            MenuAction.SETTINGS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onOpenSettings)
                         }
                     }
+
+                    // An action kept in Favorites leaves the place it came from
+                    val chosen = favourites.mapNotNull { MenuAction.byId(it) }
+                    fun rest(section: String) = MenuAction.entries.filter { it.section == section && it !in chosen }
+
+                    PopoverRow(SafariIcon.Sparkles, "Ask Assistant", modifier = dim(""), onClick = run(askAssistant))
+                    PopoverGroupDivider()
+                    PopoverRow(SafariIcon.Share, "Share", modifier = dim(""), onClick = run(onShare))
+                    PopoverRow(SafariIcon.BookmarkRibbon, "Add to Bookmarks", modifier = dim(""), onClick = run(onAddBookmark))
+                    PopoverRow(SafariIcon.AddBookmark, "Add Bookmark to...", modifier = dim(""), onClick = onAddBookmarkTo)
+                    PopoverGroupDivider()
+                    chosen.forEach { row(it) }
+                    rest("Page").forEach { row(it) }
+                    PopoverGroupDivider()
+                    PopoverRow(SafariIcon.Sparkles, "Describe Extension", modifier = dim(""), onClick = onExtensions)
+                    PopoverRow(SafariIcon.Puzzle, "Manage Extensions", modifier = dim(""), onClick = onExtensions)
+                    PopoverGroupDivider()
+                    submenu("tabs", SafariIcon.Tabs, "Tab Actions") { rest("Tab Actions").forEach { row(it) } }
+                    submenu("privacy", SafariIcon.LockShield, "Privacy & Security") { rest("Privacy & Security").forEach { row(it) } }
+                    rest("Website").forEach { row(it) }
+                    submenu("site", SafariIcon.Gear, "Website Settings...") {
+                        PopoverRow(SafariIcon.Desktop, "Desktop Website", checked = tab.isDesktopMode, onClick = onToggleDesktop)
+                        PopoverRow(SafariIcon.ShieldBan, "Content Blockers", checked = !isAdBlockPaused, onClick = onToggleAdBlockSite)
+                        PopoverZoomRow(zoomPercent, onAdjustZoom)
+                    }
+                    PopoverRow(SafariIcon.Warning, "Report Website Issue", modifier = dim(""), onClick = run(onReportIssue))
+                    submenu("more", SafariIcon.EllipsisCircle, "More") { rest("More").forEach { row(it) } }
+                    PopoverGroupDivider()
+                    PopoverRow(SafariIcon.Sliders, "Customize Menu", modifier = dim(""), onClick = onCustomize)
                 }
             }
         }
     }
 }
 
-private enum class MenuPage(val title: String) {
-    ROOT(""), TRANSLATE("Translate"), NOTIFY("Notify Me")
-}
-
 @Composable
 private fun PopoverRow(
     icon: SafariIcon,
     label: String,
-    accentDot: Color? = null,
-    submenu: Boolean = false,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    checked: Boolean = false,
+    chevron: SafariIcon? = null,
     onClick: () -> Unit
 ) {
     val colors = SafariTheme.colors
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .iosBounceClick(scalePressed = 0.96f, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = if (subtitle == null) 12.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         SafariGlyph(icon, colors.label, size = 19.dp, strokeWidth = 1.9f)
         Spacer(Modifier.width(14.dp))
-        Text(
-            text = label,
-            style = SafariTypography.callout.copy(fontWeight = FontWeight.Medium),
-            color = colors.label,
-            modifier = Modifier.weight(1f)
-        )
-        if (accentDot != null) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(accentDot))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = SafariTypography.callout.copy(fontWeight = FontWeight.Medium), color = colors.label)
+            if (subtitle != null) Text(subtitle, style = SafariTypography.caption, color = colors.secondaryLabel)
         }
-        if (submenu) Text("\u203A", color = colors.secondaryLabel, fontSize = 20.sp)
+        if (checked) SafariGlyph(SafariIcon.Check, colors.label, size = 15.dp, strokeWidth = 2.4f)
+        if (chevron != null) SafariGlyph(chevron, colors.secondaryLabel, size = 13.dp)
     }
 }
 

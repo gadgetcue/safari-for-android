@@ -20,3 +20,12 @@ class WebAppIconTests {
         )
     }
 }
+
+class BarColorTests {
+    @org.junit.Test
+    fun cssColorsAreRead() {
+        org.junit.Assert.assertEquals(0xFF0A141E.toInt(), WebAppActivity.parseCssColor("rgb(10, 20, 30)"))
+        org.junit.Assert.assertEquals(0xFFFFFFFF.toInt(), WebAppActivity.parseCssColor("#fff"))
+        org.junit.Assert.assertNull(WebAppActivity.parseCssColor("white"))
+    }
+}

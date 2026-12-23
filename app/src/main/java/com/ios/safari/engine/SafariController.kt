@@ -48,7 +48,7 @@ enum class SafariSheet {
     NONE, BOOKMARKS, PAGE_MENU, SHARE, PRIVACY_REPORT, DOWNLOADS,
     SETTINGS, CUSTOMIZE_START, TAB_GROUPS, SSL_INFO, QR_CODE,
     HISTORY_STACK, READER_OPTIONS, CLEAR_HISTORY, ADD_BOOKMARK, EDIT_FAVORITE,
-    EXTENSIONS, SUMMARY
+    EXTENSIONS, SUMMARY, CUSTOMIZE_MENU
 }
 
 class SafariController(
@@ -512,6 +512,22 @@ class SafariController(
             summaryPoints = PageSummarizer.summarize(article?.blocks.orEmpty().filter { it.type == "p" || it.type == "li" }.map { it.text })
         }
     }
+
+    /** "New Tab Group" from the tabs menu takes the current tab with it. */
+    fun createGroupWithTab(name: String, tabId: String) {
+        val group = TabGroup(name = name.trim().ifBlank { "New Group" })
+        updateState { state ->
+            state.copy(
+                tabGroups = state.tabGroups + group,
+                tabs = state.tabs.map { if (it.id == tabId) it.copy(groupId = group.id, isPrivate = false) else it },
+                activeGroupId = group.id,
+                activeTabId = tabId,
+                isPrivateMode = false
+            )
+        }
+    }
+
+    fun share(title: String, url: String) = onSystemShare(title, url)
 
     fun createTabGroup(name: String) {
         val trimmed = name.trim().ifBlank { "New Group" }

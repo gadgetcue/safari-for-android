@@ -145,6 +145,21 @@ fun SafariBrowserApp(
         controller.isEditingAddress = false
         listening = true
     }
+    val tabsMenu = com.ios.safari.ui.components.TabsMenuModel(
+        groups = state.tabGroups,
+        activeGroupId = state.activeGroupId,
+        isPrivate = controller.isPrivateMode,
+        tabCount = controller.visibleTabs.size,
+        defaultTabCount = state.tabs.count { !it.isPrivate && it.groupId == TabItem.DEFAULT_GROUP_ID },
+        onSelectGroup = { controller.selectTabGroup(it) },
+        onPrivate = { controller.switchToPrivateMode(true) },
+        onCloseAll = { controller.closeAllVisibleTabs() },
+        onCloseThis = { controller.closeTab(controller.activeTab.id) },
+        onMoveToGroup = { controller.moveTabToGroup(controller.activeTab.id, it) },
+        onNewGroup = { controller.createGroupWithTab(it, controller.activeTab.id) },
+        onNewPrivateTab = { controller.openNewTab(isPrivate = true) },
+        onNewTab = { controller.openNewTab() }
+    )
     val (reveal, revealing) = com.ios.safari.ui.components.rememberReveal()
     var downloadButton by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     // A new tab's page rises into place
@@ -370,6 +385,13 @@ fun SafariBrowserApp(
                                                 controller.showTabOverview = true
                                             },
                                             onRestoreClosedTab = { controller.restoreClosedTab(it) },
+                                            onOpenTab = { controller.selectTab(it) },
+                                            onOpenInGroup = { urls, groupId ->
+                                                controller.selectTabGroup(groupId)
+                                                urls.forEach { controller.openNewTab(it, false, false, groupId) }
+                                                controller.showTabOverview = true
+                                            },
+                                            onHideTopic = { id -> controller.updateStartPage { it.copy(hiddenTopics = it.hiddenTopics + id) } },
                                             onOpenCustomize = { controller.activeSheet = SafariSheet.CUSTOMIZE_START },
                                             onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS }
                                         )
@@ -579,6 +601,7 @@ fun SafariBrowserApp(
                         onCloseAllTabs = { controller.closeAllVisibleTabs() },
                         onOpenInput = { controller.openUrlInActiveTab(it) },
                         onDownloadButtonPlaced = { downloadButton = it },
+                        tabsMenu = tabsMenu,
                         onMoveToGroup = { controller.moveTabToGroup(activeTab.id, it) },
                         tabGroups = state.tabGroups,
                         activeGroupId = state.activeGroupId,
@@ -631,6 +654,7 @@ fun SafariBrowserApp(
                 // In Top expanded layout, float the sleek 5-button Liquid Glass pill at bottom
                 if (isTopLayout && !controller.isBarCompacted) {
                     BottomNavigationGlassPill(
+                        tabsMenu = tabsMenu,
                         canGoBack = liveState?.canGoBack == true || !activeTab.isStartPage,
                         canGoForward = liveState?.canGoForward == true,
                         canShare = !activeTab.isStartPage,
@@ -822,6 +846,14 @@ fun SafariBrowserApp(
                         isFavorite = true
                     )
                 },
+                onAddBookmark = {
+                    controller.addOrUpdateBookmark(
+                        title = activeTab.title,
+                        url = activeTab.url,
+                        folderId = BookmarkItem.ROOT_FOLDER_ID,
+                        isFavorite = false
+                    )
+                },
                 onAddBookmarkTo = {
                     controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
                     controller.activeSheet = SafariSheet.ADD_BOOKMARK
@@ -847,6 +879,16 @@ fun SafariBrowserApp(
                     controller.activeSheet = SafariSheet.DOWNLOADS
                 },
                 onExtensions = { controller.activeSheet = SafariSheet.EXTENSIONS },
+                favourites = settings.menuFavourites,
+                groups = tabsMenu,
+                isSecure = activeTab.url.startsWith("https"),
+                onConnectionDetails = { controller.activeSheet = SafariSheet.SSL_INFO },
+                onHideToolbar = {
+                    controller.isBarCompacted = true
+                    controller.scrollCompactProgress = 1f
+                },
+                onReportIssue = { controller.share("Website issue", "Website issue: ${activeTab.url}") },
+                onCustomize = { controller.activeSheet = SafariSheet.CUSTOMIZE_MENU },
                 onDismiss = { controller.activeSheet = SafariSheet.NONE }
             )
 
@@ -863,6 +905,12 @@ fun SafariBrowserApp(
             ) {
                 when (sheet) {
                     SafariSheet.PAGE_MENU -> Unit
+
+                    SafariSheet.CUSTOMIZE_MENU -> com.ios.safari.ui.sheets.CustomizeMenuSheetContent(
+                        favourites = settings.menuFavourites,
+                        onChange = { list -> controller.updateSettings { it.copy(menuFavourites = list) } },
+                        onDone = { controller.activeSheet = SafariSheet.NONE }
+                    )
 
                     SafariSheet.EXTENSIONS -> com.ios.safari.ui.sheets.ExtensionsSheetContent(
                         scripts = state.userScripts,
@@ -1074,6 +1122,22 @@ fun SafariBrowserApp(
                     onOpen = { controller.contextMenuTarget = null; controller.openUrlInActiveTab(ctxTarget.url) },
                     onOpenNewTab = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, controller.isPrivateMode, true) },
                     onOpenBackground = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, controller.isPrivateMode, false) },
+                    onOpenPrivate = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, true, true) },
+                    groups = if (controller.isPrivateMode) emptyList() else state.tabGroups.filter { it.id != TabItem.DEFAULT_GROUP_ID },
+                    onOpenInGroup = {
+                        controller.contextMenuTarget = null
+                        controller.selectTabGroup(it)
+                        controller.openNewTab(ctxTarget.url, false, true, it)
+                    },
+                    onDownloadLink = {
+                        val name = android.webkit.URLUtil.guessFileName(ctxTarget.url, null, null)
+                        controller.webViewManager.enqueueDownload(ctxTarget.url, name, "application/octet-stream", isPrivate = controller.isPrivateMode)
+                        controller.contextMenuTarget = null
+                    },
+                    onShare = {
+                        controller.contextMenuTarget = null
+                        controller.share(BrowserUtils.formatDisplayDomain(ctxTarget.url), ctxTarget.url)
+                    },
                     onCopy = {
                         clipboard.setText(AnnotatedString(ctxTarget.url))
                         controller.contextMenuTarget = null
@@ -1165,7 +1229,12 @@ private fun SafariContextMenuOverlay(
     onCopy: () -> Unit,
     onAddReadingList: () -> Unit,
     onDownloadImage: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenPrivate: () -> Unit,
+    groups: List<com.ios.safari.data.TabGroup>,
+    onOpenInGroup: (String) -> Unit,
+    onDownloadLink: () -> Unit,
+    onShare: () -> Unit
 ) {
     val colors = SafariTheme.colors
     Box(
@@ -1226,6 +1295,20 @@ private fun SafariContextMenuOverlay(
                 IosRow("Open in New Tab", leadingIcon = SafariIcon.Tabs, leadingIconTint = colors.label, onClick = onOpenNewTab)
                 IosDivider()
                 IosRow("Open in Background", leadingIcon = SafariIcon.Plus, leadingIconTint = colors.label, onClick = onOpenBackground)
+                IosDivider()
+                IosRow("Open in Private", leadingIcon = SafariIcon.PrivateMask, leadingIconTint = colors.label, onClick = onOpenPrivate)
+                IosDivider()
+                var choosingGroup by remember { mutableStateOf(false) }
+                if (groups.isNotEmpty()) {
+                    IosRow("Open in Tab Group", leadingIcon = SafariIcon.TabGroups, leadingIconTint = colors.label, onClick = { choosingGroup = !choosingGroup })
+                    AnimatedVisibility(choosingGroup) {
+                        Column { groups.take(5).forEach { group -> IosRow("      ${group.name}", onClick = { onOpenInGroup(group.id) }) } }
+                    }
+                    IosDivider()
+                }
+                IosRow("Download Linked File", leadingIcon = SafariIcon.Download, leadingIconTint = colors.label, onClick = onDownloadLink)
+                IosDivider()
+                IosRow("Share", leadingIcon = SafariIcon.Share, leadingIconTint = colors.label, onClick = onShare)
                 IosDivider()
                 IosRow("Add to Reading List", leadingIcon = SafariIcon.Glasses, leadingIconTint = colors.label, onClick = onAddReadingList)
                 if (target.imageUrl != null) {

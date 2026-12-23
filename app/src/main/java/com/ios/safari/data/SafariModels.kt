@@ -150,8 +150,19 @@ data class StartPageConfig(
     val showPrivacyReport: Boolean = true,
     val showReadingList: Boolean = true,
     val showFrequentlyVisited: Boolean = true,
-    val showRecentlyClosed: Boolean = true
-)
+    val showRecentlyClosed: Boolean = true,
+    val showRecentlyViewed: Boolean = true,
+    val sectionOrder: List<String> = SECTIONS,
+    // Tab groups taken out of Recently Viewed with "Hide Topic"
+    val hiddenTopics: List<String> = emptyList()
+) {
+    fun orderedSections(): List<String> =
+        sectionOrder.filter { it in SECTIONS }.distinct().let { kept -> kept + SECTIONS.filter { it !in kept } }
+
+    companion object {
+        val SECTIONS = listOf("favorites", "recentlyViewed", "privacy", "readingList", "suggestions", "recentlyClosed")
+    }
+}
 
 @Serializable
 data class SafariSettings(
@@ -191,7 +202,9 @@ data class SafariSettings(
     val readerTheme: String = "white", // "white", "sepia", "gray", "dark"
     val readerFont: String = "serif", // "serif", "sans", "charter", "mono"
     val readerFontSizeSp: Int = 18,
-    val startPage: StartPageConfig = StartPageConfig()
+    val startPage: StartPageConfig = StartPageConfig(),
+    // Page menu actions kept at the top, set in Customize Menu
+    val menuFavourites: List<String> = listOf("find", "zoom", "listen", "notify", "hide")
 )
 
 @Serializable

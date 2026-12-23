@@ -65,8 +65,13 @@ class WebAppActivity : ComponentActivity() {
             )
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
+        paintBars(frame, null)
         web.webViewClient = object : WebViewClient() {
             private var page = start.host.orEmpty()
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) = matchBars(frame)
+
+            override fun onPageFinished(view: WebView?, url: String?) = matchBars(frame)
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 page = url?.let { Uri.parse(it).host }.orEmpty()
@@ -99,7 +104,19 @@ class WebAppActivity : ComponentActivity() {
                 return true
             }
         }
+        // Pages that change their header as they go (single page apps, scrolling) are re-read
+        web.setOnScrollChangeListener { _, _, y, _, oldY ->
+            if (kotlin.math.abs(y - oldY) > 4) {
+                frame.removeCallbacks(rematch)
+                frame.postDelayed(rematch, 180)
+            }
+        }
+        rematch = Runnable { matchBars(frame) }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                frame.postDelayed(rematch, 300)
+            }
+
             override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>, params: FileChooserParams?): Boolean {
                 files?.onReceiveValue(null)
                 files = callback
@@ -122,6 +139,31 @@ class WebAppActivity : ComponentActivity() {
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(start.toString())
     }
 
+    private var rematch = Runnable {}
+    private var barColor: Int? = null
+
+    /** Colours the status and navigation bar strips like the page under them. */
+    private fun matchBars(frame: FrameLayout) {
+        web.evaluateJavascript(BAR_COLOR_JS) { result ->
+            paintBars(frame, parseCssColor(result.orEmpty().trim('"')))
+        }
+    }
+
+    private fun paintBars(frame: FrameLayout, color: Int?) {
+        val dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val fill = color ?: barColor ?: if (dark) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        barColor = color ?: barColor
+        frame.setBackgroundColor(fill)
+        // Dark clock and icons on a light bar, white ones on a dark bar
+        val light = androidx.core.graphics.ColorUtils.calculateLuminance(fill) > 0.45
+        androidx.core.view.WindowCompat.getInsetsController(window, frame).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+    }
+
     private fun applyWebTheme(config: android.content.res.Configuration) {
         val dark = config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
         theme.applyStyle(if (dark) R.style.WebSchemeDark else R.style.WebSchemeLight, true)
@@ -130,6 +172,8 @@ class WebAppActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         applyWebTheme(newConfig)
         super.onConfigurationChanged(newConfig)
+        barColor = null
+        rematch.run()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -144,6 +188,46 @@ class WebAppActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_NAME = "web_app_name"
+
+        // The colour at the top edge of the page: a solid header if there is one, else the
+        // theme-color the site declares, else the page's background
+        private val BAR_COLOR_JS = """
+            (function() {
+                function solid(c) { return c && c !== 'transparent' && !/^rgba\(.*,\s*0(\.\d+)?\)$/.test(c); }
+                var e = document.elementFromPoint(window.innerWidth / 2, 2);
+                while (e && e !== document.body && e !== document.documentElement) {
+                    var c = getComputedStyle(e).backgroundColor;
+                    if (solid(c) && e.getBoundingClientRect().width > window.innerWidth * 0.9) return c;
+                    e = e.parentElement;
+                }
+                var metas = document.querySelectorAll('meta[name="theme-color"]');
+                for (var i = 0; i < metas.length; i++) {
+                    var m = metas[i].getAttribute('media');
+                    if (!m || window.matchMedia(m).matches) return metas[i].content;
+                }
+                var roots = [document.body, document.documentElement];
+                for (var j = 0; j < roots.length; j++) {
+                    if (!roots[j]) continue;
+                    var b = getComputedStyle(roots[j]).backgroundColor;
+                    if (solid(b)) return b;
+                }
+                return '';
+            })()
+        """
+
+        /** "rgb(1, 2, 3)", "rgba(..)", "#abc" or "#aabbcc"; null for anything else. */
+        fun parseCssColor(css: String): Int? {
+            val text = css.trim().lowercase()
+            if (text.startsWith("#")) {
+                val hex = text.drop(1).let { if (it.length == 3) it.map { c -> "$c$c" }.joinToString("") else it }
+                if (hex.length != 6) return null
+                return hex.toIntOrNull(16)?.let { it or (0xFF shl 24) }
+            }
+            if (!text.startsWith("rgb")) return null
+            val parts = Regex("\\d+(\\.\\d+)?").findAll(text).map { it.value.toFloat().toInt() }.toList()
+            if (parts.size < 3) return null
+            return (0xFF shl 24) or (parts[0].coerceIn(0, 255) shl 16) or (parts[1].coerceIn(0, 255) shl 8) or parts[2].coerceIn(0, 255)
+        }
 
         fun sameSite(a: String?, b: String?): Boolean =
             a != null && b != null && ContentBlocker.extractRootDomain(a) == ContentBlocker.extractRootDomain(b)

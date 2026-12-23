@@ -8,6 +8,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.key
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.graphics.graphicsLayer
+import com.ios.safari.ui.components.FavoriteTile
 import com.ios.safari.ui.components.liquidPress
 import com.ios.safari.ui.components.stretchWith
 import android.graphics.Bitmap
@@ -136,16 +137,25 @@ fun SafariHomeHub(
     onRestoreClosedTab: (ClosedTabItem) -> Unit,
     onOpenCustomize: () -> Unit,
     onOpenTabGroups: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenTab: (String) -> Unit = {},
+    onOpenInGroup: (List<String>, String) -> Unit = { _, _ -> },
+    onHideTopic: (String) -> Unit = {}
 ) {
     val colors = SafariTheme.colors
     val highContrastWallpaper = !isPrivate && com.ios.safari.ui.components.isDarkWallpaper(config.wallpaperId)
     val primaryText = if (highContrastWallpaper) Color.White else colors.label
     val contentTopPad = statusBarTopPadding + topContentPadding + 64.dp
+    // The Recently Viewed card that has been opened
+    var topic by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
 
     Box(modifier = modifier.fillMaxSize()) {
         if (selectedSegment == 0) {
-            SafariWallpaperBackground(wallpaperId = config.wallpaperId, isPrivate = isPrivate)
+            if (config.wallpaperId == "none" && !isPrivate) {
+                Box(Modifier.fillMaxSize().background(colors.groupedBackground))
+            } else {
+                SafariWallpaperBackground(wallpaperId = config.wallpaperId, isPrivate = isPrivate)
+            }
         } else {
             Box(Modifier.fillMaxSize().background(colors.groupedBackground))
         }
@@ -163,7 +173,18 @@ fun SafariHomeHub(
                 modifier = Modifier.fillMaxSize()
             ) { seg ->
                 when (seg) {
-                    0 -> StartPageGridContent(
+                    0 -> AnimatedContent(
+                        targetState = topic.takeIf { id -> !isPrivate && tabGroups.any { it.id == id } },
+                        transitionSpec = {
+                            val dir = if (targetState != null) 1 else -1
+                            (slideInHorizontally(SafariMotion.iosSpring(0.9f, 380f)) { it * dir / if (dir > 0) 1 else 3 } + fadeIn()) togetherWith
+                                (slideOutHorizontally(SafariMotion.iosSpring(0.9f, 380f)) { -it * dir / if (dir > 0) 3 else 1 } + fadeOut())
+                        },
+                        label = "topic"
+                    ) { open ->
+                        val group = tabGroups.firstOrNull { it.id == open }
+                        if (group == null) {
+                                                StartPageGridContent(
                         config = config,
                         isPrivate = isPrivate,
                         groupName = groupName,
@@ -185,11 +206,31 @@ fun SafariHomeHub(
                         onOpenInNewTab = onOpenInNewTab,
                         onShowAllBookmarks = { onSelectSegment(1) },
                         onOpenPrivacyReport = onOpenPrivacyReport,
-                        onSelectTabGroup = onSelectTabGroup,
+                        onSelectTabGroup = { topic = it },
+                        readingList = readingList,
                         onRestoreClosedTab = onRestoreClosedTab,
                         onOpenCustomize = onOpenCustomize,
                         onOpenTabGroups = onOpenTabGroups
                     )
+                        } else {
+                            androidx.activity.compose.BackHandler { topic = null }
+                            val pages = allTabs.filter { !it.isPrivate && it.groupId == group.id && !it.isStartPage }
+                            TopicPage(
+                                group = group,
+                                tabs = pages,
+                                otherGroups = tabGroups.filter { it.id != group.id },
+                                faviconsByHost = faviconsByHost,
+                                topPad = contentTopPad,
+                                bottomPad = bottomContentPadding,
+                                primaryText = primaryText,
+                                onBack = { topic = null },
+                                onOpenTab = { topic = null; onOpenTab(it) },
+                                onOpenAll = { topic = null; onSelectTabGroup(group.id) },
+                                onOpenInGroup = { target -> topic = null; onOpenInGroup(pages.map { it.url }, target) },
+                                onHide = { topic = null; onHideTopic(group.id) }
+                            )
+                        }
+                    }
                     1 -> BookmarksReferenceContent(
                         bookmarks = bookmarks,
                         folders = folders,
@@ -339,7 +380,8 @@ private fun StartPageGridContent(
     onSelectTabGroup: (String) -> Unit,
     onRestoreClosedTab: (ClosedTabItem) -> Unit,
     onOpenCustomize: () -> Unit,
-    onOpenTabGroups: () -> Unit
+    onOpenTabGroups: () -> Unit,
+    readingList: List<ReadingListItem>
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
@@ -373,7 +415,9 @@ private fun StartPageGridContent(
             }
         }
 
-        // Favorites (photo-8 exact spacing: 4x2 grid + Show All >)
+        val sections = HashMap<String, androidx.compose.foundation.lazy.LazyListScope.() -> Unit>()
+
+        sections["favorites"] = {
         if (config.showFavorites) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -387,7 +431,7 @@ private fun StartPageGridContent(
                             style = SafariTypography.title2.copy(fontSize = 21.sp),
                             color = primaryText
                         )
-                        if (favorites.size >= 4) {
+                        if (favorites.size > 8) {
                             val moreColor = if (primaryText == Color.White) Color(0xD9FFFFFF) else colors.secondaryLabel
                             Row(
                                 modifier = Modifier.iosBounceClick { favoritesOpen = !favoritesOpen },
@@ -403,8 +447,9 @@ private fun StartPageGridContent(
                         }
                     }
 
-                    // The last tile adds a new one, as a null entry
-                    val rows = (favorites + null).chunked(4)
+                    // As on iOS two rows show at first. The "Add" tile, a null entry, is only there
+                    // with the rest of the list or when there is nothing else
+                    val rows = (if (favorites.isEmpty() || favorites.size > 8) favorites + null else favorites).chunked(4)
                     var dragId by remember { mutableStateOf<String?>(null) }
                     var drag by remember { mutableStateOf(Offset.Zero) }
                     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -423,7 +468,7 @@ private fun StartPageGridContent(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Box(
-                                            Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)).background(colors.cardBackground),
+                                            Modifier.size(62.dp).clip(RoundedCornerShape(14.dp)).background(colors.cardBackground),
                                             contentAlignment = Alignment.Center
                                         ) { SafariGlyph(SafariIcon.Plus, colors.secondaryLabel, size = 24.dp) }
                                         Spacer(Modifier.height(6.dp))
@@ -476,13 +521,7 @@ private fun StartPageGridContent(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Box {
-                                            SiteMonogramAvatar(
-                                                title = item.title,
-                                                url = item.url,
-                                                size = 60.dp,
-                                                cornerRadius = 16.dp,
-                                                favicon = faviconsByHost[host]
-                                            )
+                                            FavoriteTile(item.title, item.url, faviconsByHost[host])
                                             IosDropdownMenu(expanded = menuFor == item.id, onDismissRequest = { menuFor = null }) {
                                                 fun entry(label: String, color: Color, action: () -> Unit): @Composable () -> Unit = {
                                                     DropdownMenuItem(text = { Text(label, color = color) }, onClick = { menuFor = null; action() })
@@ -490,6 +529,7 @@ private fun StartPageGridContent(
                                                 entry("Open in New Tab", colors.label) { onOpenInNewTab(item.url) }()
                                                 entry("Copy Link", colors.label) { clipboard.setText(androidx.compose.ui.text.AnnotatedString(item.url)) }()
                                                 entry("Edit", colors.label) { onEditFavorite(item) }()
+                                                entry("Add Favorite", colors.label) { onAddFavorite() }()
                                                 entry("Delete", colors.destructive) { onDeleteFavorite(item.id) }()
                                             }
                                         }
@@ -509,14 +549,16 @@ private fun StartPageGridContent(
                         }
                     }
                     Column {
-                        rows.firstOrNull()?.let { favoriteRow(it) }
+                        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            rows.take(2).forEach { favoriteRow(it) }
+                        }
                         androidx.compose.animation.AnimatedVisibility(
                             visible = favoritesOpen,
                             enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f)) + androidx.compose.animation.fadeIn(),
                             exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(stiffness = 500f)) + androidx.compose.animation.fadeOut()
                         ) {
                             Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                                rows.drop(1).forEach { favoriteRow(it) }
+                                rows.drop(2).forEach { favoriteRow(it) }
                             }
                         }
                     }
@@ -524,46 +566,40 @@ private fun StartPageGridContent(
             }
         }
 
-        // Recently Viewed (photo-8 exact 2-column dark frosted Tab Group cards!)
-        if (!isPrivate) {
+        }
+
+        sections["recentlyViewed"] = {
+        if (!isPrivate && config.showRecentlyViewed) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Recently Viewed", style = SafariTypography.title2.copy(fontSize = 21.sp), color = primaryText)
-                    val previewGroups = tabGroups.take(2).ifEmpty {
-                        listOf(TabGroup(id = TabItem.DEFAULT_GROUP_ID, name = "Tabs", isBuiltIn = true))
-                    }
+                    val previewGroups = tabGroups.filter { g ->
+                        g.id !in config.hiddenTopics && allTabs.any { !it.isPrivate && it.groupId == g.id && !it.isStartPage }
+                    }.take(2)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         previewGroups.forEach { grp ->
-                            val count = allTabs.count { !it.isPrivate && it.groupId == grp.id }
-                            val firstTab = allTabs.firstOrNull { !it.isPrivate && it.groupId == grp.id && !it.isStartPage }
+                            val inGroup = allTabs.filter { !it.isPrivate && it.groupId == grp.id }
+                            val latest = inGroup.filter { !it.isStartPage }.maxByOrNull { it.lastAccessed }
                             RecentlyViewedGroupCard(
                                 title = grp.name,
-                                tabCount = count,
-                                firstUrl = firstTab?.url.orEmpty(),
-                                subtitle = if (grp.isBuiltIn) "Active now" else "Tab Group",
-                                favicon = firstTab?.url?.let { faviconsByHost[BrowserUtils.extractHost(it)] },
+                                tabCount = inGroup.size,
+                                firstUrl = latest?.url.orEmpty(),
+                                subtitle = latest?.let { viewedAgo(it.lastAccessed) }.orEmpty(),
+                                favicon = latest?.url?.let { faviconsByHost[BrowserUtils.extractHost(it)] },
                                 onClick = { onSelectTabGroup(grp.id) },
+                                onPhoto = primaryText == Color.White,
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        if (previewGroups.size == 1) {
-                            RecentlyViewedGroupCard(
-                                title = "Privacy",
-                                tabCount = trackersBlocked,
-                                badgeLabel = "$trackersBlocked Blocked",
-                                firstUrl = "",
-                                subtitle = "Last 7 days",
-                                favicon = null,
-                                isShield = true,
-                                onClick = onOpenPrivacyReport,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        if (previewGroups.size == 1) Spacer(Modifier.weight(1f))
+                        if (previewGroups.isEmpty()) Text("Pages you browse show up here.", style = SafariTypography.footnote, color = primaryText)
                     }
                 }
             }
         }
+        }
 
+        sections["privacy"] = {
         // Optional Privacy Report / Recently Closed compact row
         if (config.showPrivacyReport && trackersBlocked > 0) {
             item {
@@ -590,7 +626,33 @@ private fun StartPageGridContent(
             }
         }
 
+        }
+
+        sections["readingList"] = {
+        if (config.showReadingList && readingList.isNotEmpty() && !isPrivate) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Reading List", style = SafariTypography.title3, color = primaryText)
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.cardBackground)) {
+                        readingList.take(3).forEachIndexed { index, saved ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenUrl(saved.url) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SiteMonogramAvatar(saved.title, saved.url, size = 32.dp, cornerRadius = 8.dp, favicon = faviconsByHost[BrowserUtils.extractHost(saved.url)])
+                                Spacer(Modifier.width(12.dp))
+                                Text(saved.title, style = SafariTypography.subheadline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (index < readingList.take(3).lastIndex) IosDivider(startIndent = 58.dp)
+                        }
+                    }
+                }
+            }
+        }
+        }
+
         // Resume Browsing: recent pages that no tab has open any more
+        sections["suggestions"] = {
         val openUrls = allTabs.mapTo(HashSet()) { it.url }
         val dayAgo = System.currentTimeMillis() - 3 * 24 * 60 * 60 * 1000L
         val resume = history.asSequence()
@@ -618,6 +680,9 @@ private fun StartPageGridContent(
             }
         }
 
+        }
+
+        sections["recentlyClosed"] = {
         if (config.showRecentlyClosed && closedTabs.isNotEmpty() && !isPrivate) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -645,6 +710,10 @@ private fun StartPageGridContent(
             }
         }
 
+        }
+
+        config.orderedSections().forEach { sections[it]?.invoke(this) }
+
         // Exact photo-8 centered Edit pill button
         item {
             Row(
@@ -660,15 +729,6 @@ private fun StartPageGridContent(
                 ) {
                     Text("Edit", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (colors.isDark) Color(0xFF262629) else Color(0xFFE5E5EA))
-                        .iosBounceClick { onAddFavorite() }
-                        .padding(horizontal = 20.dp, vertical = 9.dp)
-                ) {
-                    Text("+ Add", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
-                }
             }
         }
     }
@@ -683,49 +743,41 @@ private fun RecentlyViewedGroupCard(
     favicon: Bitmap?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    badgeLabel: String? = null,
-    isShield: Boolean = false
+    onPhoto: Boolean = false
 ) {
     val colors = SafariTheme.colors
+    val text = if (onPhoto) Color.White else colors.label
+    val faded = if (onPhoto) Color(0xB3FFFFFF) else colors.secondaryLabel
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(22.dp))
-            .background(if (colors.isDark) Color(0xE61E1E22) else Color(0xE8FFFFFF))
+            .background(if (onPhoto) Color(0x80241A22) else if (colors.isDark) Color(0xE61E1E22) else Color(0xE8FFFFFF))
             .iosBounceClick { onClick() }
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (isShield) {
-            Box(
-                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x2234C759)),
-                contentAlignment = Alignment.Center
-            ) {
-                SafariGlyph(SafariIcon.ShieldBan, colors.green, size = 22.dp)
-            }
-        } else {
-            SiteMonogramAvatar(title = title, url = firstUrl.ifBlank { title }, size = 38.dp, cornerRadius = 10.dp, favicon = favicon)
-        }
-        Text(title, style = SafariTypography.headline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        SiteMonogramAvatar(title = title, url = firstUrl.ifBlank { title }, size = 38.dp, cornerRadius = 10.dp, favicon = favicon)
+        Text(title, style = SafariTypography.headline, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SafariGlyph(SafariIcon.Clock, colors.secondaryLabel, size = 12.dp)
+            SafariGlyph(SafariIcon.Clock, faded, size = 12.dp)
             Spacer(Modifier.width(4.dp))
-            Text(subtitle, style = SafariTypography.caption, color = colors.secondaryLabel)
+            Text(subtitle, style = SafariTypography.caption, color = faded)
         }
         Row(
             modifier = Modifier
                 .clip(CircleShape)
-                .background(if (colors.isDark) Color(0xFF34343A) else Color(0xFFE9E9EE))
+                .background(if (onPhoto) Color(0x33FFFFFF) else if (colors.isDark) Color(0xFF34343A) else Color(0xFFE9E9EE))
                 .padding(horizontal = 11.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = badgeLabel ?: "$tabCount ${if (tabCount == 1) "Tab" else "Tabs"}",
+                text = "$tabCount ${if (tabCount == 1) "Tab" else "Tabs"}",
                 style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.label
+                color = text
             )
             Spacer(Modifier.width(4.dp))
-            SafariGlyph(SafariIcon.ChevronRight, colors.secondaryLabel, size = 11.dp)
+            SafariGlyph(SafariIcon.ChevronRight, faded, size = 11.dp)
         }
     }
 }

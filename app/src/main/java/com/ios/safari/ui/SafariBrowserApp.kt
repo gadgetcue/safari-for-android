@@ -697,6 +697,7 @@ fun SafariBrowserApp(
                     faviconsByTab = controller.webViewManager.faviconsByTab,
                     faviconsByHost = controller.webViewManager.faviconsByHost,
                     onSelectTab = { controller.selectTab(it) },
+                    onBookmarkTabs = { controller.bookmarkTabs(it) },
                     onCloseTab = { controller.closeTab(it) },
                     onNewTab = { controller.openNewTab() },
                     onDone = { controller.showTabOverview = false },

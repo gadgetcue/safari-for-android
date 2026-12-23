@@ -868,6 +868,24 @@ class SafariController(
         onToast(if (existingId != null) "Updated Bookmark" else "Added to Bookmarks")
     }
 
+    /** "Add Bookmarks for N Tabs": everything open goes into one new folder. */
+    fun bookmarkTabs(tabs: List<TabItem>) {
+        val fresh = tabs.filter { !it.isStartPage }.distinctBy { it.url }
+        if (fresh.isEmpty()) {
+            onToast("No pages to bookmark")
+            return
+        }
+        val day = java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+        val folder = com.ios.safari.data.BookmarkFolder(name = "Tabs, $day")
+        updateState { state ->
+            state.copy(
+                bookmarkFolders = state.bookmarkFolders + folder,
+                bookmarks = state.bookmarks + fresh.map { BookmarkItem(title = it.title, url = it.url, folderId = folder.id, isFavorite = false) }
+            )
+        }
+        onToast("Added ${fresh.size} Bookmarks")
+    }
+
     fun deleteBookmark(id: String) {
         updateState { state -> state.copy(bookmarks = state.bookmarks.filterNot { it.id == id }) }
     }

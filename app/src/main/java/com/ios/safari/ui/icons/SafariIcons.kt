@@ -1,5 +1,13 @@
 package com.ios.safari.ui.icons
 
+import com.ios.safari.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -788,76 +796,13 @@ private fun DrawScope.drawGlyph(
 
 @Composable
 fun SafariCompassLogo(modifier: Modifier = Modifier, size: Dp = 64.dp) {
-    Canvas(modifier = modifier.size(size)) {
-        val s = this.size.minDimension
-        val r = s / 2f
-        val center = Offset(r, r)
-
-        // Outer white ring shadow plate
-        drawCircle(color = Color.White, radius = r, center = center)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF39D0FF), Color(0xFF1998FF), Color(0xFF0867E6)),
-                center = Offset(r, r * 0.72f),
-                radius = r * 1.25f
-            ),
-            radius = r * 0.86f,
-            center = center
-        )
-
-        // Tick marks
-        for (i in 0 until 60) {
-            val angle = Math.toRadians(i * 6.0)
-            val isMajor = i % 5 == 0
-            val inner = r * if (isMajor) 0.68f else 0.74f
-            val outer = r * 0.81f
-            drawLine(
-                color = Color.White.copy(alpha = if (isMajor) 0.96f else 0.65f),
-                start = Offset(
-                    center.x + (cos(angle) * inner).toFloat(),
-                    center.y + (sin(angle) * inner).toFloat()
-                ),
-                end = Offset(
-                    center.x + (cos(angle) * outer).toFloat(),
-                    center.y + (sin(angle) * outer).toFloat()
-                ),
-                strokeWidth = if (isMajor) s * 0.022f else s * 0.012f,
-                cap = StrokeCap.Round
-            )
-        }
-
-        // Tilted needle
-        rotate(45f, pivot = center) {
-            val tip = r * 0.74f
-            val halfW = r * 0.125f
-            val northLeft = Path().apply {
-                moveTo(center.x, center.y - tip)
-                lineTo(center.x - halfW, center.y)
-                lineTo(center.x, center.y)
-                close()
-            }
-            val northRight = Path().apply {
-                moveTo(center.x, center.y - tip)
-                lineTo(center.x + halfW, center.y)
-                lineTo(center.x, center.y)
-                close()
-            }
-            val southLeft = Path().apply {
-                moveTo(center.x, center.y + tip)
-                lineTo(center.x - halfW, center.y)
-                lineTo(center.x, center.y)
-                close()
-            }
-            val southRight = Path().apply {
-                moveTo(center.x, center.y + tip)
-                lineTo(center.x + halfW, center.y)
-                lineTo(center.x, center.y)
-                close()
-            }
-            drawPath(northLeft, Color(0xFFFF453A))
-            drawPath(northRight, Color(0xFFD92117))
-            drawPath(southLeft, Color.White)
-            drawPath(southRight, Color(0xFFD5DAE3))
+    // The launcher icon itself: an adaptive icon shows the middle 72 of its 108 units.
+    Box(
+        modifier = modifier.size(size).clip(RoundedCornerShape(size * 0.23f)),
+        contentAlignment = Alignment.Center
+    ) {
+        listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground).forEach {
+            Image(painterResource(it), contentDescription = null, modifier = Modifier.requiredSize(size * 1.5f))
         }
     }
 }

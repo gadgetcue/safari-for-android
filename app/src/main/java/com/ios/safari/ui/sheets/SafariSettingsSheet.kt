@@ -529,6 +529,19 @@ fun SafariSettingsSheetContent(
                     )
                 }
             }
+            item {
+                IosInsetGroup(
+                    header = "About",
+                    footer = "An unofficial project, not made by or affiliated with Apple. Safari is a trademark of Apple Inc."
+                ) {
+                    IosRow(title = "Made by GadgetCue", subtitle = "Version ${BuildConfig.VERSION_NAME}")
+                    IosDivider()
+                    IosRow(
+                        title = "Credits",
+                        subtitle = "Liquid-Glass-Android (QWEA0), EasyList, EasyPrivacy, uBlock Origin filters, Brave lists, ZXing, Anthropic Java SDK, AndroidX"
+                    )
+                }
+            }
             item { Spacer(Modifier.height(24.dp)) }
         }
     }

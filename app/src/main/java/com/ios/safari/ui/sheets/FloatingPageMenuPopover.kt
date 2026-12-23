@@ -210,7 +210,7 @@ fun FloatingPageMenuPopover(
                     fun run(action: () -> Unit): () -> Unit = { onDismiss(); action() }
                     fun toggle(id: String) { open = if (open == id) "" else id; inner = "" }
                     // Everything but the unfolded submenu steps back
-                    fun dim(id: String) = Modifier.alpha(if (open.isEmpty() || open == id) 1f else 0.4f)
+                    fun dim(id: String) = Modifier.alpha(if (open.isEmpty() || open == id) 1f else 0.7f)
 
                     @Composable
                     fun submenu(id: String, icon: SafariIcon, label: String, subtitle: String? = null, content: @Composable () -> Unit) {
@@ -235,7 +235,8 @@ fun FloatingPageMenuPopover(
 
                     @Composable
                     fun row(action: MenuAction) {
-                        val d = dim(action.id)
+                        // Rows inside the unfolded submenu stay at full strength
+                        val d = if (action.section == open || (open == "tabs" && action.section == "Tab Actions") || (open == "privacy" && action.section == "Privacy & Security") || (open == "more" && action.section == "More")) Modifier else dim(action.id)
                         when (action) {
                             MenuAction.FIND -> PopoverRow(action.icon, action.label, modifier = d, onClick = onFindOnPage)
                             MenuAction.ZOOM -> submenu(action.id, action.icon, action.label, "$zoomPercent%") { PopoverZoomRow(zoomPercent, onAdjustZoom) }

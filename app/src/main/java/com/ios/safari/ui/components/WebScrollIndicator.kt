@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +79,7 @@ fun WebScrollIndicator(webView: SafariWebView, modifier: Modifier = Modifier) {
         val thumb = (track * extent / range).coerceAtLeast(with(density) { 44.dp.toPx() })
         val travel = (track - thumb).coerceAtLeast(1f)
         val top = travel * (scrollY.toFloat() / (range - extent)).coerceIn(0f, 1f)
+        val latest = rememberUpdatedState(Triple(range, extent, travel))
         if (visible || held) {
             Box(
                 Modifier
@@ -85,26 +87,31 @@ fun WebScrollIndicator(webView: SafariWebView, modifier: Modifier = Modifier) {
                     .offset { IntOffset(0, top.roundToInt()) }
                     .width(22.dp)
                     .height(with(density) { thumb.toDp() })
-                    .pointerInput(webView, range, extent, travel) {
+                    // Keyed on the page only: a page that grows mid-drag must not cancel the gesture
+                    .pointerInput(webView) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
+                            val metrics by latest
                             down.consume()
                             held = true
+                            try {
                             webView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                             // Work from scroll positions, because the thumb moves under the finger
                             var position = webView.scrollY.toFloat()
-                            var lastInTrack = down.position.y + travel * position / (range - extent)
+                            var lastInTrack = down.position.y + metrics.third * position / (metrics.first - metrics.second)
                             while (true) {
                                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                                 if (!change.pressed) break
-                                val inTrack = change.position.y + travel * webView.scrollY / (range - extent)
-                                position = (position + (inTrack - lastInTrack) * (range - extent) / travel)
-                                    .coerceIn(0f, (range - extent).toFloat())
-                                lastInTrack = change.position.y + travel * position / (range - extent)
+                                val inTrack = change.position.y + metrics.third * webView.scrollY / (metrics.first - metrics.second)
+                                position = (position + (inTrack - lastInTrack) * (metrics.first - metrics.second) / metrics.third)
+                                    .coerceIn(0f, (metrics.first - metrics.second).toFloat())
+                                lastInTrack = change.position.y + metrics.third * position / (metrics.first - metrics.second)
                                 change.consume()
                                 webView.scrollTo(webView.scrollX, position.roundToInt())
                             }
-                            held = false
+                            } finally {
+                                held = false
+                            }
                         }
                     }
                     .alpha(alpha),

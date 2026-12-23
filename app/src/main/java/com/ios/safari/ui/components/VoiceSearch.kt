@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,6 +60,13 @@ import com.ios.safari.ui.theme.SafariTypography
 @Composable
 fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    // On a phone where no speech service will work for the app, go straight to its own voice screen
+    val prefs = remember { context.getSharedPreferences("voice", android.content.Context.MODE_PRIVATE) }
+    val systemOnly = remember { prefs.getBoolean("systemOnly", false) }
+    if (systemOnly) {
+        LaunchedEffect(Unit) { onDismiss(); onFallback() }
+        return
+    }
     val colors = SafariTheme.colors
     var allowed by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -69,7 +77,6 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
     var attempt by remember { mutableIntStateOf(0) }
     // Phones ship different speech services and some are broken, so each gets a turn
     var service by remember { mutableIntStateOf(0) }
-    var unavailable by remember { mutableStateOf(false) }
     val services = remember {
         listOf<ComponentName?>(null) + context.packageManager
             .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
@@ -90,11 +97,13 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
         fun nextService(code: Int) {
             if (service < services.lastIndex) service++
             else {
-                unavailable = true
-                problem = "Voice search failed (code $code). Tap the mic for your phone’s voice input"
+                android.util.Log.w("SafariVoice", "No speech service worked, last error $code")
+                prefs.edit().putBoolean("systemOnly", true).apply()
+                onDismiss()
+                onFallback()
             }
         }
-        if (allowed && !unavailable) {
+        if (allowed) {
             words = ""
             problem = null
             recognizer = runCatching {
@@ -174,12 +183,7 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
                 Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size((28f + 14f * swell).dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.22f)))
                     Box(
-                        Modifier.size(30.dp).clip(CircleShape).background(colors.accent).clickable {
-                            if (unavailable) {
-                                onDismiss()
-                                onFallback()
-                            } else attempt++
-                        },
+                        Modifier.size(30.dp).clip(CircleShape).background(colors.accent).clickable { attempt++ },
                         contentAlignment = Alignment.Center
                     ) {
                         SafariGlyph(SafariIcon.Mic, Color.White, size = 16.dp)

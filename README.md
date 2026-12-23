@@ -1,21 +1,58 @@
-# Safari for Android (v27.3.4)
+# Safari for Android
 
-iOS 27.3 Safari browser clone for Android built with Jetpack Compose, multi-tab WebView, ColorOS 17 Liquid Glass live blur, and a built-in Ad/Tracker/Cookie Blocker.
+A browser for Android that recreates the look and feel of Safari on iOS 27.3, built with Kotlin, Jetpack Compose and Android WebView.
 
-## Download Release APK
+**Made by [GadgetCue](https://github.com/gadgetcue).**
 
-- **Latest Signed APK (`v27.3.4`)**: [`releases/Safari-for-Android-v27.3.4-release.apk`](releases/Safari-for-Android-v27.3.4-release.apk)
-- **Package**: `com.ios.safari` (`minSdk 26`, `targetSdk 35`)
-- **SHA-256**: `712d0af1a9f23a1e8d32bab2db2c7663f080dbba779322db72682095b0ff9e40`
+> **Unofficial project.** It is not made by, endorsed by or affiliated with Apple. "Safari", "iOS" and "iCloud" are trademarks of Apple Inc. The icons and symbols here are drawn for this project.
+
+[**Download the latest APK**](https://github.com/gadgetcue/safari-for-android/releases/latest)
+
+![Light mode](docs/screenshots/mockup-light.png)
+![Dark mode](docs/screenshots/mockup-dark.png)
+![Customising the menu, Start Page and passwords](docs/screenshots/mockup-customize.png)
+
+*About the screenshots: they are rendered by the app's own interface code in a test environment, placed in drawn phone frames. They were not captured on a phone, so live blur, web pages and site icons do not appear.*
 
 ## Features
 
-- **iOS 27.3 Floating Chrome**: Compact floating trio (`<`, address pill with page menu & reload, All Tabs), Bottom/Top/Vertical tab bar layouts, and spring-animated omnibox.
-- **ColorOS 17 Liquid Glass Live Blur**: Scroll-reactive `RenderNode` GPU blur (API 31+) on Start Page/Bookmarks/Reading List/History, and overscanned zero-flash `WebView` backdrop blur.
-- **Tab Overview & Tab Groups**: 2-column thumbnail grid, swipe-to-close, Private Browsing with biometric lock, Tab Groups, and Topic filtering.
-- **Built-in Blocker**: Network ad/tracker/cookie-banner blocking + cosmetic CSS rules + per-site allowlist & Distraction Control.
-- **Reader Mode & Listen to Page**: Native Reader view with theme/font/size controls and TTS playback.
+- Floating toolbar that shrinks to a small capsule as you scroll, with bottom and top layouts
+- Liquid glass bars and frosted pop-ups (blur needs Android 12 or later)
+- Page menu with submenus that you can customise, and long-press menus for tabs and the address bar
+- Tab overview, Tab Groups and Private Browsing with a biometric lock
+- Start Page with Favorites, Recently Viewed, Reading List and wallpapers
+- Passwords: save, fill and suggest strong passwords, encrypted on the device with an Android Keystore key
+- Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists
+- Reader, Listen to Page, Find on Page, page zoom, downloads and video controls
+- Add to Home Screen web apps, voice search, light and dark mode, alternative app icons
 
-## Filter lists
+## Known limits
 
-The ad and tracker blocker bundles [EasyList and EasyPrivacy](https://easylist.to/) (authors: The EasyList authors), used under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The files in `app/src/main/assets/filters/` are unmodified.
+- Builds are not yet fully tested on real phones.
+- Passwords stay on one device. There is no sync and no import.
+- iCloud features need Apple's services and are not available.
+
+## Build
+
+Android SDK 35 and JDK 17:
+
+```
+gradle testDebugUnitTest
+gradle assembleDebug
+```
+
+## Credits
+
+- [Liquid-Glass-Android](https://github.com/QWEA0/Liquid-Glass-Android) by QWEA0 (MIT)
+- [EasyList and EasyPrivacy](https://easylist.to)
+- [uBlock Origin filter lists](https://github.com/uBlockOrigin/uAssets)
+- [Brave ad-block lists](https://github.com/brave/adblock-lists)
+- [ZXing](https://github.com/zxing/zxing)
+- [Anthropic Java SDK](https://github.com/anthropics/anthropic-sdk-java)
+- AndroidX and Jetpack Compose, Kotlin
+
+Each keeps its own license.
+
+## About
+
+Safari for Android is a personal project by **GadgetCue**. Feedback and bug reports are welcome in [Issues](https://github.com/gadgetcue/safari-for-android/issues).

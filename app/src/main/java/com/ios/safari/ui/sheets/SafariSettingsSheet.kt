@@ -165,8 +165,8 @@ fun SafariSettingsSheetContent(
                     }
                     IosDivider()
                     IosRow(
-                        title = "Blur Behind Pop-ups",
-                        subtitle = "Menus, sheets and alerts. Android 12 and later",
+                        title = "Blur Inside Pop-ups",
+                        subtitle = "Menus and alerts. Android 12 and later",
                         trailing = { IosToggleSwitch(settings.frostedPopups, { v -> onUpdateSettings { it.copy(frostedPopups = v) } }) }
                     )
                     IosDivider()

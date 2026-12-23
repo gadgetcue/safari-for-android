@@ -1,5 +1,6 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.AnimationVector1D
 import android.graphics.Bitmap
 import android.os.Build
@@ -114,6 +115,7 @@ fun LiquidGlassSurface(
     borderColor: Color? = null,
     cornerRadiusDp: Float = 999f,
     enableLiveBlur: Boolean = true,
+    popupBlur: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -131,7 +133,9 @@ fun LiquidGlassSurface(
                 spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.48f else 0.18f)
             )
             .clip(shape)
+            .then(if (popupBlur && source == null) Modifier.backdropBlur() else Modifier)
     ) {
+        val seeThrough = popupBlur && LocalBackdrop.current != null
         if (source != null) {
             // The library draws refraction, blur and highlights; keep the tint light so they show
             GlassPlate(
@@ -141,7 +145,7 @@ fun LiquidGlassSurface(
                 modifier = Modifier.matchParentSize()
             )
         } else {
-            Box(Modifier.matchParentSize().background(base.copy(alpha = (base.alpha + 0.3f).coerceAtMost(0.96f))))
+            Box(Modifier.matchParentSize().background(base.copy(alpha = if (seeThrough) base.alpha.coerceIn(0.6f, 0.82f) else (base.alpha + 0.3f).coerceAtMost(0.96f))))
             Box(Modifier.matchParentSize().border(0.85.dp, Brush.linearGradient(listOf(colors.glassInnerHighlight, colors.glassBorder, rimBottom)), shape))
         }
 
@@ -446,7 +450,6 @@ fun IosBottomSheetOverlay(
     onDismiss: () -> Unit,
     heightFraction: Float = 0.86f,
     backgroundColor: Color? = null,
-    surfaceModifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -485,7 +488,7 @@ fun IosBottomSheetOverlay(
             contentAlignment = Alignment.BottomCenter
         ) {
             Column(
-                modifier = surfaceModifier
+                modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxSize(heightFraction)
                     .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtLeast(0)) }
@@ -533,7 +536,7 @@ fun IosBottomSheetOverlay(
                             .background(colors.tertiaryLabel)
                     )
                 }
-                content()
+                CompositionLocalProvider(LocalBackdrop provides null) { content() }
             }
         }
     }
@@ -571,6 +574,7 @@ fun IosAlertDialog(
                 .width(304.dp)
                 .shadow(28.dp, RoundedCornerShape(28.dp))
                 .clip(RoundedCornerShape(28.dp))
+                .backdropBlur()
                 .background(colors.glassElevated)
                 .border(
                     0.85.dp,
@@ -773,7 +777,14 @@ object SafariWallpapers {
         "lavender" to "Lavender Dusk",
         "coral" to "Coral Reef",
         "sand" to "Warm Sand",
-        "obsidian" to "Midnight"
+        "obsidian" to "Midnight",
+        "peaks" to "Dusk Peaks",
+        "dunes" to "Dunes",
+        "tide" to "Tide",
+        "meadow" to "Meadow",
+        "starlight" to "Starlight",
+        "petals" to "Petals",
+        "ember" to "Ember"
     )
 }
 
@@ -784,6 +795,10 @@ fun SafariWallpaperBackground(
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
+    if (!isPrivate && PhotoWallpaper.isPhoto(wallpaperId)) {
+        PhotoWallpaperBackground(wallpaperId, modifier)
+        return
+    }
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
@@ -850,9 +865,9 @@ fun SafariWallpaperBackground(
                 drawCircle(Brush.radialGradient(listOf(Color(0x663B82F6), Color.Transparent), Offset(w * 0.2f, h * 0.2f), w * 0.85f), w * 0.85f, Offset(w * 0.2f, h * 0.2f))
                 drawCircle(Brush.radialGradient(listOf(Color(0x558B5CF6), Color.Transparent), Offset(w * 0.8f, h * 0.75f), w * 0.8f), w * 0.8f, Offset(w * 0.8f, h * 0.75f))
             }
-            else -> drawRect(colors.groupedBackground)
+            else -> if (!drawScene(wallpaperId)) drawRect(colors.groupedBackground)
         }
-        if (colors.isDark && wallpaperId != "obsidian" && wallpaperId != "default") {
+        if (colors.isDark && !isDarkWallpaper(wallpaperId) && wallpaperId != "default") {
             drawRect(Color(0x99000000))
         }
     }
@@ -919,14 +934,20 @@ fun IosDropdownMenu(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = SafariTheme.colors
+    val blurred = LocalBackdrop.current != null
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = modifier.liquidPopup().widthIn(min = 230.dp, max = 286.dp),
+        modifier = modifier
+            .liquidPopup()
+            .clip(RoundedCornerShape(26.dp))
+            .backdropBlur()
+            .background(if (blurred) colors.glassElevated else Color.Transparent)
+            .widthIn(min = 230.dp, max = 286.dp),
         shape = RoundedCornerShape(26.dp),
-        containerColor = colors.glassElevated,
+        containerColor = if (blurred) Color.Transparent else colors.glassElevated,
         tonalElevation = 0.dp,
-        shadowElevation = 24.dp,
+        shadowElevation = if (blurred) 3.dp else 24.dp,
         border = BorderStroke(0.8.dp, colors.glassBorder),
         content = {
             CountAsOpenMenu()

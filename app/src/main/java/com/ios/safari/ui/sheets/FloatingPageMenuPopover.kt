@@ -145,6 +145,8 @@ fun FloatingPageMenuPopover(
                 shape = shape,
                 elevation = 32.dp,
                 cornerRadiusDp = 34f,
+                popupBlur = true,
+                enableLiveBlur = com.ios.safari.ui.components.LocalBackdrop.current == null,
                 tintColor = if (colors.isDark) Color(0xD91C1E24) else Color(0xD9F6F6F8),
                 modifier = Modifier
                     .liquidPress(grow = 1.015f)

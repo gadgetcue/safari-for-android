@@ -24,3 +24,12 @@ class MissingFeatureTests {
         assertEquals(summary.sortedBy { text.indexOf(it) }, summary)
     }
 }
+
+class GoogleHostTests {
+    @org.junit.Test fun onlyGoogleSitesCount() {
+        val yes = listOf("google.com", "www.google.com", "google.co.in", "accounts.google.com", "www.recaptcha.net")
+        val no = listOf("notgoogle.com", "google.com.evil.example", "apple.com", "")
+        yes.forEach { org.junit.Assert.assertTrue(it, com.ios.safari.util.BrowserUtils.isGoogleHost(it)) }
+        no.forEach { org.junit.Assert.assertFalse(it, com.ios.safari.util.BrowserUtils.isGoogleHost(it)) }
+    }
+}

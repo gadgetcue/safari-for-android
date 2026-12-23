@@ -1,5 +1,6 @@
 package com.ios.safari.ui.screens
 
+import androidx.compose.ui.graphics.graphicsLayer
 import com.ios.safari.ui.components.liquidPress
 import com.ios.safari.ui.components.stretchWith
 import android.graphics.Bitmap
@@ -129,7 +130,7 @@ fun SafariHomeHub(
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
-    val highContrastWallpaper = !isPrivate && config.wallpaperId == "obsidian"
+    val highContrastWallpaper = !isPrivate && com.ios.safari.ui.components.isDarkWallpaper(config.wallpaperId)
     val primaryText = if (highContrastWallpaper) Color.White else colors.label
     val contentTopPad = statusBarTopPadding + topContentPadding + 64.dp
 
@@ -326,6 +327,7 @@ private fun StartPageGridContent(
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
+    var favoritesOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -368,24 +370,28 @@ private fun StartPageGridContent(
                             style = SafariTypography.title2.copy(fontSize = 21.sp),
                             color = primaryText
                         )
-                        Row(
-                            modifier = Modifier.iosBounceClick { onShowAllBookmarks() },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Show All", style = SafariTypography.subheadline, color = colors.secondaryLabel)
-                            Spacer(Modifier.width(3.dp))
-                            SafariGlyph(SafariIcon.ChevronRight, colors.secondaryLabel, size = 13.dp)
+                        if (favorites.size > 4) {
+                            val moreColor = if (primaryText == Color.White) Color(0xD9FFFFFF) else colors.secondaryLabel
+                            Row(
+                                modifier = Modifier.iosBounceClick { favoritesOpen = !favoritesOpen },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(if (favoritesOpen) "Show Less" else "Show All", style = SafariTypography.subheadline, color = moreColor)
+                                Spacer(Modifier.width(3.dp))
+                                val turn by androidx.compose.animation.core.animateFloatAsState(if (favoritesOpen) 90f else 0f, label = "favoritesChevron")
+                                Box(Modifier.graphicsLayer { rotationZ = turn }) {
+                                    SafariGlyph(SafariIcon.ChevronRight, moreColor, size = 13.dp)
+                                }
+                            }
                         }
                     }
 
-                    val tiles = favorites.take(8)
-                    val rows = tiles.chunked(4)
-                    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        rows.forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
+                    val rows = favorites.chunked(4)
+                    val favoriteRow: @Composable (List<BookmarkItem>) -> Unit = { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                                 rowItems.forEach { item ->
                                     val host = BrowserUtils.extractHost(item.url)
                                     Column(
@@ -419,6 +425,17 @@ private fun StartPageGridContent(
                                     }
                                 }
                                 repeat((4 - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    Column {
+                        rows.firstOrNull()?.let { favoriteRow(it) }
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = favoritesOpen,
+                            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f)) + androidx.compose.animation.fadeIn(),
+                            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(stiffness = 500f)) + androidx.compose.animation.fadeOut()
+                        ) {
+                            Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                rows.drop(1).forEach { favoriteRow(it) }
                             }
                         }
                     }

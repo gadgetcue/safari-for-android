@@ -1072,6 +1072,13 @@ fun CustomizeStartPageSheetContent(
     onDismiss: () -> Unit
 ) {
     val colors = SafariTheme.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val id = uri?.let { com.ios.safari.ui.components.PhotoWallpaper.save(context, it) }
+        if (id != null) onUpdate { it.copy(wallpaperId = id) }
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         SheetHeader(title = "Customize Start Page", onTrailingClick = onDismiss)
         LazyColumn(
@@ -1098,6 +1105,37 @@ fun CustomizeStartPageSheetContent(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("BACKGROUND IMAGE", style = SafariTypography.caption, color = colors.secondaryLabel, modifier = Modifier.padding(start = 16.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        item {
+                            val selected = com.ios.safari.ui.components.PhotoWallpaper.isPhoto(config.wallpaperId)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.iosBounceClick {
+                                    pickPhoto.launch(
+                                        androidx.activity.result.PickVisualMediaRequest(
+                                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                        )
+                                    )
+                                }
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 72.dp, height = 104.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(colors.cardBackground)
+                                        .border(
+                                            width = if (selected) 3.dp else 1.dp,
+                                            color = if (selected) colors.accent else colors.glassBorder,
+                                            shape = RoundedCornerShape(14.dp)
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) com.ios.safari.ui.components.PhotoWallpaperBackground(config.wallpaperId)
+                                    SafariGlyph(SafariIcon.Plus, if (selected) Color.White else colors.accent, size = 24.dp, strokeWidth = 2.2f)
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                Text("Your Photo", style = SafariTypography.caption, color = colors.label)
+                            }
+                        }
                         items(SafariWallpapers.all) { (id, label) ->
                             val selected = config.wallpaperId == id
                             Column(

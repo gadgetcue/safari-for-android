@@ -308,6 +308,17 @@ class SafariWebViewManager(
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase() ?: return false
                 if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob") {
+                    if (scheme.startsWith("http") && request.isForMainFrame && view != null) {
+                        val host = BrowserUtils.extractHost(uri.toString())
+                        val desktop = callbacks.getDesktopForHost(host, desktopMode)
+                        val expected = userAgentFor(uri.toString(), desktop)
+                        if (view.settings.userAgentString != expected) {
+                            // Changing the name alone would keep the old one for this request
+                            view.settings.userAgentString = expected
+                            view.loadUrl(uri.toString())
+                            return true
+                        }
+                    }
                     return false
                 }
                 if (scheme == "intent") {
@@ -643,6 +654,17 @@ class SafariWebViewManager(
         }
     }
 
+    /**
+     * Google checks the claimed browser against how the engine behaves, and an iPhone name on an
+     * Android engine gets a CAPTCHA. Its sites are told the truth; the rest still see iOS.
+     */
+    internal fun userAgentFor(url: String, desktop: Boolean): String {
+        if (desktop) return DESKTOP_USER_AGENT
+        if (!BrowserUtils.isGoogleHost(BrowserUtils.extractHost(url))) return MOBILE_USER_AGENT
+        val own = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
+        return own?.replace("; wv", "")?.replace(Regex(" Version/\\d+\\.\\d+"), "") ?: MOBILE_USER_AGENT
+    }
+
     private fun applyHostOverrides(webView: WebView?, url: String, tabDesktop: Boolean) {
         webView ?: return
         val host = BrowserUtils.extractHost(url)
@@ -650,7 +672,7 @@ class SafariWebViewManager(
         val zoom = callbacks.getZoomForHost(host)
         webView.settings.textZoom = zoom
         val desktop = callbacks.getDesktopForHost(host, tabDesktop)
-        val expectedUa = if (desktop) DESKTOP_USER_AGENT else MOBILE_USER_AGENT
+        val expectedUa = userAgentFor(url, desktop)
         if (webView.settings.userAgentString != expectedUa) {
             webView.settings.userAgentString = expectedUa
         }
@@ -669,6 +691,7 @@ class SafariWebViewManager(
     fun loadUrl(tabId: String, url: String, isPrivate: Boolean, desktopMode: Boolean) {
         val wv = getOrCreateWebView(tabId, isPrivate, desktopMode)
         tabUrls[tabId] = url
+        applyHostOverrides(wv, url, desktopMode)
         wv.loadUrl(url)
     }
 
@@ -709,7 +732,7 @@ class SafariWebViewManager(
 
     fun setDesktopMode(tabId: String, desktop: Boolean) {
         val wv = webViews[tabId] ?: return
-        wv.settings.userAgentString = if (desktop) DESKTOP_USER_AGENT else MOBILE_USER_AGENT
+        wv.settings.userAgentString = userAgentFor(tabUrls[tabId].orEmpty(), desktop)
         wv.settings.useWideViewPort = true
         wv.settings.loadWithOverviewMode = true
         wv.reload()

@@ -1,12 +1,23 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import android.os.Build
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -34,18 +45,56 @@ fun CountAsOpenMenu() {
     }
 }
 
-/**
- * Frosts whatever sits behind a pop-up, so every menu, sheet and alert shares one look.
- * Android 12 and later; older versions keep the plain dimming.
- */
+/** The screen under the pop-ups, kept as a layer so each pop-up can blur the part it covers. */
+class Backdrop(val layer: GraphicsLayer) {
+    var active by mutableStateOf(false)
+    var origin by mutableStateOf(Offset.Zero)
+}
+
+val LocalBackdrop = compositionLocalOf<Backdrop?> { null }
+
+/** Null below Android 12 or when the person turned pop-up blur off. */
 @Composable
-fun Modifier.frostedBehind(popupOpen: Boolean, enabled: Boolean): Modifier {
-    if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
-    val amount by animateFloatAsState(if (popupOpen) 1f else 0f, tween(220), label = "frost")
-    return graphicsLayer {
-        val radius = 22.dp.toPx() * amount
-        renderEffect = if (radius > 0.5f) BlurEffect(radius, radius, TileMode.Clamp) else null
-    }
+fun rememberBackdrop(enabled: Boolean, popupOpen: Boolean): Backdrop? {
+    val layer = rememberGraphicsLayer()
+    val backdrop = remember(layer) { Backdrop(layer) }
+    if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+    SideEffect { backdrop.active = popupOpen }
+    return backdrop
+}
+
+/** Marks what pop-ups look through. It is only copied into the layer while a pop-up is open. */
+fun Modifier.backdropSource(backdrop: Backdrop?): Modifier {
+    if (backdrop == null) return this
+    return onGloballyPositioned { backdrop.origin = it.positionOnScreen() }
+        .drawWithContent {
+            if (backdrop.active && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+                backdrop.layer.record { this@drawWithContent.drawContent() }
+                drawLayer(backdrop.layer)
+            } else {
+                drawContent()
+            }
+        }
+}
+
+/** Blurs what lies behind this pop-up, inside its own shape only. Put it after clip(). */
+@Composable
+fun Modifier.backdropBlur(): Modifier {
+    val backdrop = LocalBackdrop.current ?: return this
+    val blurred = rememberGraphicsLayer()
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    return onGloballyPositioned { origin = it.positionOnScreen() }
+        .drawBehind {
+            if (backdrop.active && backdrop.layer.size.width > 0 && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+                val shift = backdrop.origin - origin
+                blurred.record {
+                    translate(shift.x, shift.y) { drawLayer(backdrop.layer) }
+                }
+                val radius = 24.dp.toPx()
+                blurred.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                drawLayer(blurred)
+            }
+        }
 }
 
 /** A pop-up springs open and then gives and stretches towards the finger, like liquid glass. */

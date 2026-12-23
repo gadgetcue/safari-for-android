@@ -1,7 +1,8 @@
 package com.ios.safari.ui
 
+import com.ios.safari.ui.components.backdropBlur
 import com.ios.safari.ui.components.liquidPopup
-import com.ios.safari.ui.components.frostedBehind
+import com.ios.safari.ui.components.backdropSource
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import com.ios.safari.data.TabItem
@@ -210,7 +211,12 @@ fun SafariBrowserApp(
             webGlassSource
         } else null
 
+        val popupOpen = controller.activeSheet != SafariSheet.NONE || controller.contextMenuTarget != null ||
+            controller.jsDialog != null || com.ios.safari.ui.components.OpenMenus.count.intValue > 0
+        val backdrop = com.ios.safari.ui.components.rememberBackdrop(settings.frostedPopups, popupOpen)
+
         androidx.compose.runtime.CompositionLocalProvider(
+            com.ios.safari.ui.components.LocalBackdrop provides backdrop,
             com.ios.safari.ui.components.LocalGlassSource provides glassSource,
             com.ios.safari.ui.components.LocalFrostedGlass provides (settings.glassStyle == "frosted")
         ) {
@@ -219,11 +225,8 @@ fun SafariBrowserApp(
                 .fillMaxSize()
                 .background(colors.background)
         ) {
-            val frost = settings.frostedPopups
-            val alertOpen = controller.contextMenuTarget != null || controller.jsDialog != null
-            val popupOpen = controller.activeSheet != SafariSheet.NONE || alertOpen || com.ios.safari.ui.components.OpenMenus.count.intValue > 0
-            // Everything under the pop-ups, frosted together while one is open
-            Box(Modifier.fillMaxSize().frostedBehind(popupOpen, frost)) {
+            // Everything under the pop-ups; each pop-up blurs only the part it covers
+            Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
             // Swiping the address bar drags the page sideways with the next tab beside it, as in iOS
             val tabSwipe = remember { androidx.compose.animation.core.Animatable(0f) }
             val tabGapPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
@@ -313,7 +316,10 @@ fun SafariBrowserApp(
                                             onDeleteHistoryItem = { controller.deleteHistoryItem(it) },
                                             onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
                                             onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
-                                            onSelectTabGroup = { controller.selectTabGroup(it) },
+                                            onSelectTabGroup = {
+                                                controller.selectTabGroup(it)
+                                                controller.showTabOverview = true
+                                            },
                                             onRestoreClosedTab = { controller.restoreClosedTab(it) },
                                             onOpenCustomize = { controller.activeSheet = SafariSheet.CUSTOMIZE_START },
                                             onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS }
@@ -759,7 +765,6 @@ fun SafariBrowserApp(
             // 8. All Safari Modal Sheets (excluding PAGE_MENU which uses FloatingPageMenuPopover above!)
             val sheet = controller.activeSheet
             IosBottomSheetOverlay(
-                surfaceModifier = Modifier.frostedBehind(alertOpen, frost),
                 visible = sheet != SafariSheet.NONE && sheet != SafariSheet.PAGE_MENU,
                 onDismiss = { controller.activeSheet = SafariSheet.NONE },
                 heightFraction = when (sheet) {
@@ -1072,6 +1077,7 @@ private fun SafariContextMenuOverlay(
                     .fillMaxWidth()
                     .shadow(20.dp, RoundedCornerShape(18.dp))
                     .clip(RoundedCornerShape(18.dp))
+                    .backdropBlur()
                     .background(colors.glassElevated)
                     .padding(16.dp)
             ) {
@@ -1097,6 +1103,7 @@ private fun SafariContextMenuOverlay(
                     .fillMaxWidth()
                     .shadow(20.dp, RoundedCornerShape(16.dp))
                     .clip(RoundedCornerShape(16.dp))
+                    .backdropBlur()
                     .background(colors.glassElevated)
             ) {
                 IosRow("Open", leadingIcon = SafariIcon.ArrowUpRight, leadingIconTint = colors.label, onClick = onOpen)

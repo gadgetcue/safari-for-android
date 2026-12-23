@@ -1,0 +1,21 @@
+name: Publish release
+on:
+  push:
+    branches: [main]
+    paths: ["releases/*.apk", ".github/workflows/release.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(ls releases/Safari-*.apk | sort -V | tail -1)
+          v=${apk#releases/Safari-}
+          v=${v%.apk}
+          gh release view "v$v" >/dev/null 2>&1 && exit 0
+          gh release create "v$v" "$apk" --title "Safari For Android v$v" --generate-notes --latest

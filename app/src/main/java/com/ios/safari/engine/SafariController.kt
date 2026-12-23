@@ -134,6 +134,7 @@ class SafariController(
 
     init {
         applyAutoClosePolicy()
+        tidyDownloads(appStarting = true)
         scheduleDownloadPoll(0L)
     }
 
@@ -855,6 +856,9 @@ class SafariController(
         isFavorite: Boolean = folderId == BookmarkItem.FAVORITES_FOLDER_ID,
         existingId: String? = null
     ) {
+        // A typed "example.com" needs a scheme to open and to get its icon
+        @Suppress("NAME_SHADOWING")
+        val url = url.trim().let { if (':' in it) it else "https://$it" }
         updateState { state ->
             val list = if (existingId != null) {
                 state.bookmarks.map {
@@ -865,7 +869,20 @@ class SafariController(
             }
             state.copy(bookmarks = list)
         }
-        onToast(if (existingId != null) "Updated Bookmark" else "Added to Bookmarks")
+        onToast(if (existingId != null) "Updated Bookmark" else if (isFavorite) "Added to Favorites" else "Added to Bookmarks")
+    }
+
+    /** Drag to rearrange: puts a favourite at [to] among the favourites. */
+    fun moveFavorite(id: String, to: Int) {
+        updateState { state ->
+            val favorites = state.bookmarks.filter { it.isFavorite }.toMutableList()
+            val from = favorites.indexOfFirst { it.id == id }
+            if (from < 0) return@updateState state
+            val moved = favorites.removeAt(from)
+            favorites.add(to.coerceIn(0, favorites.size), moved)
+            val next = favorites.iterator()
+            state.copy(bookmarks = state.bookmarks.map { if (it.isFavorite) next.next() else it })
+        }
     }
 
     /** "Add Bookmarks for N Tabs": everything open goes into one new folder. */
@@ -957,6 +974,22 @@ class SafariController(
         updateState { state -> state.copy(downloads = state.downloads.filter { it.isActive }) }
     }
 
+    /** Drops finished entries from the list by the person's rule. Files stay where they are. */
+    fun tidyDownloads(appStarting: Boolean = false) {
+        val rule = settings.downloadCleanup
+        if (rule == "manual") return
+        val dayAgo = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+        val kept = persistedState.downloads.filterNot {
+            it.status == "completed" && when (rule) {
+                "done" -> true
+                "exit" -> appStarting
+                "day" -> it.createdAt < dayAgo
+                else -> false
+            }
+        }
+        if (kept.size != persistedState.downloads.size) updateState { it.copy(downloads = kept) }
+    }
+
     fun retryDownload(item: DownloadItem) {
         deleteDownload(item.id)
         webViewManager.enqueueDownload(
@@ -992,6 +1025,7 @@ class SafariController(
         if (after == before) return
         val finished = after.filter { now -> !now.isActive && before.any { it.id == now.id && it.isActive } }
         updateState(save = finished.isNotEmpty()) { it.copy(downloads = after) }
+        if (finished.isNotEmpty()) tidyDownloads()
         finished.lastOrNull()?.let {
             onToast(if (it.status == "completed") "Downloaded ${it.fileName}" else "Couldn't download ${it.fileName}")
         }

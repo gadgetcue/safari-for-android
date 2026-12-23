@@ -103,6 +103,7 @@ fun FloatingPageMenuPopover(
     onPrint: () -> Unit,
     onTogglePin: () -> Unit,
     onSummarize: () -> Unit,
+    onDownloads: () -> Unit = {},
     onExtensions: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -189,6 +190,7 @@ fun FloatingPageMenuPopover(
                                 PopoverRow(SafariIcon.Search, "Find on Page", onClick = onFindOnPage)
                                 PopoverRow(SafariIcon.Reader, "Highlights", onClick = onSummarize)
                                 PopoverRow(SafariIcon.Puzzle, "Extensions", onClick = onExtensions)
+                                PopoverRow(SafariIcon.Download, "Downloads", onClick = onDownloads)
                                 PopoverGroupDivider()
                                 PopoverRow(SafariIcon.Share, "Share", onClick = run(onShare))
                                 PopoverRow(SafariIcon.BookmarkRibbon, "Add to Favorites", onClick = run(onQuickAddBookmark))

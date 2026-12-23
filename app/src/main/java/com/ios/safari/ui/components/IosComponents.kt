@@ -123,6 +123,7 @@ fun LiquidGlassSurface(
     val rimBottom = borderColor ?: colors.glassBottomHighlight
     val source = if (enableLiveBlur) LocalGlassSource.current?.get() else null
     val frosted = LocalFrostedGlass.current
+    val chrome = if (source == null && !popupBlur) LocalChromeBackdrop.current else null
 
     Box(
         modifier = modifier
@@ -134,6 +135,7 @@ fun LiquidGlassSurface(
             )
             .clip(shape)
             .then(if (popupBlur && source == null) Modifier.backdropBlur() else Modifier)
+            .then(if (chrome != null) Modifier.backdropBlur(chrome) else Modifier)
     ) {
         val seeThrough = popupBlur && LocalBackdrop.current != null
         if (source != null) {
@@ -145,7 +147,9 @@ fun LiquidGlassSurface(
                 modifier = Modifier.matchParentSize()
             )
         } else {
-            Box(Modifier.matchParentSize().background(base.copy(alpha = if (seeThrough) base.alpha.coerceIn(0.6f, 0.82f) else (base.alpha + 0.3f).coerceAtMost(0.96f))))
+            Box(Modifier.matchParentSize().background(base.copy(alpha = if (chrome != null && tintColor == null) {
+                base.alpha.coerceIn(0.25f, 0.6f)
+            } else if (seeThrough) base.alpha.coerceIn(0.6f, 0.82f) else (base.alpha + 0.3f).coerceAtMost(0.96f))))
             Box(Modifier.matchParentSize().border(0.85.dp, Brush.linearGradient(listOf(colors.glassInnerHighlight, colors.glassBorder, rimBottom)), shape))
         }
 

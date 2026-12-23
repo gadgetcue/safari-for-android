@@ -167,6 +167,7 @@ data class SafariSettings(
     val liquidGlassTint: Float = 0.42f,
     // ColorOS 17 manual blur toggle for performance/battery choice
     val glassBlurEnabled: Boolean = true,
+    val downloadCleanup: String = "manual",
     // "liquid" refracts the page, "frosted" blurs it heavily
     val glassStyle: String = "liquid",
     // Blur the screen behind every pop-up menu, sheet and alert

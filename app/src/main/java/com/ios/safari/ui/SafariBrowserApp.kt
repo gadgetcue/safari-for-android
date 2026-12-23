@@ -1,5 +1,8 @@
 package com.ios.safari.ui
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.CompositionLocalProvider
 import com.ios.safari.ui.components.backdropBlur
 import com.ios.safari.ui.components.liquidPopup
 import com.ios.safari.ui.components.backdropSource
@@ -114,8 +117,10 @@ fun SafariBrowserApp(
     toastMessage: String?,
     onClearToast: () -> Unit,
     onVoiceSearch: () -> Unit,
-    onAddToHomeScreen: (title: String, url: String) -> Unit,
+    onAddToHomeScreen: (title: String, url: String, icon: android.graphics.Bitmap, asWebApp: Boolean) -> Unit,
     onOpenExternal: (url: String) -> Unit,
+    onShareDownload: (DownloadItem) -> Unit = {},
+    onShowDownloads: () -> Unit = {},
     onOpenDownload: (DownloadItem) -> Unit,
     onStatusBarDarkIcons: (Boolean) -> Unit
 ) {
@@ -130,12 +135,42 @@ fun SafariBrowserApp(
         appearanceMode = settings.appearanceMode,
         isPrivate = controller.isPrivateMode,
         liquidGlassTint = settings.liquidGlassTint,
-        siteThemeColor = controller.currentSiteThemeColor,
+        siteThemeColor = null,
         websiteTinting = settings.websiteTinting
     ) {
         val colors = SafariTheme.colors
-        LaunchedEffect(colors.isDark) {
-            onStatusBarDarkIcons(!colors.isDark)
+    var addingToHome by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var listening by remember { mutableStateOf(false) }
+    val startVoice = {
+        controller.isEditingAddress = false
+        listening = true
+    }
+    val (reveal, revealing) = com.ios.safari.ui.components.rememberReveal()
+    var downloadButton by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    // A new tab's page rises into place
+    val knownTabs = remember { state.tabs.mapTo(HashSet()) { it.id } }
+    val tabRise = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(controller.activeTab.id) {
+        if (knownTabs.add(controller.activeTab.id) && !controller.showTabOverview) {
+            tabRise.snapTo(1f)
+            tabRise.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 300f))
+        }
+    }
+    val downloadClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        // The page's own colour, which the status bar and toolbar take on
+        val pageColor = controller.activeTab
+            .takeIf { settings.websiteTinting && !it.isStartPage && !controller.isPrivateMode }
+            ?.let { BrowserUtils.parseHexColor(it.themeColorHex) }
+        val pageColorShown = pageColor != null && !controller.showTabOverview && !controller.isEditingAddress &&
+            controller.readerArticle == null
+        val barColor by androidx.compose.animation.animateColorAsState(
+            if (pageColorShown) pageColor!! else (pageColor ?: colors.groupedBackground).copy(alpha = 0f),
+            androidx.compose.animation.core.tween(350),
+            label = "pageColor"
+        )
+        val darkStatusIcons = if (pageColorShown) pageColor!!.luminance() >= 0.45f else !colors.isDark
+        LaunchedEffect(darkStatusIcons) {
+            onStatusBarDarkIcons(darkStatusIcons)
         }
 
         // Auto-dismiss Undo Close Tab banner after 4.5s
@@ -161,7 +196,7 @@ fun SafariBrowserApp(
                 return@LaunchedEffect
             }
             val q = controller.addressDraft.trim()
-            if (q.length < 2) {
+            if (q.length < 2 || q == controller.activeTab.url || controller.isPrivateMode) {
                 controller.suggestions.clear()
                 return@LaunchedEffect
             }
@@ -214,6 +249,9 @@ fun SafariBrowserApp(
         val popupOpen = controller.activeSheet != SafariSheet.NONE || controller.contextMenuTarget != null ||
             controller.jsDialog != null || com.ios.safari.ui.components.OpenMenus.count.intValue > 0
         val backdrop = com.ios.safari.ui.components.rememberBackdrop(settings.frostedPopups, popupOpen)
+
+        // The start page is drawn by Compose, which the glass library cannot read, so bars blur it this way
+        val chrome = com.ios.safari.ui.components.rememberBackdrop(settings.glassBlurEnabled && activeTab.isStartPage, true)
 
         androidx.compose.runtime.CompositionLocalProvider(
             com.ios.safari.ui.components.LocalBackdrop provides backdrop,
@@ -281,6 +319,14 @@ fun SafariBrowserApp(
                     modifier = Modifier
                         .fillMaxSize()
                         .let { if (isVerticalLayout) it.padding(start = railPad) else it }
+                        .backdropSource(chrome)
+                        .graphicsLayer {
+                            translationY = size.height * 0.35f * tabRise.value
+                            val shrink = 1f - 0.08f * tabRise.value
+                            scaleX = shrink
+                            scaleY = shrink
+                            alpha = 1f - 0.6f * tabRise.value
+                        }
                 ) {
                     SafariHomeHub(
                                             selectedSegment = controller.homeSegment,
@@ -311,6 +357,8 @@ fun SafariBrowserApp(
                                                 controller.activeSheet = SafariSheet.EDIT_FAVORITE
                                             },
                                             onDeleteBookmark = { controller.deleteBookmark(it) },
+                                            onMoveFavorite = { id, to -> controller.moveFavorite(id, to) },
+                                            onOpenInNewTab = { controller.openNewTab(it) },
                                             onToggleReadingRead = { controller.toggleReadingListRead(it) },
                                             onDeleteReadingItem = { controller.deleteReadingListItem(it) },
                                             onDeleteHistoryItem = { controller.deleteHistoryItem(it) },
@@ -327,6 +375,7 @@ fun SafariBrowserApp(
                 }
                 // Hoisted sibling Top 4-icon Liquid Glass pill so it gets REAL live scroll-reactive GPU blur!
                 if (!controller.showTabOverview && !controller.isEditingAddress) {
+                    CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
                     com.ios.safari.ui.screens.TopHomeSegmentPill(
                         selectedIndex = controller.homeSegment,
                         onSelect = { controller.homeSegment = it },
@@ -336,6 +385,7 @@ fun SafariBrowserApp(
                             .let { if (isVerticalLayout) it.padding(start = railPad) else it }
                             .padding(start = 16.dp, end = 16.dp, top = topChromePad + 8.dp)
                     )
+                    }
                 }
             } else {
                 // Keep live WebView mounted edge-to-edge under translucent Safari Liquid Glass chrome
@@ -404,8 +454,14 @@ fun SafariBrowserApp(
             }
 
             // 2. Native iOS Reader Mode Overlay
-            val article = controller.readerArticle
-            if (article != null) {
+            var lastArticle by remember { mutableStateOf(controller.readerArticle) }
+            controller.readerArticle?.let { lastArticle = it }
+            AnimatedVisibility(
+                visible = controller.readerArticle != null,
+                enter = fadeIn() + slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 320f)) { it / 8 },
+                exit = fadeOut() + slideOutVertically { it / 8 }
+            ) {
+              lastArticle?.let { article ->
                 ReaderModeView(
                     article = article,
                     themeId = settings.readerTheme,
@@ -420,6 +476,7 @@ fun SafariBrowserApp(
                     onOpenOptions = { controller.activeSheet = SafariSheet.READER_OPTIONS },
                     onCloseReader = { controller.exitReaderMode() }
                 )
+            }
             }
 
             // 3. Loading Reader pill
@@ -439,7 +496,11 @@ fun SafariBrowserApp(
                 }
             }
 
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusBarTop).background(barColor))
+
             // 4. Floating Safari iOS 27.3 Liquid Glass Address Chrome
+            com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
+            CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
             if (!controller.isEditingAddress && !controller.showTabOverview) {
                 val chromeBar = @Composable {
                     SafariAddressChrome(
@@ -453,6 +514,9 @@ fun SafariBrowserApp(
                         isCompacted = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage,
                         blockedOnPageCount = liveState?.trackersBlocked ?: 0,
                         downloadBadgeCount = controller.recentDownloadCount.intValue,
+                        downloadProgress = state.downloads.filter { it.isActive }.takeIf { it.isNotEmpty() }?.let { active ->
+                            active.sumOf { it.downloadedBytes }.toFloat() / active.sumOf { it.sizeBytes }.coerceAtLeast(1L)
+                        }?.coerceIn(0f, 1f),
                         onAddressTap = {
                             if (controller.isBarCompacted) {
                                 controller.isBarCompacted = false
@@ -510,9 +574,11 @@ fun SafariBrowserApp(
                             controller.recentDownloadCount.intValue = 0
                             controller.activeSheet = SafariSheet.DOWNLOADS
                         },
-                        onVoiceSearch = onVoiceSearch,
+                        onVoiceSearch = startVoice,
                         onCloseAllTabs = { controller.closeAllVisibleTabs() },
                         onOpenInput = { controller.openUrlInActiveTab(it) },
+                        onDownloadButtonPlaced = { downloadButton = it },
+                        onMoveToGroup = { controller.moveTabToGroup(activeTab.id, it) },
                         tabGroups = state.tabGroups,
                         activeGroupId = state.activeGroupId,
                         onSelectGroup = { controller.selectTabGroup(it) },
@@ -528,7 +594,16 @@ fun SafariBrowserApp(
                 Box(
                     modifier = Modifier.align(if (isTopLayout) Alignment.TopCenter else Alignment.BottomCenter)
                 ) {
-                    if (controller.isFindingOnPage && !isTopLayout) {
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = if (isTopLayout) 0 else if (controller.isFindingOnPage) 1 else if (controller.isDistractionMode) 2 else 0,
+                        transitionSpec = {
+                            (fadeIn() + slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f)) { it / 2 }) togetherWith
+                                (fadeOut() + slideOutVertically { it / 2 })
+                        },
+                        contentAlignment = Alignment.BottomCenter,
+                        label = "bottomBar"
+                    ) { mode ->
+                    if (mode == 1) {
                         FindOnPageBar(
                             query = controller.findQuery,
                             activeMatch = controller.findActiveMatch,
@@ -539,7 +614,7 @@ fun SafariBrowserApp(
                             onDone = { controller.closeFindOnPage() },
                             modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                         )
-                    } else if (controller.isDistractionMode && !isTopLayout) {
+                    } else if (mode == 2) {
                         DistractionControlBar(
                             hasSelection = controller.selectedDistractionSelector != null,
                             onHideSelected = { controller.hideSelectedDistraction() },
@@ -548,6 +623,7 @@ fun SafariBrowserApp(
                         )
                     } else {
                         chromeBar()
+                    }
                     }
                 }
 
@@ -594,6 +670,8 @@ fun SafariBrowserApp(
                     )
                 }
             }
+            }
+            }
 
             // 5. Undo Close Tab & Toast Floating Pills
             AnimatedVisibility(
@@ -622,24 +700,13 @@ fun SafariBrowserApp(
                 }
             }
 
-            AnimatedVisibility(
-                visible = toastMessage != null && !controller.showUndoCloseBanner,
-                enter = fadeIn() + slideInVertically { -it },
-                exit = fadeOut() + slideOutVertically { -it },
+            com.ios.safari.ui.components.SafariToast(
+                message = toastMessage.takeIf { !controller.showUndoCloseBanner },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
                     .padding(top = if (isTopLayout) 70.dp else 12.dp)
-            ) {
-                LiquidGlassSurface(shape = CircleShape, elevation = 12.dp, tintColor = Color(0xEB1C1C1E)) {
-                    Text(
-                        text = toastMessage.orEmpty(),
-                        color = Color.White,
-                        style = SafariTypography.footnote.copy(fontWeight = FontWeight.SemiBold),
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
-                    )
-                }
-            }
+            )
 
             // 6. Full-Screen Omnibox Overlay
             val clipUrl = remember(controller.isEditingAddress) {
@@ -673,7 +740,15 @@ fun SafariBrowserApp(
                         controller.isEditingAddress = false
                         controller.selectTab(it)
                     },
-                    onVoiceSearch = onVoiceSearch,
+                    onVoiceSearch = startVoice,
+                    faviconsByHost = controller.webViewManager.faviconsByHost,
+                    currentUrl = if (activeTab.isStartPage) "" else activeTab.url,
+                    onCountOnPage = { q, done -> controller.webViewManager.countOnPage(activeTab.id, q, done) },
+                    onFindOnPage = {
+                        controller.isEditingAddress = false
+                        controller.startFindOnPage()
+                        controller.updateFindQuery(it)
+                    },
                     onDismiss = { controller.isEditingAddress = false }
                 )
             }
@@ -697,6 +772,7 @@ fun SafariBrowserApp(
                     faviconsByTab = controller.webViewManager.faviconsByTab,
                     faviconsByHost = controller.webViewManager.faviconsByHost,
                     onSelectTab = { controller.selectTab(it) },
+                    glassBlur = settings.glassBlurEnabled,
                     onBookmarkTabs = { controller.bookmarkTabs(it) },
                     onCloseTab = { controller.closeTab(it) },
                     onNewTab = { controller.openNewTab() },
@@ -730,7 +806,10 @@ fun SafariBrowserApp(
                 hiddenItemsCount = controller.hiddenItemCountForCurrentSite(),
                 onToggleReader = { controller.toggleReaderMode() },
                 onAddToReadingList = { controller.addToReadingList() },
-                onAddToHomeScreen = { onAddToHomeScreen(activeTab.title, activeTab.url) },
+                onAddToHomeScreen = {
+                    controller.activeSheet = SafariSheet.NONE
+                    if (!activeTab.isStartPage) addingToHome = activeTab.title to activeTab.url
+                },
                 onSetWatch = { controller.setPageWatch(it) },
                 onListenToPage = { controller.toggleListenToPage() },
                 onShare = { controller.activeSheet = SafariSheet.SHARE },
@@ -750,7 +829,10 @@ fun SafariBrowserApp(
                 onAdjustZoom = { controller.adjustCurrentSiteZoom(it) },
                 onHideDistractions = { controller.startDistractionControl() },
                 onRestoreDistractions = { controller.showHiddenItemsOnSite() },
-                onToggleAdaptiveDark = { controller.toggleAdaptiveDarkForCurrentSite() },
+                onToggleAdaptiveDark = {
+                    controller.activeSheet = SafariSheet.NONE
+                    revealing { controller.toggleAdaptiveDarkForCurrentSite() }
+                },
                 onToggleAdBlockSite = { controller.toggleAdBlockForCurrentSite() },
                 onToggleDesktop = { controller.toggleDesktopSite() },
                 onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
@@ -759,6 +841,10 @@ fun SafariBrowserApp(
                 onPrint = { controller.printCurrentPage() },
                 onTogglePin = { controller.togglePinTab(activeTab.id) },
                 onSummarize = { controller.summarizePage() },
+                onDownloads = {
+                    controller.recentDownloadCount.intValue = 0
+                    controller.activeSheet = SafariSheet.DOWNLOADS
+                },
                 onExtensions = { controller.activeSheet = SafariSheet.EXTENSIONS },
                 onDismiss = { controller.activeSheet = SafariSheet.NONE }
             )
@@ -806,7 +892,10 @@ fun SafariBrowserApp(
                         onFindOnPage = { controller.startFindOnPage() },
                         onCreateQrCode = { controller.activeSheet = SafariSheet.QR_CODE },
                         onPrint = { controller.printCurrentPage() },
-                        onAddToHomeScreen = { onAddToHomeScreen(activeTab.title, activeTab.url) },
+                        onAddToHomeScreen = {
+                    controller.activeSheet = SafariSheet.NONE
+                    if (!activeTab.isStartPage) addingToHome = activeTab.title to activeTab.url
+                },
                         onOpenExternal = { onOpenExternal(activeTab.url) },
                         onSystemShare = {
                             controller.activeSheet = SafariSheet.NONE
@@ -848,13 +937,16 @@ fun SafariBrowserApp(
 
                     SafariSheet.DOWNLOADS -> DownloadsSheetContent(
                         downloads = state.downloads,
-                        onOpenDownload = { item ->
-                            when {
-                                item.isActive -> Unit
-                                item.status == "failed" -> controller.retryDownload(item)
-                                else -> onOpenDownload(item)
-                            }
+                        cleanup = settings.downloadCleanup,
+                        onCleanupChange = { rule ->
+                            controller.updateSettings { it.copy(downloadCleanup = rule) }
+                            controller.tidyDownloads()
                         },
+                        onOpenDownload = { onOpenDownload(it) },
+                        onShareDownload = { onShareDownload(it) },
+                        onRetryDownload = { controller.retryDownload(it) },
+                        onCopyLink = { downloadClipboard.setText(androidx.compose.ui.text.AnnotatedString(it.url)) },
+                        onShowFolder = onShowDownloads,
                         onDeleteDownload = { controller.deleteDownload(it) },
                         onClearAll = { controller.clearDownloads() },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }
@@ -950,6 +1042,27 @@ fun SafariBrowserApp(
 
                     SafariSheet.NONE -> Unit
                 }
+            }
+
+            com.ios.safari.ui.components.DownloadFlight(controller.recentDownloadCount.intValue, downloadButton)
+            com.ios.safari.ui.components.RevealOverlay(reveal)
+
+            addingToHome?.let { (title, url) ->
+                com.ios.safari.ui.sheets.AddToHomeSheet(
+                    title = title,
+                    url = url,
+                    favicon = controller.webViewManager.faviconsByHost[BrowserUtils.extractHost(url)],
+                    onAdd = { name, icon, asWebApp -> onAddToHomeScreen(name, url, icon, asWebApp) },
+                    onDismiss = { addingToHome = null }
+                )
+            }
+
+            if (listening) {
+                com.ios.safari.ui.components.VoiceSearchOverlay(
+                    onResult = { controller.openUrlInActiveTab(it) },
+                    onFallback = onVoiceSearch,
+                    onDismiss = { listening = false }
+                )
             }
 
             // 9. Long-Press Link/Image Context Menu Preview Card

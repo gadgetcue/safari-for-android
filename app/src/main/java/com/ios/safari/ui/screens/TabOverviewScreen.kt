@@ -1,5 +1,7 @@
 package com.ios.safari.ui.screens
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.ios.safari.ui.components.backdropSource
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.collectLatest
 import com.ios.safari.ui.components.IosDivider
@@ -168,6 +170,7 @@ fun TabOverviewScreen(
     onUnlockPrivate: () -> Unit,
     onExitPrivate: () -> Unit,
     onBookmarkTabs: (List<TabItem>) -> Unit = {},
+    glassBlur: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
@@ -189,14 +192,17 @@ fun TabOverviewScreen(
     val zoom = remember { Animatable(0f) } // 0 is the card, 1 is the whole screen
     var zoomTab by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val zoomSpring = spring<Float>(dampingRatio = 0.9f, stiffness = 320f)
+    val zoomSpring = spring<Float>(dampingRatio = 0.84f, stiffness = 260f)
+
+    fun isStart(id: String?) = allTabs.firstOrNull { it.id == id }?.isStartPage == true
+    fun canZoom(id: String) = thumbnails[id] != null || isStart(id)
 
     LaunchedEffect(visible) {
         if (!visible) {
             delay(350)
             zoomTab = null
             cardBounds.clear()
-        } else if (thumbnails[activeTabId] != null) {
+        } else if (canZoom(activeTabId)) {
             zoom.snapTo(1f)
             zoomTab = activeTabId
             withTimeoutOrNull(500) { snapshotFlow { cardBounds[activeTabId] }.filterNotNull().first() }
@@ -206,7 +212,7 @@ fun TabOverviewScreen(
     }
 
     fun expand(tabId: String, then: () -> Unit) {
-        if (thumbnails[tabId] == null || cardBounds[tabId] == null) { then(); return }
+        if (!canZoom(tabId) || cardBounds[tabId] == null) { then(); return }
         scope.launch {
             zoom.snapTo(0f)
             zoomTab = tabId
@@ -247,6 +253,7 @@ fun TabOverviewScreen(
             }
         }
 
+        val chrome = com.ios.safari.ui.components.rememberBackdrop(glassBlur, true)
         val privatePage = pager.currentPage == 0
         val bg = if (privatePage) Color(0xFF141418) else if (colors.isDark) Color(0xFF1A1C21) else colors.groupedBackground
         val onPage = if (privatePage) Color.White else colors.label
@@ -264,7 +271,7 @@ fun TabOverviewScreen(
         val groupedTopics = remember(current) { TabTopicCategorizer.groupByTopic(current.filter { !it.isPinned }) }
 
         Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { screen = it.boundsInRoot() }.background(bg)) {
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), pageSpacing = 16.dp) { page ->
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().backdropSource(chrome), pageSpacing = 16.dp) { page ->
                 val pageGroup = tabGroups.getOrNull(page - 1)
                 val pageTabs = tabsFor(page)
                 val q = searchQuery.trim().lowercase()
@@ -278,6 +285,14 @@ fun TabOverviewScreen(
                         PrivateLockedContent(onUnlock = onUnlockPrivate, onExitPrivate = onExitPrivate)
                     page == 0 && pageTabs.all { it.isStartPage } && pageTabs.size <= 1 -> PrivateIntro()
                     else -> LazyVerticalGrid(
+                        state = rememberLazyGridState(
+                            initialFirstVisibleItemIndex = run {
+                                val at = shown.indexOfFirst { it.id == activeTabId }
+                                val title = if (pageGroup != null && !pageGroup.isBuiltIn) 1 else 0
+                                // Keep a row above the current one, as Safari does
+                                if (at < 4) 0 else title + (at / 2 - 1) * 2
+                            }
+                        ),
                         columns = GridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
@@ -340,6 +355,7 @@ fun TabOverviewScreen(
                 }
             }
 
+            androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
             // Top: search and filter on the left, the menu on the right
             Column(
                 modifier = Modifier
@@ -570,11 +586,13 @@ fun TabOverviewScreen(
                     }
                 }
             }
+            }
 
             val zooming = zoomTab
             val picture = zooming?.let { thumbnails[it] }
             val card = zooming?.let { cardBounds[it] }
-            if (picture != null && !picture.isRecycled && screen.width > 0f) {
+            val drawStart = zooming != null && picture == null && isStart(zooming)
+            if (((picture != null && !picture.isRecycled) || drawStart) && screen.width > 0f) {
                 val density = LocalDensity.current
                 val t = zoom.value
                 // Before the card has been laid out, the picture still fills the screen
@@ -583,16 +601,22 @@ fun TabOverviewScreen(
                 val top = if (from == null) 0f else from.top * (1 - t)
                 val width = if (from == null) screen.width else from.width + (screen.width - from.width) * t
                 val height = if (from == null) screen.height else from.height + (screen.height - from.height) * t
-                Image(
-                    bitmap = picture.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter,
-                    modifier = Modifier
-                        .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
-                        .size(with(density) { width.toDp() }, with(density) { height.toDp() })
-                        .clip(RoundedCornerShape((18 * (1 - t) + 2).dp))
-                )
+                val flying = Modifier
+                    .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
+                    .size(with(density) { width.toDp() }, with(density) { height.toDp() })
+                    .shadow((24 * (1 - t)).dp, RoundedCornerShape((18 * (1 - t) + 2).dp))
+                    .clip(RoundedCornerShape((18 * (1 - t) + 2).dp))
+                if (picture != null) {
+                    Image(
+                        bitmap = picture.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
+                        modifier = flying
+                    )
+                } else {
+                    Box(flying) { SafariWallpaperBackground(wallpaperId = wallpaperId, isPrivate = isPrivateMode) }
+                }
             }
         }
     }

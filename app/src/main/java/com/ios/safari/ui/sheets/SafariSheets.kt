@@ -68,7 +68,7 @@ import com.ios.safari.ui.theme.SafariTypography
 import com.ios.safari.util.BrowserUtils
 
 @Composable
-private fun SheetHeader(
+internal fun SheetHeader(
     title: String,
     trailingText: String = "Done",
     onTrailingClick: () -> Unit,
@@ -977,91 +977,6 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 }
 
 /**
- * Downloads Manager Sheet
- */
-@Composable
-fun DownloadsSheetContent(
-    downloads: List<DownloadItem>,
-    onOpenDownload: (DownloadItem) -> Unit,
-    onDeleteDownload: (String) -> Unit,
-    onClearAll: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val colors = SafariTheme.colors
-    Column(modifier = Modifier.fillMaxSize()) {
-        SheetHeader(
-            title = "Downloads",
-            onTrailingClick = onDismiss,
-            leadingText = if (downloads.isNotEmpty()) "Clear" else null,
-            onLeadingClick = if (downloads.isNotEmpty()) onClearAll else null
-        )
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (downloads.isEmpty()) {
-                item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        SafariGlyph(SafariIcon.Download, colors.tertiaryLabel, size = 48.dp)
-                        Spacer(Modifier.height(12.dp))
-                        Text("No Downloads", style = SafariTypography.title3, color = colors.label)
-                        Text("Files you download in Safari will appear here.", style = SafariTypography.footnote, color = colors.secondaryLabel)
-                    }
-                }
-            } else {
-                item {
-                    IosInsetGroup {
-                        downloads.forEachIndexed { idx, dl ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenDownload(dl) }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(colors.accent.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    SafariGlyph(SafariIcon.Download, colors.accent, size = 20.dp)
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(dl.fileName, style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        BrowserUtils.describeDownload(dl),
-                                        style = SafariTypography.caption,
-                                        color = colors.secondaryLabel
-                                    )
-                                    if (dl.isActive && dl.sizeBytes > 0L) {
-                                        val fraction = (dl.downloadedBytes.toFloat() / dl.sizeBytes).coerceIn(0f, 1f)
-                                        Spacer(Modifier.height(6.dp))
-                                        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.18f))) {
-                                            Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(colors.accent))
-                                        }
-                                    }
-                                }
-                                SafariGlyph(
-                                    SafariIcon.Trash,
-                                    colors.secondaryLabel,
-                                    size = 17.dp,
-                                    modifier = Modifier.clickable { onDeleteDownload(dl.id) }.padding(6.dp)
-                                )
-                            }
-                            if (idx < downloads.lastIndex) IosDivider(startIndent = 64.dp)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
  * Customize Start Page Sheet (Wallpapers + Section Toggles)
  */
 @Composable
@@ -1558,7 +1473,7 @@ fun BookmarkEditorSheetContent(
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SheetHeader(
-            title = if (isEditing) "Edit Bookmark" else "Add Bookmark",
+            title = if (isEditing) "Edit Bookmark" else if (isFavoriteInitially) "Add to Favorites" else "Add Bookmark",
             trailingText = "Save",
             onTrailingClick = {
                 if (url.isNotBlank()) onSave(title.ifBlank { BrowserUtils.formatDisplayDomain(url) }, url, selectedFolder, isFav)

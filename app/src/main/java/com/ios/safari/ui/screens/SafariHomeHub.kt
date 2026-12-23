@@ -1,5 +1,12 @@
 package com.ios.safari.ui.screens
 
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.key
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.graphics.graphicsLayer
 import com.ios.safari.ui.components.liquidPress
 import com.ios.safari.ui.components.stretchWith
@@ -117,6 +124,8 @@ fun SafariHomeHub(
     onOpenUrl: (String) -> Unit,
     onAddFavorite: () -> Unit,
     onEditFavorite: (BookmarkItem) -> Unit,
+    onMoveFavorite: (String, Int) -> Unit,
+    onOpenInNewTab: (String) -> Unit,
     onDeleteBookmark: (String) -> Unit,
     onToggleReadingRead: (String) -> Unit,
     onDeleteReadingItem: (String) -> Unit,
@@ -171,6 +180,9 @@ fun SafariHomeHub(
                         onOpenUrl = onOpenUrl,
                         onAddFavorite = onAddFavorite,
                         onEditFavorite = onEditFavorite,
+                        onMoveFavorite = onMoveFavorite,
+                        onDeleteFavorite = onDeleteBookmark,
+                        onOpenInNewTab = onOpenInNewTab,
                         onShowAllBookmarks = { onSelectSegment(1) },
                         onOpenPrivacyReport = onOpenPrivacyReport,
                         onSelectTabGroup = onSelectTabGroup,
@@ -236,6 +248,7 @@ fun TopHomeSegmentPill(
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val icons = listOf(firstIcon, SafariIcon.Book, SafariIcon.Glasses, SafariIcon.Clock)
     var trackWidthPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
@@ -318,6 +331,9 @@ private fun StartPageGridContent(
     onOpenUrl: (String) -> Unit,
     onAddFavorite: () -> Unit,
     onEditFavorite: (BookmarkItem) -> Unit,
+    onMoveFavorite: (String, Int) -> Unit,
+    onDeleteFavorite: (String) -> Unit,
+    onOpenInNewTab: (String) -> Unit,
     onShowAllBookmarks: () -> Unit,
     onOpenPrivacyReport: () -> Unit,
     onSelectTabGroup: (String) -> Unit,
@@ -327,6 +343,7 @@ private fun StartPageGridContent(
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var favoritesOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
 
     LazyColumn(
@@ -370,7 +387,7 @@ private fun StartPageGridContent(
                             style = SafariTypography.title2.copy(fontSize = 21.sp),
                             color = primaryText
                         )
-                        if (favorites.size > 4) {
+                        if (favorites.size >= 4) {
                             val moreColor = if (primaryText == Color.White) Color(0xD9FFFFFF) else colors.secondaryLabel
                             Row(
                                 modifier = Modifier.iosBounceClick { favoritesOpen = !favoritesOpen },
@@ -386,33 +403,96 @@ private fun StartPageGridContent(
                         }
                     }
 
-                    val rows = favorites.chunked(4)
-                    val favoriteRow: @Composable (List<BookmarkItem>) -> Unit = { rowItems ->
+                    // The last tile adds a new one, as a null entry
+                    val rows = (favorites + null).chunked(4)
+                    var dragId by remember { mutableStateOf<String?>(null) }
+                    var drag by remember { mutableStateOf(Offset.Zero) }
+                    var menuFor by remember { mutableStateOf<String?>(null) }
+                    var tileSize by remember { mutableStateOf(IntSize.Zero) }
+                    val favoriteRow: @Composable (List<BookmarkItem?>) -> Unit = { rowItems ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (rowItems.any { it != null && it.id == dragId }) 1f else 0f),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                                rowItems.forEach { item ->
+                            rowItems.forEach { item ->
+                                if (item == null) {
+                                    Column(
+                                        modifier = Modifier.weight(1f).iosBounceClick { onAddFavorite() },
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(
+                                            Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)).background(colors.cardBackground),
+                                            contentAlignment = Alignment.Center
+                                        ) { SafariGlyph(SafariIcon.Plus, colors.secondaryLabel, size = 24.dp) }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text("Add", style = SafariTypography.caption, color = primaryText)
+                                    }
+                                } else key(item.id) {
                                     val host = BrowserUtils.extractHost(item.url)
+                                    val lifted = dragId == item.id
+                                    val lift by androidx.compose.animation.core.animateFloatAsState(
+                                        if (lifted) 1.12f else 1f,
+                                        androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 400f),
+                                        label = "favoriteLift"
+                                    )
+                                    val latestItems by rememberUpdatedState(favorites)
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .combinedClickable(
-                                                onClick = { onOpenUrl(item.url) },
-                                                onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    onEditFavorite(item)
-                                                }
-                                            ),
+                                            .zIndex(if (lifted) 1f else 0f)
+                                            .onSizeChanged { tileSize = it }
+                                            .graphicsLayer {
+                                                scaleX = lift
+                                                scaleY = lift
+                                                translationX = if (lifted) drag.x else 0f
+                                                translationY = if (lifted) drag.y else 0f
+                                            }
+                                            .clickable { onOpenUrl(item.url) }
+                                            // Hold for the menu; hold and move to rearrange
+                                            .pointerInput(item.id) {
+                                                detectDragGesturesAfterLongPress(
+                                                    onDragStart = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        dragId = item.id
+                                                        drag = Offset.Zero
+                                                    },
+                                                    onDrag = { change, amount -> change.consume(); drag += amount },
+                                                    onDragEnd = {
+                                                        if (drag.getDistance() < viewConfiguration.touchSlop) {
+                                                            menuFor = item.id
+                                                        } else {
+                                                            val from = latestItems.indexOfFirst { it.id == item.id }
+                                                            val column = kotlin.math.round(drag.x / (tileSize.width + 12.dp.toPx())).toInt()
+                                                            val row = kotlin.math.round(drag.y / (tileSize.height + 18.dp.toPx())).toInt()
+                                                            onMoveFavorite(item.id, from + column + row * 4)
+                                                        }
+                                                        dragId = null
+                                                    },
+                                                    onDragCancel = { dragId = null }
+                                                )
+                                            },
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        SiteMonogramAvatar(
-                                            title = item.title,
-                                            url = item.url,
-                                            size = 60.dp,
-                                            cornerRadius = 16.dp,
-                                            favicon = faviconsByHost[host]
-                                        )
+                                        Box {
+                                            SiteMonogramAvatar(
+                                                title = item.title,
+                                                url = item.url,
+                                                size = 60.dp,
+                                                cornerRadius = 16.dp,
+                                                favicon = faviconsByHost[host]
+                                            )
+                                            IosDropdownMenu(expanded = menuFor == item.id, onDismissRequest = { menuFor = null }) {
+                                                fun entry(label: String, color: Color, action: () -> Unit): @Composable () -> Unit = {
+                                                    DropdownMenuItem(text = { Text(label, color = color) }, onClick = { menuFor = null; action() })
+                                                }
+                                                entry("Open in New Tab", colors.label) { onOpenInNewTab(item.url) }()
+                                                entry("Copy Link", colors.label) { clipboard.setText(androidx.compose.ui.text.AnnotatedString(item.url)) }()
+                                                entry("Edit", colors.label) { onEditFavorite(item) }()
+                                                entry("Delete", colors.destructive) { onDeleteFavorite(item.id) }()
+                                            }
+                                        }
                                         Spacer(Modifier.height(6.dp))
                                         Text(
                                             text = item.title,
@@ -424,7 +504,8 @@ private fun StartPageGridContent(
                                         )
                                     }
                                 }
-                                repeat((4 - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                            }
+                            repeat((4 - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                     Column {

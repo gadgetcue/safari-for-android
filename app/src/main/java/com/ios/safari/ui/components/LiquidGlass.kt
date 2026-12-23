@@ -66,8 +66,8 @@ fun GlassPlate(source: View, tint: Color, cornerRadiusDp: Float, modifier: Modif
             glass.backdropSource = source
             glass.cornerRadius = cornerRadiusDp * density
             glass.glassTint = tint.toArgb()
-            // Frosted: heavy blur and no lensing. The other values are the library's own defaults
-            glass.blurAmount = if (frosted) 0.4f else 0.0625f
+            // Frosted: heavy blur and no lensing. Liquid: the library's lens with enough blur to be seen
+            glass.blurAmount = if (frosted) 0.5f else 0.28f
             glass.refractionHeight = if (frosted) 0f else 160f
         }
     )

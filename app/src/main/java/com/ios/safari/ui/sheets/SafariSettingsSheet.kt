@@ -172,7 +172,7 @@ fun SafariSettingsSheetContent(
                     IosDivider()
                     IosRow(
                         title = "Real-Time Glass Blur",
-                        subtitle = "Live blurred webpage behind pills",
+                        subtitle = "Blur behind bars and buttons. Android 12 and later",
                         trailing = { IosToggleSwitch(settings.glassBlurEnabled, { v -> onUpdateSettings { it.copy(glassBlurEnabled = v) } }) }
                     )
                     IosDivider()

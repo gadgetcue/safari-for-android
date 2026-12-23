@@ -48,6 +48,15 @@
         android:usesCleartextTraffic="true"
         tools:targetApi="35">
 
+        <!-- One window and task per installed web app -->
+        <activity
+            android:name=".WebAppActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:theme="@style/Theme.Safari"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"

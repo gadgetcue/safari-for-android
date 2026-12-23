@@ -1,5 +1,6 @@
 package com.ios.safari.ui.theme
 
+import androidx.compose.ui.graphics.luminance
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -257,6 +258,25 @@ object SafariTypography {
         fontSize = 11.5.sp,
         lineHeight = 14.sp
     )
+}
+
+/**
+ * The bars over a web page take its colour, and turn light or dark with it so that their
+ * text stays readable, as Safari's do.
+ */
+@Composable
+fun PageTint(pageColor: Color?, content: @Composable () -> Unit) {
+    val current = LocalSafariColors.current
+    val palette = if (pageColor == null) current else {
+        val base = if (pageColor.luminance() < 0.45f) DarkSafariColors else LightSafariColors
+        base.copy(
+            liquidGlassTint = current.liquidGlassTint,
+            glassSurface = pageColor.copy(alpha = 0.78f),
+            glassElevated = lerp(base.glassElevated, pageColor, 0.35f).copy(alpha = 0.82f),
+            barBackdrop = pageColor.copy(alpha = 0.85f)
+        )
+    }
+    CompositionLocalProvider(LocalSafariColors provides palette, content = content)
 }
 
 @Composable

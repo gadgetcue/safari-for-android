@@ -120,9 +120,11 @@ class MainActivity : FragmentActivity() {
                 toastMessage = toastMessage.value,
                 onClearToast = { toastMessage.value = null },
                 onVoiceSearch = { launchVoiceSearch() },
-                onAddToHomeScreen = { title, url -> pinWebsiteShortcut(title, url) },
+                onAddToHomeScreen = { title, url, icon, asWebApp -> pinWebsiteShortcut(title, url, icon, asWebApp) },
                 onOpenExternal = { url -> openExternalBrowser(url) },
                 onOpenDownload = { item -> openDownloadedFile(item) },
+                onShareDownload = { item -> shareDownloadedFile(item) },
+                onShowDownloads = { showDownloadsFolder() },
                 onStatusBarDarkIcons = { useLightBar ->
                     enableEdgeToEdge(
                         statusBarStyle = if (useLightBar) {
@@ -270,30 +272,34 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun pinWebsiteShortcut(title: String, url: String) {
+    private fun pinWebsiteShortcut(title: String, url: String, icon: android.graphics.Bitmap, asWebApp: Boolean) {
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
             toastMessage.value = "Home Screen shortcuts not supported"
             return
         }
-        val targetIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url), this, MainActivity::class.java)
-        val shortcut = ShortcutInfoCompat.Builder(this, "safari_${url.hashCode()}")
+        val target = if (asWebApp) WebAppActivity::class.java else MainActivity::class.java
+        val targetIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url), this, target)
+            .putExtra(WebAppActivity.EXTRA_NAME, title)
+        val shortcut = ShortcutInfoCompat.Builder(this, "safari_${asWebApp}_${url.hashCode()}")
             .setShortLabel(title.ifBlank { "Website" }.take(20))
-            .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+            .setIcon(IconCompat.createWithAdaptiveBitmap(icon))
             .setIntent(targetIntent)
             .build()
+        // The launcher asks to confirm, so nothing has been added yet
         ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
-        toastMessage.value = "Added to Home Screen"
+    }
+
+    private fun downloadUri(item: DownloadItem): Uri? {
+        val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+        val file = File(item.localPath)
+        return item.localPath.takeIf { it.startsWith("content:") }?.let(Uri::parse)
+            ?: manager.getUriForDownloadedFile(item.systemDownloadId)
+            ?: file.takeIf { it.exists() }?.let { FileProvider.getUriForFile(this, "${packageName}.fileprovider", it) }
     }
 
     private fun openDownloadedFile(item: DownloadItem) {
         try {
-            val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-            val file = File(item.localPath)
-            val uri = item.localPath.takeIf { it.startsWith("content:") }?.let(Uri::parse)
-                ?: manager.getUriForDownloadedFile(item.systemDownloadId)
-                ?: file.takeIf { it.exists() }?.let {
-                    FileProvider.getUriForFile(this, "${packageName}.fileprovider", it)
-                }
+            val uri = downloadUri(item)
             if (uri != null) {
                 val openIntent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(uri, item.mimeType.ifBlank { "*/*" })
@@ -306,6 +312,29 @@ class MainActivity : FragmentActivity() {
         } catch (_: Exception) {
             toastMessage.value = "Unable to open file"
         }
+    }
+
+    private fun shareDownloadedFile(item: DownloadItem) {
+        try {
+            val uri = downloadUri(item) ?: run {
+                toastMessage.value = "The file is no longer there"
+                return
+            }
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = item.mimeType.ifBlank { "*/*" }
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newRawUri("", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Share file"))
+        } catch (_: Exception) {
+            toastMessage.value = "Unable to share file"
+        }
+    }
+
+    private fun showDownloadsFolder() {
+        runCatching { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+            .onFailure { toastMessage.value = "No app can show downloads" }
     }
 
     override fun onStop() {

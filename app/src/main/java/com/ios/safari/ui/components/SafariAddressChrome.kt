@@ -1,5 +1,15 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -66,6 +76,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.mutableIntStateOf
+import com.ios.safari.util.QuickAnswer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -106,6 +123,7 @@ fun SafariAddressChrome(
     isCompacted: Boolean,
     blockedOnPageCount: Int,
     downloadBadgeCount: Int,
+    downloadProgress: Float? = null,
     onAddressTap: () -> Unit,
     onBack: () -> Unit,
     onBackLongPress: () -> Unit,
@@ -127,6 +145,8 @@ fun SafariAddressChrome(
     onVoiceSearch: () -> Unit = {},
     onCloseAllTabs: () -> Unit = {},
     onOpenInput: (String) -> Unit = {},
+    onMoveToGroup: (String) -> Unit = {},
+    onDownloadButtonPlaced: (Offset) -> Unit = {},
     onTabDrag: (distance: Float) -> Unit,
     onTabDragEnd: (distance: Float) -> Unit,
     onSwipeUpOverview: () -> Unit,
@@ -323,6 +343,11 @@ fun SafariAddressChrome(
                                 }
                                 item("Paste and Go") { clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(onOpenInput) }()
                                 item("Voice Search", onVoiceSearch)()
+                                if (!tab.isPrivate) {
+                                    tabGroups.filter { it.id != tab.groupId }.forEach { group ->
+                                        item("Move to ${group.name}") { onMoveToGroup(group.id) }()
+                                    }
+                                }
                             }
                             Row(
                                 modifier = Modifier
@@ -400,17 +425,31 @@ fun SafariAddressChrome(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (downloadBadgeCount > 0 && !isCompacted) {
+                                    if ((downloadBadgeCount > 0 || downloadProgress != null) && !isCompacted) {
                                         Spacer(Modifier.width(5.dp))
+                                        val ring by animateFloatAsState(downloadProgress ?: 0f, label = "downloadRing")
+                                        val accent = colors.accent
                                         Box(
                                             modifier = Modifier
-                                                .size(20.dp)
+                                                .onGloballyPositioned { onDownloadButtonPlaced(it.boundsInRoot().center) }
+                                                .size(28.dp)
                                                 .clip(CircleShape)
-                                                .background(colors.accent.copy(alpha = 0.2f))
+                                                .background(accent.copy(alpha = 0.14f))
+                                                .drawBehind {
+                                                    if (downloadProgress != null) {
+                                                        val stroke = 2.4.dp.toPx()
+                                                        drawArc(
+                                                            accent, -90f, 360f * ring.coerceAtLeast(0.04f), false,
+                                                            topLeft = Offset(stroke, stroke),
+                                                            size = Size(size.width - stroke * 2, size.height - stroke * 2),
+                                                            style = Stroke(stroke, cap = StrokeCap.Round)
+                                                        )
+                                                    }
+                                                }
                                                 .iosBounceClick { onDownloads() },
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            SafariGlyph(SafariIcon.Download, colors.accent, size = 12.dp)
+                                            SafariGlyph(SafariIcon.Download, accent, size = 13.dp)
                                         }
                                     }
                                 }
@@ -676,11 +715,26 @@ fun SafariOmniboxOverlay(
     onClearRecentSearches: () -> Unit = {},
     onSelectHomeSegment: (Int) -> Unit = {},
     onSwitchToTab: (String) -> Unit,
+    faviconsByHost: Map<String, Bitmap> = emptyMap(),
+    currentUrl: String = "",
+    onCountOnPage: (String, (Int) -> Unit) -> Unit = { _, done -> done(0) },
+    onFindOnPage: (String) -> Unit = {},
     onVoiceSearch: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = SafariTheme.colors
     val focusRequester = remember { FocusRequester() }
+
+    // Like iOS, the address opens fully selected so that typing replaces it
+    var field by remember(visible) { mutableStateOf(TextFieldValue(query, TextRange(0, query.length))) }
+    if (field.text != query) field = TextFieldValue(query, TextRange(query.length))
+    // Until the address is edited there is nothing to search for
+    val typed = if (query == currentUrl) "" else query
+    val listState = rememberLazyListState()
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) keyboard?.hide()
+    }
 
     LaunchedEffect(visible) {
         if (visible) {
@@ -690,8 +744,9 @@ fun SafariOmniboxOverlay(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(SafariMotion.quickFade),
-        exit = fadeOut(SafariMotion.quickFade)
+        // The field rises with the keyboard and the results settle in behind it
+        enter = fadeIn(SafariMotion.quickFade) + slideInVertically(spring(dampingRatio = 0.82f, stiffness = 340f)) { it / 7 },
+        exit = fadeOut(SafariMotion.quickFade) + slideOutVertically { it / 10 }
     ) {
         Column(
             modifier = Modifier
@@ -713,7 +768,25 @@ fun SafariOmniboxOverlay(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
             )
 
-            val qLower = query.trim().lowercase()
+            val qLower = typed.trim().lowercase()
+            val answer = remember(typed) { QuickAnswer.of(typed) }
+            // The best match by address, which Go opens, as Safari's Top Hit does
+            val topHit = remember(qLower, history, bookmarks) {
+                if (qLower.length < 2 || ' ' in qLower) null
+                else (history.map { it.url } + bookmarks.map { it.url })
+                    .filter { it.startsWith("http") }
+                    .groupBy { BrowserUtils.extractHost(it).removePrefix("www.") }
+                    .filterKeys { it.startsWith(qLower.removePrefix("www.")) }
+                    .maxByOrNull { it.value.size }
+                    ?.let { (host, urls) -> host to "https://" + BrowserUtils.extractHost(urls.first()) }
+            }
+            var onPage by remember { mutableIntStateOf(0) }
+            LaunchedEffect(qLower, currentUrl) {
+                onPage = 0
+                if (qLower.length >= 2 && currentUrl.isNotEmpty()) onCountOnPage(qLower) { onPage = it }
+            }
+            val favorites = remember(bookmarks) { bookmarks.filter { it.isFavorite } }
+            val submitTyped = { onSubmit(topHit?.second ?: query) }
             val matchingTabs = remember(query, openTabs) {
                 if (qLower.isEmpty()) emptyList()
                 else openTabs.filter { !it.isStartPage && (it.title.lowercase().contains(qLower) || it.url.lowercase().contains(qLower)) }.take(2)
@@ -729,11 +802,34 @@ fun SafariOmniboxOverlay(
 
             // Middle Scrollable List: Recent Searches (when empty) OR live results (when typing)
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                if (query.isEmpty()) {
+                if (typed.isEmpty()) {
+                    if (favorites.isNotEmpty()) {
+                        item {
+                            Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text("Favorites", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.secondaryLabel)
+                                favorites.take(8).chunked(4).forEach { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        row.forEach { fav ->
+                                            Column(
+                                                Modifier.weight(1f).iosBounceClick { onSubmit(fav.url) },
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                SiteMonogramAvatar(fav.title, fav.url, size = 54.dp, cornerRadius = 14.dp, favicon = faviconsByHost[BrowserUtils.extractHost(fav.url)])
+                                                Spacer(Modifier.height(5.dp))
+                                                Text(fav.title, style = SafariTypography.caption, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (!clipboardUrl.isNullOrBlank()) {
                         item {
                             Row(
@@ -801,6 +897,22 @@ fun SafariOmniboxOverlay(
                         }
                     }
                 } else {
+                    if (answer != null) {
+                        item {
+                            IosInsetGroup(header = "Calculator") {
+                                IosRow(title = "= $answer", subtitle = query, onClick = { onSubmit(query) })
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    }
+                    if (topHit != null) {
+                        item {
+                            IosInsetGroup(header = "Top Hit") {
+                                IosRow(title = topHit.first, subtitle = topHit.second, leadingIcon = SafariIcon.Globe, leadingIconTint = colors.accent, onClick = { onSubmit(topHit.second) })
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    }
                     item {
                         IosInsetGroup {
                             IosRow(
@@ -854,6 +966,14 @@ fun SafariOmniboxOverlay(
                             Spacer(Modifier.height(10.dp))
                         }
                     }
+                    if (currentUrl.isNotEmpty() && qLower.length >= 2) {
+                        item {
+                            IosInsetGroup(header = "On This Page ($onPage ${if (onPage == 1) "match" else "matches"})") {
+                                IosRow(title = "Find “${typed.trim()}”", leadingIcon = SafariIcon.Search, leadingIconTint = colors.secondaryLabel, onClick = { onFindOnPage(typed.trim()) })
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    }
                     if (matchingHistory.isNotEmpty()) {
                         item {
                             IosInsetGroup(header = "History") {
@@ -885,13 +1005,16 @@ fun SafariOmniboxOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         BasicTextField(
-                            value = query,
-                            onValueChange = onQueryChange,
+                            value = field,
+                            onValueChange = {
+                                field = it
+                                if (it.text != query) onQueryChange(it.text)
+                            },
                             singleLine = true,
                             textStyle = SafariTypography.body.copy(color = colors.label),
                             cursorBrush = SolidColor(colors.accent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { onSubmit(query) }),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { submitTyped() }),
                             modifier = Modifier.weight(1f).focusRequester(focusRequester),
                             decorationBox = { inner ->
                                 if (query.isEmpty()) {

@@ -743,6 +743,15 @@ class SafariWebViewManager(
         if (query.isBlank()) wv.clearMatches() else wv.findAllAsync(query)
     }
 
+    /** How many times [query] shows on the page, for "On This Page" in the search field. */
+    fun countOnPage(tabId: String, query: String, onResult: (Int) -> Unit) {
+        val wv = webViews[tabId] ?: return onResult(0)
+        val needle = org.json.JSONObject.quote(query.lowercase())
+        wv.evaluateJavascript(
+            "(function(){var t=(document.body&&document.body.innerText||'').toLowerCase();return t.split($needle).length-1;})()"
+        ) { onResult(it?.toIntOrNull() ?: 0) }
+    }
+
     fun findNext(tabId: String, forward: Boolean) {
         webViews[tabId]?.findNext(forward)
     }

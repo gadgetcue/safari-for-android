@@ -1,5 +1,8 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -56,14 +59,19 @@ private class IosIndicationNode(
 
     private val press = Animatable(0f)
     private val focus = Animatable(0f)
+    private val hover = Animatable(0f)
+    private var touch = Offset.Unspecified
 
     override fun onAttach() {
         coroutineScope.launch {
             var presses = 0
             var focused = 0
+            var hovers = 0
             source.interactions.collect { interaction ->
                 when (interaction) {
-                    is PressInteraction.Press -> presses++
+                    is PressInteraction.Press -> { presses++; touch = interaction.pressPosition }
+                    is HoverInteraction.Enter -> hovers++
+                    is HoverInteraction.Exit -> hovers--
                     is PressInteraction.Release, is PressInteraction.Cancel -> presses--
                     is FocusInteraction.Focus -> focused++
                     is FocusInteraction.Unfocus -> focused--
@@ -78,6 +86,8 @@ private class IosIndicationNode(
                         press.animateTo(0f, tween(280))
                     }
                 }
+                val over = hovers > 0
+                launch { hover.animateTo(if (over) 1f else 0f, spring(dampingRatio = 0.75f, stiffness = 380f)) }
                 launch { focus.animateTo(if (ring) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f)) }
             }
         }
@@ -87,14 +97,29 @@ private class IosIndicationNode(
         drawContent()
         val pressed = press.value
         val ringed = focus.value
-        if (pressed <= 0f && ringed <= 0f) return
+        val over = hover.value.coerceIn(0f, 1f)
+        if (pressed <= 0f && ringed <= 0f && over <= 0f) return
         val colors = currentValueOf(LocalSafariColors)
         val shape = highlightShape(size.width / density, size.height / density, capsule)
         val topLeft = Offset(shape.bounds.left, shape.bounds.top) * density
         val area = Size(shape.bounds.width, shape.bounds.height) * density
         val corner = CornerRadius(shape.corner * density)
+        // A pointer resting on a control lifts a soft pane under it, as on iPadOS
+        if (over > 0f) {
+            drawRoundRect(colors.label.copy(alpha = 0.07f * over), topLeft, area, corner)
+        }
         if (pressed > 0f) {
-            drawRoundRect(colors.label.copy(alpha = 0.12f * pressed.coerceAtMost(1f)), topLeft, area, corner)
+            drawRoundRect(colors.label.copy(alpha = 0.10f * pressed.coerceAtMost(1f)), topLeft, area, corner)
+            // Liquid glass lights up from where the finger is
+            if (touch != Offset.Unspecified) {
+                val reach = maxOf(area.width, area.height) * (0.55f + 0.35f * pressed)
+                val light = Brush.radialGradient(
+                    listOf(Color.White.copy(alpha = 0.22f * pressed.coerceAtMost(1f)), Color.Transparent),
+                    center = touch,
+                    radius = reach.coerceAtLeast(1f)
+                )
+                drawRoundRect(light, topLeft, area, corner)
+            }
         }
         if (ringed > 0f) {
             // Drawn inside the edge so that clipping parents never cut it off; settles inwards as it appears

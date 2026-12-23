@@ -10,11 +10,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.ios.safari"
+        applicationId = "com.safari.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 42
-        versionName = "0.9"
+        versionCode = 43
+        versionName = "0.9.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

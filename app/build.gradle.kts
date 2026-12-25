@@ -13,8 +13,8 @@ android {
         applicationId = "com.safari.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 46
-        versionName = "0.9.4"
+        versionCode = 48
+        versionName = "0.9.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

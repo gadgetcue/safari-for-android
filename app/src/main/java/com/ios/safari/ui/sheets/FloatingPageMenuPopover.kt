@@ -1,5 +1,7 @@
 package com.ios.safari.ui.sheets
 
+import com.ios.safari.ui.components.stiffness
+import com.ios.safari.ui.components.MenuGrow
 import com.ios.safari.ui.components.liquidPress
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -161,10 +163,10 @@ fun FloatingPageMenuPopover(
     ) {
         // The menu pours out of the address bar: it widens quickly and its height follows with a bounce
         val width by transition.animateFloat(
-            transitionSpec = { SafariMotion.iosSpring(0.78f, 420f) }, label = "menuWidth"
+            transitionSpec = { SafariMotion.iosSpring(MenuGrow.across.damping, MenuGrow.across.stiffness) }, label = "menuWidth"
         ) { if (it == EnterExitState.Visible) 1f else 0.4f }
         val height by transition.animateFloat(
-            transitionSpec = { SafariMotion.iosSpring(0.72f, 380f) }, label = "menuHeight"
+            transitionSpec = { SafariMotion.iosSpring(MenuGrow.along.damping, MenuGrow.along.stiffness) }, label = "menuHeight"
         ) { if (it == EnterExitState.Visible) 1f else 0.09f }
         // The rows come into focus just after the glass has grown, and leave before it shrinks
         val focus by transition.animateFloat(

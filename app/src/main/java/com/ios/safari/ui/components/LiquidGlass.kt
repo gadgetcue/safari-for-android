@@ -44,10 +44,39 @@ private class PassiveGlassView(context: Context) : LiquidGlassView(context) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean = false
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean = false
+
+    private var corner: Float? = null
+    private var shine = 0f
+    private var applied: List<Any?>? = null
+
+    /** [cornerRadius] in pixels, or null for flat glass with no refraction. */
+    fun optics(cornerRadius: Float?, shine: Float) {
+        corner = cornerRadius
+        this.shine = shine
+        applyOptics()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        applyOptics()
+    }
+
+    // Rebuilt only when the size or the look changes
+    private fun applyOptics() {
+        if (!glassOpticsSupported) return
+        val look = listOf(width, height, corner, shine)
+        if (look == applied) return
+        applied = look
+        val radius = corner
+        setRenderEffect(
+            if (radius == null || width == 0 || height == 0) null
+            else glassOptics(width.toFloat(), height.toFloat(), radius, resources.displayMetrics.density, shine)
+        )
+    }
 }
 
 @Composable
-fun GlassPlate(source: View, tint: Color, cornerRadiusDp: Float, modifier: Modifier = Modifier) {
+fun GlassPlate(source: View, tint: Color, cornerRadiusDp: Float, modifier: Modifier = Modifier, shine: Float = 1f) {
     val density = LocalDensity.current.density
     val frosted = LocalFrostedGlass.current
     AndroidView(
@@ -67,9 +96,11 @@ fun GlassPlate(source: View, tint: Color, cornerRadiusDp: Float, modifier: Modif
             glass.backdropSource = source
             glass.cornerRadius = cornerRadiusDp * density
             glass.glassTint = tint.toArgb()
-            // Frosted: heavy blur and no lensing. Liquid: the library's lens with enough blur to be seen
+            // Frosted: heavy blur and no lensing. Liquid: Liquid Glass UI's edge optics over the library's blur,
+            // or the library's own lens where AGSL is missing
             glass.blurAmount = if (frosted) 0.6f else 0.46f
-            glass.refractionHeight = if (frosted) 0f else 160f
+            glass.refractionHeight = if (frosted || glassOpticsSupported) 0f else 160f
+            glass.optics(if (frosted) null else cornerRadiusDp * density, shine)
         }
     )
 }

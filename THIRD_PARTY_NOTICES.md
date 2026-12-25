@@ -1,0 +1,32 @@
+# Third-party notices
+
+The glass edge (`ui/components/GlassOptics.kt`) and the tab bar, switch and menu motion
+(`LiquidMotion.kt`, `LiquidTabs.kt`, `IosToggleSwitch`, `liquidPopup`) are ported or adapted from
+the projects below. All are under the MIT License.
+
+- [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass), Copyright (c) 2026 Bilal Abdullah Gürşen
+- [Liquid Glass](https://github.com/unzoid/liquid-glass) (tab bar motion), Copyright (c) 2026 Glass HQ,
+  Copyright (c) 2026 unzoid, Copyright (c) 2026 ktiays (UiUi), Copyright (c) 2025-2026 ktiays (IPR),
+  Copyright (c) 2024-Present ktiays (Respring)
+- [Glass HQ liquid-glass](https://github.com/Glass-HQ/liquid-glass) (menu springs)
+- Glisse (the bezel bend, as used by Liquid Glass UI)
+
+## MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

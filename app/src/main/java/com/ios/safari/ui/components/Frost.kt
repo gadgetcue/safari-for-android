@@ -27,7 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.TransformOrigin
+import kotlinx.coroutines.launch
 
 /** True when the person picked frosted glass instead of clear liquid glass. */
 val LocalFrostedGlass = compositionLocalOf { false }
@@ -82,7 +86,7 @@ fun Modifier.backdropSource(backdrop: Backdrop?): Modifier {
 
 /** Blurs what lies behind this shape, inside its own shape only. Put it after clip(). */
 @Composable
-fun Modifier.backdropBlur(source: Backdrop? = LocalBackdrop.current): Modifier {
+fun Modifier.backdropBlur(source: Backdrop? = LocalBackdrop.current, lensCornerDp: Float? = null): Modifier {
     val backdrop = source ?: return this
     val blurred = rememberGraphicsLayer()
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -94,7 +98,15 @@ fun Modifier.backdropBlur(source: Backdrop? = LocalBackdrop.current): Modifier {
                     translate(shift.x, shift.y) { drawLayer(backdrop.layer) }
                 }
                 val radius = 30.dp.toPx()
-                blurred.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                blurred.renderEffect = if (lensCornerDp != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    // Blur first, then bend the blurred page at the edge
+                    android.graphics.RenderEffect.createChainEffect(
+                        glassOptics(size.width, size.height, lensCornerDp.dp.toPx(), density, 0f),
+                        android.graphics.RenderEffect.createBlurEffect(radius, radius, android.graphics.Shader.TileMode.CLAMP)
+                    ).asComposeRenderEffect()
+                } else {
+                    BlurEffect(radius, radius, TileMode.Clamp)
+                }
                 // Kept at the page's own strength; the tint above keeps pop-ups neutral
                 blurred.colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
                     androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(1.0f) }
@@ -104,14 +116,36 @@ fun Modifier.backdropBlur(source: Backdrop? = LocalBackdrop.current): Modifier {
         }
 }
 
-/** A pop-up springs open and then gives and stretches towards the finger, like liquid glass. */
+/** The growing menu of Liquid Glass UI: a spring's period and damping for each way it grows. */
+object MenuGrow {
+    val across = Period(0.33f, 1f)
+    val along = Period(0.43f, 0.65f)
+}
+
+/**
+ * A pop-up is thrown open: its width arrives first and its height follows, a little past itself and
+ * back. With an [anchor] (the button, on screen) it grows from the corner nearest to it.
+ */
 @Composable
-fun Modifier.liquidPopup(): Modifier {
-    val open = remember { Animatable(0.9f) }
-    LaunchedEffect(Unit) { open.animateTo(1f, spring(dampingRatio = 0.84f, stiffness = 420f)) }
+fun Modifier.liquidPopup(from: Float = 0.9f, anchor: Offset? = null): Modifier {
+    val across = remember { Animatable(from) }
+    val along = remember { Animatable(from) }
+    LaunchedEffect(Unit) {
+        launch { across.animateTo(1f, spring(MenuGrow.across.damping, MenuGrow.across.stiffness)) }
+        along.animateTo(1f, spring(MenuGrow.along.damping, MenuGrow.along.stiffness))
+    }
+    var place by remember { mutableStateOf<Pair<Offset, IntSize>?>(null) }
     return this
+        .onGloballyPositioned { place = it.positionOnScreen() to it.size }
         .graphicsLayer {
-            scaleX = open.value
-            scaleY = open.value
+            val (at, size) = place ?: (Offset.Zero to IntSize.Zero)
+            if (anchor != null && size.width > 0 && size.height > 0) {
+                transformOrigin = TransformOrigin(
+                    ((anchor.x - at.x) / size.width).coerceIn(0f, 1f),
+                    if (anchor.y > at.y + size.height / 2f) 1f else 0f
+                )
+            }
+            scaleX = across.value
+            scaleY = along.value
         }
 }

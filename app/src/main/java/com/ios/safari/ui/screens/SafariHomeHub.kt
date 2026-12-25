@@ -10,7 +10,17 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.graphics.graphicsLayer
 import com.ios.safari.ui.components.FavoriteTile
 import com.ios.safari.ui.components.liquidPress
-import com.ios.safari.ui.components.stretchWith
+import com.ios.safari.ui.components.LiquidTabLens
+import com.ios.safari.ui.components.TAB_MAGNIFY
+import com.ios.safari.ui.components.liquidBar
+import com.ios.safari.ui.components.liquidTabGestures
+import com.ios.safari.ui.components.rememberLiquidTabs
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -291,49 +301,33 @@ fun TopHomeSegmentPill(
     val haptic = LocalHapticFeedback.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val icons = listOf(firstIcon, SafariIcon.Book, SafariIcon.Glasses, SafariIcon.Clock)
-    var trackWidthPx by remember { mutableFloatStateOf(0f) }
-    val density = LocalDensity.current
-    val segWidthPx = trackWidthPx / 4f
-    val thumb = com.ios.safari.ui.components.rememberStretchyOffset(selectedIndex * segWidthPx, segWidthPx)
+    val tabs = rememberLiquidTabs(icons.size, selectedIndex)
 
-    LiquidGlassSurface(
-        shape = CircleShape,
-        elevation = 10.dp,
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(44.dp)
-            .liquidPress(grow = 1.03f)
+            .liquidBar(tabs)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(3.dp)
-                .onSizeChanged { trackWidthPx = it.width.toFloat() }
-        ) {
-            if (segWidthPx > 0f) {
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset(thumb.value.roundToInt(), 0) }
-                        .width(with(density) { segWidthPx.toDp() })
-                        .fillMaxSize()
-                        .stretchWith(thumb, segWidthPx)
-                        .clip(CircleShape)
-                        .background(if (colors.isDark) Color(0x42FFFFFF) else Color(0xCCFFFFFF))
-                        .border(0.6.dp, colors.glassInnerHighlight.copy(alpha = 0.55f), CircleShape)
-                )
-            }
-            Row(modifier = Modifier.fillMaxSize()) {
+        LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.matchParentSize()) {}
+        Box(Modifier.matchParentSize().liquidTabGestures(tabs, onSelect)) {
+            LiquidTabLens(tabs, resting = if (colors.isDark) Color(0x42FFFFFF) else Color(0xCCFFFFFF))
+            Row(modifier = Modifier.fillMaxSize().padding(3.dp)) {
                 icons.forEachIndexed { idx, icon ->
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
-                            .clickable(
-                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                indication = androidx.compose.foundation.LocalIndication.current
-                            ) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelect(idx)
+                            .semantics {
+                                role = Role.Tab
+                                selected = idx == selectedIndex
+                                onClick { onSelect(idx); true }
+                            }
+                            // What the lens is over is magnified by it
+                            .graphicsLayer {
+                                val swell = if (idx == tabs.motion.over) 1f + TAB_MAGNIFY * tabs.frame.lift else 1f
+                                scaleX = swell
+                                scaleY = swell
                             },
                         contentAlignment = Alignment.Center
                     ) {

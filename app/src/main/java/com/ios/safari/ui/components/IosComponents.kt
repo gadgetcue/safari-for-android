@@ -95,7 +95,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.selected
 import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
 import com.ios.safari.ui.theme.SafariMotion
@@ -191,7 +195,7 @@ fun LiquidGlassSurface(
             )
             .clip(shape)
             .then(if (popupBlur && source == null) Modifier.backdropBlur() else Modifier)
-            .then(if (chrome != null) Modifier.backdropBlur(chrome) else Modifier)
+            .then(if (chrome != null) Modifier.backdropBlur(chrome, if (frosted) null else corner) else Modifier)
     ) {
         val seeThrough = popupBlur && LocalBackdrop.current != null
         if (source != null) {
@@ -200,7 +204,9 @@ fun LiquidGlassSurface(
                 source = source,
                 tint = base.copy(alpha = if (frosted) (base.alpha + 0.2f).coerceIn(0.4f, 0.75f) else (base.alpha * 0.75f).coerceIn(0.32f, 0.68f)),
                 cornerRadiusDp = corner,
-                modifier = Modifier.matchParentSize()
+                modifier = Modifier.matchParentSize(),
+                // Bars keep the rim measured from iOS; sheets and menus take the component's
+                shine = if (bars) 0f else 1f
             )
         } else {
             Box(Modifier.matchParentSize().background(base.copy(alpha = if (chrome != null && tintColor == null) {
@@ -298,18 +304,20 @@ fun IosToggleSwitch(
     val latestChange by rememberUpdatedState(onCheckedChange)
     val position = remember { Animatable(if (checked) 1f else 0f) }
     var pressed by remember { mutableStateOf(false) }
+    // Liquid Glass UI's switch: springs of speed 15 to travel, 40 to follow a finger, 16 to swell
+    val travelling by remember { derivedStateOf { !pressed && kotlin.math.abs(position.value - position.targetValue) > 0.08f } }
     val lift by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = SafariMotion.iosSpring(dampingRatio = 0.62f, stiffness = 420f),
+        targetValue = if (pressed || travelling) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 256f),
         label = "switchLift"
     )
     LaunchedEffect(checked) {
-        position.animateTo(if (checked) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 380f))
+        position.animateTo(if (checked) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 225f))
     }
     val off = if (colors.isDark) Color(0x5C787880) else Color(0x33787878)
 
     fun settle(target: Boolean) {
-        scope.launch { position.animateTo(if (target) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 380f)) }
+        scope.launch { position.animateTo(if (target) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 225f)) }
         if (target != latestChecked) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             latestChange(target)
@@ -333,21 +341,35 @@ fun IosToggleSwitch(
                     val travel = 21.dp.toPx()
                     var last = down.position.x
                     var up = false
+                    // Where the finger has been in the last 80 ms, to tell a flick
+                    val trail = ArrayDeque<Pair<Long, Float>>()
+                    trail.add(down.uptimeMillis to down.position.x)
+                    var speed = 0f
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         // A parent took the gesture, for example a list that started scrolling
                         if (change.isConsumed) break
-                        if (!change.pressed) { up = true; change.consume(); break }
+                        trail.add(change.uptimeMillis to change.position.x)
+                        while (trail.size > 2 && change.uptimeMillis - trail.first().first > 80) trail.removeFirst()
+                        if (!change.pressed) {
+                            val span = change.uptimeMillis - trail.first().first
+                            if (span in 1..160) speed = (change.position.x - trail.first().second).toDp().value / span
+                            up = true
+                            change.consume()
+                            break
+                        }
                         if (!dragged && kotlin.math.abs(change.position.x - down.position.x) > viewConfiguration.touchSlop) dragged = true
                         if (dragged) {
                             fraction = (fraction + (change.position.x - last) / travel).coerceIn(0f, 1f)
                             change.consume()
-                            scope.launch { position.snapTo(fraction) }
+                            val goal = fraction
+                            scope.launch { position.animateTo(goal, spring(dampingRatio = 1f, stiffness = 1600f)) }
                         }
                         last = change.position.x
                     }
                     pressed = false
-                    if (up) settle(if (dragged) fraction >= 0.5f else !latestChecked)
+                    val flicked = kotlin.math.abs(speed) >= 0.11f
+                    if (up) settle(if (!dragged) !latestChecked else if (flicked) speed > 0f else fraction >= 0.5f)
                     else if (dragged) settle(latestChecked)
                 }
             }
@@ -355,7 +377,7 @@ fun IosToggleSwitch(
         val t = position.value
         drawRoundRect(lerp(off, activeColor, t.coerceIn(0f, 1f)), cornerRadius = CornerRadius(size.height / 2f))
         val stretch = (kotlin.math.abs(position.velocity) / 40f).coerceAtMost(0.18f)
-        val grow = 1f + 0.5f * lift
+        val grow = 1f + 0.55f * lift
         val width = 39.dp.toPx() * grow * (1f + stretch)
         val height = 24.dp.toPx() * grow * (1f - stretch * 0.4f)
         val centerX = 21.5.dp.toPx() + 21.dp.toPx() * t
@@ -453,46 +475,32 @@ fun IosSegmentedControl(
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
-    var trackWidthPx by remember { mutableFloatStateOf(0f) }
-    val density = LocalDensity.current
-    val segmentWidthPx = if (items.isNotEmpty()) trackWidthPx / items.size else 0f
-    val thumb = rememberStretchyOffset(selectedIndex * segmentWidthPx, segmentWidthPx)
+    val tabs = rememberLiquidTabs(items.size.coerceAtLeast(1), selectedIndex)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(36.dp)
-            .clip(CircleShape)
-            .background(if (colors.isDark) Color(0xFF2C2C30) else Color(0x1E767680))
-            .padding(3.dp)
-            .onSizeChanged { trackWidthPx = it.width.toFloat() }
+            .liquidBar(tabs)
+            .background(if (colors.isDark) Color(0xFF2C2C30) else Color(0x1E767680), CircleShape)
+            .liquidTabGestures(tabs, onSelected)
     ) {
-        if (segmentWidthPx > 0f) {
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(thumb.value.roundToInt(), 0) }
-                    .width(with(density) { segmentWidthPx.toDp() })
-                    .fillMaxSize()
-                    .stretchWith(thumb, segmentWidthPx)
-                    .shadow(3.dp, CircleShape, ambientColor = Color.Black.copy(0.18f))
-                    .clip(CircleShape)
-                    .background(if (colors.isDark) Color(0xFF636368) else Color.White)
-            )
-        }
-        Row(modifier = Modifier.fillMaxSize()) {
+        if (items.isNotEmpty()) LiquidTabLens(tabs, resting = if (colors.isDark) Color(0xFF636368) else Color.White)
+        Row(modifier = Modifier.fillMaxSize().padding(3.dp)) {
             items.forEachIndexed { idx, label ->
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxSize()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = androidx.compose.foundation.LocalIndication.current
-                        ) {
-                            if (idx != selectedIndex) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelected(idx)
-                            }
+                        .semantics {
+                            role = Role.Tab
+                            selected = idx == selectedIndex
+                            onClick { onSelected(idx); true }
+                        }
+                        .graphicsLayer {
+                            val swell = if (idx == tabs.motion.over) 1f + TAB_MAGNIFY * tabs.frame.lift else 1f
+                            scaleX = swell
+                            scaleY = swell
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -1007,11 +1015,14 @@ fun IosDropdownMenu(
     val colors = com.ios.safari.ui.theme.LocalAppColors.current ?: SafariTheme.colors
     val blurred = LocalBackdrop.current != null
     val fill = if (blurred) colors.popupTint else colors.glassElevated.copy(alpha = 0.97f)
+    // Where the button is, so the menu can grow from that corner
+    var anchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    Box(Modifier.onGloballyPositioned { anchor = it.positionOnScreen() })
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = modifier
-            .liquidPopup()
+            .liquidPopup(from = 0.7f, anchor = anchor)
             .clip(RoundedCornerShape(26.dp))
             .backdropBlur()
             .background(if (blurred) fill else Color.Transparent)
@@ -1026,21 +1037,4 @@ fun IosDropdownMenu(
             androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }
         }
     )
-}
-
-/** A sliding position that keeps its speed, so the pill it moves can stretch along the way. */
-@Composable
-fun rememberStretchyOffset(target: Float, width: Float): Animatable<Float, AnimationVector1D> {
-    val offset = remember { Animatable(target) }
-    LaunchedEffect(target, width) {
-        offset.animateTo(target, spring(dampingRatio = 0.74f, stiffness = 420f))
-    }
-    return offset
-}
-
-/** Longer and flatter the faster it moves, like a drop of liquid. */
-fun Modifier.stretchWith(offset: Animatable<Float, AnimationVector1D>, width: Float): Modifier = graphicsLayer {
-    val speed = if (width <= 0f) 0f else (abs(offset.velocity) / (width * 14f)).coerceAtMost(0.35f)
-    scaleX = 1f + speed
-    scaleY = 1f - speed * 0.45f
 }

@@ -558,6 +558,8 @@ fun IosBottomSheetOverlay(
     onDismiss: () -> Unit,
     heightFraction: Float = 0.86f,
     backgroundColor: Color? = null,
+    // For sheets with their own title bar: the list then reaches the top edge, under the drag strip
+    dragStripOverContent: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     SheetColors {
@@ -611,38 +613,51 @@ fun IosBottomSheetOverlay(
                             onClick = {}
                         )
                 ) {
-                    // Grabber handle
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pointerInput(Unit) {
-                                detectVerticalDragGestures(
-                                    onDragEnd = {
-                                        if (dragOffsetY > 170f) {
-                                            dragOffsetY = 0f
-                                            onDismiss()
-                                        } else {
-                                            dragOffsetY = 0f
-                                        }
-                                    },
-                                    onDragCancel = { dragOffsetY = 0f },
-                                    onVerticalDrag = { _, delta ->
-                                        dragOffsetY = (dragOffsetY + delta).coerceAtLeast(0f)
-                                    }
-                                )
-                            }
-                            .padding(top = 9.dp, bottom = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    val dragStrip: @Composable () -> Unit = {
+                        // Grabber handle
                         Box(
                             modifier = Modifier
-                                .size(width = 40.dp, height = 5.dp)
-                                .clip(CircleShape)
-                                // No grabber shows on Safari's sheets; the strip still drags
-                                .background(Color.Transparent)
-                        )
+                                .fillMaxWidth()
+                                .pointerInput(Unit) {
+                                    detectVerticalDragGestures(
+                                        onDragEnd = {
+                                            if (dragOffsetY > 170f) {
+                                                dragOffsetY = 0f
+                                                onDismiss()
+                                            } else {
+                                                dragOffsetY = 0f
+                                            }
+                                        },
+                                        onDragCancel = { dragOffsetY = 0f },
+                                        onVerticalDrag = { _, delta ->
+                                            dragOffsetY = (dragOffsetY + delta).coerceAtLeast(0f)
+                                        }
+                                    )
+                                }
+                                .padding(top = 9.dp, bottom = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 40.dp, height = 5.dp)
+                                    .clip(CircleShape)
+                                    // No grabber shows on Safari's sheets; the strip still drags
+                                    .background(Color.Transparent)
+                            )
+                        }
                     }
-                    CompositionLocalProvider(LocalBackdrop provides null) { content() }
+                    val body: @Composable ColumnScope.() -> Unit = {
+                        CompositionLocalProvider(LocalBackdrop provides null) { content() }
+                    }
+                    if (dragStripOverContent) {
+                        Box {
+                            Column(Modifier.fillMaxSize()) { body() }
+                            dragStrip()
+                        }
+                    } else {
+                        dragStrip()
+                        body()
+                    }
                 }
             }
         }

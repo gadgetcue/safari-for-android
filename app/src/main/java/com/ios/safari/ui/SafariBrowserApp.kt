@@ -1061,7 +1061,9 @@ fun SafariBrowserApp(
                     SafariSheet.READER_OPTIONS, SafariSheet.CLEAR_HISTORY, SafariSheet.SSL_INFO -> 0.68f
                     SafariSheet.TAB_GROUPS, SafariSheet.QR_CODE -> 0.64f
                     else -> 0.93f
-                }
+                },
+                dragStripOverContent = sheet == SafariSheet.SETTINGS || sheet == SafariSheet.CUSTOMIZE_MENU ||
+                    sheet == SafariSheet.CUSTOMIZE_START
             ) {
                 when (sheet) {
                     SafariSheet.PAGE_MENU -> Unit

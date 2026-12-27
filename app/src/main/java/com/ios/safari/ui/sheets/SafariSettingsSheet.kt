@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -72,18 +73,13 @@ fun SafariSettingsSheetContent(
     var homepageDraft by remember(settings.homepageUrl) { mutableStateOf(settings.homepageUrl) }
     var customBlockDraft by remember { mutableStateOf("") }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Spacer(Modifier.width(44.dp))
-            Text("Safari Settings", style = SafariTypography.headline.copy(fontSize = 17.sp), color = colors.label)
+    val list = rememberLazyListState()
+    SheetFrame(
+        title = "Safari Settings",
+        scrolled = list.canScrollBackward,
+        button = { place ->
             Box(
-                modifier = Modifier
+                modifier = place
                     .size(34.dp)
                     .clip(CircleShape)
                     .background(colors.accent)
@@ -93,10 +89,11 @@ fun SafariSettingsSheetContent(
                 SafariGlyph(SafariIcon.Check, Color.White, size = 18.dp, strokeWidth = 2.4f)
             }
         }
-
+    ) { behind, top ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            state = list,
+            modifier = behind,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top + 4.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // Header card, as iOS shows at the top of a settings page
@@ -107,7 +104,7 @@ fun SafariSettingsSheetContent(
                 ) {
                     SafariCompassLogo(size = 60.dp)
                     Spacer(Modifier.height(10.dp))
-                    Text("Safari", style = SafariTypography.title3, color = colors.label)
+                    Text("Safari by @gadgetcue", style = SafariTypography.title3, color = colors.label)
                 }
             }
 

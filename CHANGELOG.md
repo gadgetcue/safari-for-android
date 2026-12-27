@@ -2,77 +2,55 @@
 
 ## 0.15.0
 
-- The top of Settings is now a card with the Safari icon and name.
-- Start Page background can be any solid colour, picked on a colour wheel, with a ready-made grey matching the dark pop-up cards: Customize Start Page > Background Image.
-- The selection on the Start Page and tab group switchers becomes a clear lens while held, bending and colour-splitting what is under its ends. Start Page sections cross-fade instead of sliding.
-- Fixed a crash when a message appeared while a sheet was open, such as after making a tab group from Manage Tab Groups.
-- Sheets are Safari's grey in dark mode, without a grabber bar.
-- No outlines on tab cards, the selected tab, sheets, alerts or pop-up menus.
-- The page menu now grows out of the address bar with motion measured from the iPhone recording.
-- A Settings button at the bottom of the Start Page, under Edit.
-- Customize Menu and Customize Start Page scroll under a blurred title bar.
-- Holding a tab lifts it less, one tab on its own has no Close rows, and the overview opens without a bounce, as measured from the iPhone recording.
-- Recently Viewed on the Start Page now shows the sites you visited, taken from history, so pages stay there after their tab is closed. Switching the section off and on brings back hidden topics.
+Screens and motion brought closer to Safari on iPhone, a new video player round, and a batch of fixes.
 
-**Settings**
-- Settings are regrouped in the order Safari uses: Search, General, Tabs, Appearance & Liquid Glass, App Icon, Widgets, Privacy & Security, VPN, Content Blockers, Settings for Websites, Advanced and About
+**Fixed**
+- The app no longer closes when making a new tab group, from a tab card or from Manage Tab Groups
+- A crashed page no longer takes the app down with it, and the certificate warning shows only for the page itself
+- Recently Viewed stays filled: it now lists the sites you visited, taken from history, so pages stay after their tab is closed
+- Voice search: one failure no longer stops the next try, and a phone with no speech service is told where to get one
 
-- Fixed a crash when making a new tab group from a tab card in the tab overview.
+**Look**
+- Sheets are Safari's grey in dark mode, with rows showing through blurred title bars on Settings, Customize Menu and Customize Start Page, and no grabber bar
+- No outlines on tab cards, the selected tab, sheets, alerts or pop-up menus
+- The top of Settings is a card with the Safari icon and "Safari by @gadgetcue", and Settings are regrouped in Safari's order
 
-Pull to refresh and the page menu now move like Safari on iPhone.
+**Motion**
+- Pull down at the top of a page to refresh, with Safari's rubber band and spinner
+- The page menu grows out of the address bar and pours back, measured from an iPhone recording, and the page is no longer dimmed behind it
+- The Start Page and tab group switchers turn into a clear glass lens while held
+- Holding a tab lifts its card while the menu grows out of it, and the tab overview opens without a bounce
 
-**Video player**
-- Every control now has the same Liquid Glass and blur as the toolbar and menus, over the moving video. It follows your Liquid Glass slider and glass style
-- A cast button next to Picture in Picture lists the TVs with Google Cast on your network; tap one and it plays the video. YouTube plays in the TV's YouTube app and a site's direct video files play in the TV's player. For other sites, Screen Mirroring is in the same list. AirPlay itself is Apple-only
-
-- Volume goes past 100% up to 200%, as in VLC. The extra is marked in orange. It works in Safari on YouTube and on a site's own videos; where a video can't be boosted the bar stops at 100%
-- Playback Speed now opens and closes as Safari's does, frame by frame from a screen recording: the button lights up, lifts off as a drop of glass, rounds out into the menu and pours back the same way
-- Picture in Picture from the player keeps just the video in the small window when the site drops full screen, and the video resumes after casting
-
-**Web apps**
-- Videos in Home Screen web apps now open in the same full-screen player, with Picture in Picture and casting
-
-**Shield**
-- A Shield switch near the top of the page menu turns ad and tracker blocking off for just that website, remembers it and reloads the page
-- Off now covers everything the blocker does there, including the YouTube ad script, link cleaning and Home Screen web apps
-
-**Reload button**
-- The circle now runs into the arrowhead instead of stopping short of it
-
-**Page menu**
-- The menu now leaves the address bar as a round drop, lifts and spreads with springs matched to Safari's frame by frame, and pours back the same way
-- The page is no longer dimmed behind it
-
-**Share sheet**
-- Laid out like Safari's: the page with Options, your apps, then Copy, Add to Bookmarks, Add to Reading List and View More
-- Send As: Automatic, PDF or Web Archive
-- Add to Favorites, Find on Page, Add to Home Screen, Print and more under View More
-
-**Add Bookmark**
-- Safari's layout, with a Location list that unfolds, favorites for each tab group and New Folder
-
-**Start page and search**
+**Start Page**
+- A solid background in any colour from a colour wheel, or a ready-made grey (Customize Start Page > Background Image)
+- A Settings button under Edit
 - Hold a Recently Viewed card to open its pages in another tab group or hide it
-- Suggestions look like Safari's: what you typed first, then one list of bookmarks, history and open tabs
+- Search suggestions look like Safari's
 
-**Tab overview**
-- A single tab is shown large and centred
-- Copy Link in a tab's menu
+**Share sheet and bookmarks**
+- Share sheet laid out like Safari's, with Send As: Automatic, PDF or Web Archive
+- Add Bookmark has Safari's layout, with folders, favorites for each tab group and New Folder
+- A single tab is shown large and centred, and a tab's menu has Copy Link
 
-**Menus**
-- The hard ring round pop-up menus is gone; they have the toolbar buttons' soft edge
-- Holding a tab lifts its card over a dimmed overview while the menu grows out of it
+**Backup and restore** (Settings, above About)
+- Back up settings, tabs, tab groups, bookmarks, Reading List, history, web apps, extensions, wallpapers, widget settings and app icon to one file
+- Add a password to seal the file and include saved passwords and the VPN file
+- Restore on this or another phone; web apps can be added back to the Home Screen from the same screen
 
-**Voice search**
-- One failure no longer stops Safari trying its own voice screen ever after
-- On a phone with no speech service it now says so, and takes you to Speech Recognition and Synthesis by Google in the Play Store
+**Video player and web apps**
+- The same Liquid Glass and blur on every control
+- Cast a video to TVs with Google Cast on your network
+- Volume up to 200%, and a Playback Speed menu that opens as Safari's does
+- Videos in Home Screen web apps open in the same player
 
-**Pull to refresh**
-- Pull down at the top of a page and the page follows your finger with a rubber band
-- A spinner fills in above it, one spoke at a time
-- When it is full the phone ticks and the page reloads, without waiting for you to let go
-- The page rests under the turning spinner until it has loaded, then springs back
-- Letting go early springs the page back without reloading
+**Privacy and size**
+- A Shield switch in the page menu turns blocking off for one website
+- A switch to fix sign-ins and captchas on sites that need it, and better Adaptive Dark Mode
+- The app is less than half the size (about 7.7 MB)
+
+**Checked on a phone or not**
+- Parts of earlier test builds were tried on one Android phone: pull to refresh, the reload icon, the share sheet, Send As PDF, Add Bookmark, and the first tab group crash fix
+- Much of this release has been built and unit-tested only, including Backup and Restore. The motion above has not been compared side by side with the iPhone on screen
 
 ## 0.14.3
 

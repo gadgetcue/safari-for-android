@@ -103,6 +103,14 @@ object ContentBlocker {
         "osano.com", "iubenda.com", "termly.io", "civiccomputing.com"
     )
 
+    /** Social sites' own ad and pixel servers. They share the site's domain, so they are checked first. */
+    private val socialAdHosts: Set<String> = hashSetOf(
+        "alb.reddit.com", "pixel-config.reddit.com", "events.reddit.com", "events.redditmedia.com",
+        "ads-api.x.com", "ads-api.twitter.com", "static.ads-twitter.com", "ads-twitter.com",
+        "px.ads.linkedin.com", "ads.linkedin.com", "analytics.tiktok.com", "ads.tiktok.com",
+        "an.facebook.com", "pixel.facebook.com", "trk.pinterest.com", "q.quora.com"
+    )
+
     private val adPathKeywords = listOf(
         "/pagead/", "/adserver/", "/ads.js", "/adunit/", "/prebid",
         "/gpt.js", "/popunder", "/banners/", "/sponsored/", "/ad_banner",
@@ -163,6 +171,10 @@ object ContentBlocker {
         }
         if (preventCrossSite) {
             privacyFilters?.match(requestUrl, pageHost, type, third)?.let { return BlockDecision(reqRoot, it) }
+        }
+
+        if (blockAds) {
+            findMatch(reqHost, socialAdHosts)?.let { return BlockDecision(it, "ad") }
         }
 
         // Never block first-party resources with the broad built-in lists

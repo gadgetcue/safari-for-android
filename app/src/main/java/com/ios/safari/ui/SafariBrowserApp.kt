@@ -428,7 +428,17 @@ fun SafariBrowserApp(
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 val imeBottom = with(density) { WindowInsets.ime.getBottom(this).toDp() }
                 val barsBottom = com.ios.safari.ui.components.webBottomInset(layoutMode, navBarBottom)
-                val ownBar = if (controller.webViewManager.hasBottomBar(activeTab.id)) barsBottom else 0.dp
+                // An app-like page ends above the shrunk toolbar; its own bar is lifted further while the
+                // toolbar is expanded, so it follows the toolbar down and up as in Safari
+                val smallBar = com.ios.safari.ui.components.compactBarInset(layoutMode, navBarBottom)
+                val appPage = controller.webViewManager.hasBottomBar(activeTab.id)
+                val ownBar = if (appPage) smallBar else 0.dp
+                val barCompact = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage
+                val lift = if (barCompact) 0.dp else barsBottom - smallBar
+                val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+                LaunchedEffect(activeTab.id, lift, screenWidth, appPage) {
+                    controller.webViewManager.setBarLift(activeTab.id, lift.value, screenWidth)
+                }
                 val webBottom = if (imeBottom > ownBar) imeBottom else ownBar
                 val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
                 androidx.compose.runtime.SideEffect { controller.webViewManager.barsShare = barsBottom / screenHeight }

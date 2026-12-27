@@ -162,16 +162,30 @@ class SafariWebViewManager(
 
     fun hasBottomBar(tabId: String): Boolean = tabId in bottomBarSites
 
+    private var barLiftDp = 0f
+    private var viewWidthDp = 360
+
+    /**
+     * How far a site's bottom bar has to rise to clear the toolbar as it is now: the difference
+     * between the expanded and the shrunk toolbar, or nothing once it has shrunk.
+     */
+    fun setBarLift(tabId: String, dp: Float, widthDp: Int) {
+        barLiftDp = dp
+        viewWidthDp = widthDp.coerceAtLeast(1)
+        val view = webViews[tabId] ?: return
+        if (tabId in bottomBarSites) view.evaluateJavascript(BottomBarScripts.liftBars(barLiftDp, viewWidthDp), null)
+    }
+
     private fun checkBottomBar(tabId: String, view: WebView) {
         // Asked again later, because app-like sites build their bars after loading
         for (delay in longArrayOf(0L, 900L, 2500L)) mainHandler.postDelayed({
-            if (webViews[tabId] !== view || tabId in bottomBarSites || view.height == 0) return@postDelayed
+            if (webViews[tabId] !== view || view.height == 0) return@postDelayed
             val host = BrowserUtils.extractHost(view.url.orEmpty())
             if (host.isBlank()) return@postDelayed
-            view.evaluateJavascript(BottomBarScripts.DETECT) { result ->
+            view.evaluateJavascript(BottomBarScripts.liftBars(barLiftDp, viewWidthDp)) { result ->
                 if (webViews[tabId] !== view || BrowserUtils.extractHost(view.url.orEmpty()) != host) return@evaluateJavascript
-                val found = result == "true"
-                if (found) bottomBarSites[tabId] = host
+                if (result == "true") bottomBarSites[tabId] = host
+                val found = tabId in bottomBarSites
                 view.evaluateJavascript(BottomBarScripts.endSpace(if (found) 0f else barsShare), null)
             }
         }, delay)

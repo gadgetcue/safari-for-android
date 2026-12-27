@@ -220,7 +220,7 @@ fun LiquidGlassSurface(
                     blur = if (frosted) 18.dp else 6.dp,
                     lens = !frosted,
                     // Bars keep the rim measured from iOS; sheets and menus take the lens's
-                    shine = if (bars) 0f else 1f
+                    shine = 0f
                 )
             )
         } else {
@@ -230,8 +230,11 @@ fun LiquidGlassSurface(
                 // Over a web page there is no blur, so the fill lets it show while keeping labels readable
                 if (frosted) 0.9f else 0.8f
             } else (base.alpha + 0.3f).coerceAtMost(0.96f))))
-            if (!bars) Box(Modifier.matchParentSize().border(0.85.dp, Brush.linearGradient(listOf(colors.glassInnerHighlight, colors.glassBorder, rimBottom)), shape))
+            // Menus and sheets take the toolbar buttons' edge; only a custom border draws its own
+            if (borderColor != null) Box(Modifier.matchParentSize().border(0.85.dp, Brush.linearGradient(listOf(colors.glassInnerHighlight, colors.glassBorder, rimBottom)), shape))
+            else if (!bars) Box(Modifier.matchParentSize().toolbarRim(shape, colors.isDark))
         }
+        if (!bars && source != null) Box(Modifier.matchParentSize().toolbarRim(shape, colors.isDark))
         if (bars) {
             // Dark glass sits a clear step lighter than a black page
             if (colors.isDark) Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.09f)))
@@ -1031,6 +1034,7 @@ fun IosDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    growFrom: Float = 0.7f,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = com.ios.safari.ui.theme.LocalAppColors.current ?: SafariTheme.colors
@@ -1043,16 +1047,17 @@ fun IosDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = modifier
-            .liquidPopup(from = 0.7f, anchor = anchor)
+            .liquidPopup(from = growFrom, anchor = anchor)
             .clip(RoundedCornerShape(26.dp))
             .backdropBlur()
             .background(if (blurred) fill else Color.Transparent)
+            .toolbarRim(RoundedCornerShape(26.dp), colors.isDark)
             .widthIn(min = 230.dp, max = 286.dp),
         shape = RoundedCornerShape(26.dp),
         containerColor = if (blurred) Color.Transparent else fill,
         tonalElevation = 0.dp,
         shadowElevation = if (blurred) 3.dp else 24.dp,
-        border = BorderStroke(0.8.dp, colors.glassBorder),
+        border = null,
         content = {
             CountAsOpenMenu()
             androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }

@@ -27,6 +27,10 @@ Pull to refresh and the page menu now move like Safari on iPhone.
 - A single tab is shown large and centred
 - Copy Link in a tab's menu
 
+**Menus**
+- The hard ring round pop-up menus is gone; they have the toolbar buttons' soft edge
+- Holding a tab lifts its card over a dimmed overview while the menu grows out of it
+
 **Voice search**
 - One failure no longer stops Safari trying its own voice screen ever after
 - On a phone with no speech service it now says so, and takes you to Speech Recognition and Synthesis by Google in the Play Store

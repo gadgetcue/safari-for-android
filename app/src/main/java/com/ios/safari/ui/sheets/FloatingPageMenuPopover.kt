@@ -132,6 +132,7 @@ fun FloatingPageMenuPopover(
     val origin = TransformOrigin(0.5f, if (fromTop) 0f else 1f)
     val shape = RoundedCornerShape(34.dp)
     val context = androidx.compose.ui.platform.LocalContext.current
+    val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
     // Siri's place is taken by whichever assistant the phone uses
     val askAssistant: () -> Unit = {
         runCatching {
@@ -147,7 +148,6 @@ fun FloatingPageMenuPopover(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.08f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -164,10 +164,10 @@ fun FloatingPageMenuPopover(
         // The menu pours out of the address bar: it widens quickly and its height follows with a bounce
         val width by transition.animateFloat(
             transitionSpec = { SafariMotion.iosSpring(MenuGrow.across.damping, MenuGrow.across.stiffness) }, label = "menuWidth"
-        ) { if (it == EnterExitState.Visible) 1f else 0.4f }
+        ) { if (it == EnterExitState.Visible) 1f else START_WIDTH }
         val height by transition.animateFloat(
             transitionSpec = { SafariMotion.iosSpring(MenuGrow.along.damping, MenuGrow.along.stiffness) }, label = "menuHeight"
-        ) { if (it == EnterExitState.Visible) 1f else 0.09f }
+        ) { if (it == EnterExitState.Visible) 1f else START_HEIGHT }
         // The rows come into focus just after the glass has grown, and leave before it shrinks
         val focus by transition.animateFloat(
             transitionSpec = {
@@ -190,7 +190,18 @@ fun FloatingPageMenuPopover(
                 enableLiveBlur = com.ios.safari.ui.components.LocalBackdrop.current == null,
                 tintColor = colors.popupTint,
                 modifier = Modifier
-                    .graphicsLayer { scaleX = width; scaleY = height; transformOrigin = origin }
+                    .graphicsLayer {
+                        scaleX = width
+                        scaleY = height
+                        transformOrigin = origin
+                        // It leaves from the page menu button, at the left of the address bar
+                        val grown = ((width - START_WIDTH) / (1f - START_WIDTH)).coerceIn(0f, 1f)
+                        translationX = -(screenWidth.toPx() / 2f - 56.dp.toPx()) * (1f - grown)
+                        if (grown < 0.999f) {
+                            clip = true
+                            this.shape = DropletShape(width, height, ((height - START_HEIGHT) / (1f - START_HEIGHT)).coerceIn(0f, 1f), 34.dp.toPx())
+                        }
+                    }
                     .width(250.dp)
                     .heightIn(max = 520.dp)
                     .clickable(
@@ -338,6 +349,31 @@ fun FloatingPageMenuPopover(
                 }
             }
         }
+    }
+}
+
+private const val START_WIDTH = 0.4f
+private const val START_HEIGHT = 0.09f
+
+/**
+ * The menu's outline while it grows: a round drop at first, settling into the card's corners.
+ * The layer is scaled by [sx] and [sy], so the radii are divided by them to stay round on screen.
+ */
+private class DropletShape(val sx: Float, val sy: Float, val grown: Float, val cardRadius: Float) :
+    androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density
+    ): androidx.compose.ui.graphics.Outline {
+        val round = minOf(size.width * sx, size.height * sy) / 2f
+        val radius = round + (cardRadius - round) * grown
+        return androidx.compose.ui.graphics.Outline.Rounded(
+            androidx.compose.ui.geometry.RoundRect(
+                0f, 0f, size.width, size.height,
+                androidx.compose.ui.geometry.CornerRadius(radius / sx, radius / sy)
+            )
+        )
     }
 }
 

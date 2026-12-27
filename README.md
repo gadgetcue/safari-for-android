@@ -1,49 +1,77 @@
+![Safari for Android](docs/screenshots/mockup-hero.png)
+
 # Safari for Android
 
-A browser for Android that recreates the look and feel of Safari on iOS 27.3, built with Kotlin, Jetpack Compose and Android WebView.
+A browser for Android that recreates the look, feel and motion of Safari on iOS 27.3: floating Liquid Glass bars, the tab overview, the Start Page and the page menu, with an ad blocker, a downloader, a video player and a VPN built in. It is written in Kotlin with Jetpack Compose and runs on Android WebView.
 
 **Made by [GadgetCue](https://github.com/gadgetcue).**
 
 > **Unofficial project.** It is not made by, endorsed by or affiliated with Apple. "Safari", "iOS" and "iCloud" are trademarks of Apple Inc. The icons and symbols here are drawn for this project.
 
-[**Download Safari 0.17.0 (APK)**](releases/Safari-0.17.0.apk?raw=true) · [Change log](CHANGELOG.md)
+## Support the project
 
-The package is `com.safari.browser`. It installs as a separate app from earlier builds, so their data does not carry over.
+If you like it, please **subscribe to GadgetCue on YouTube** and follow on Instagram. It is the easiest way to show support.
+
+[![Subscribe on YouTube](docs/screenshots/btn-youtube.png)](https://www.youtube.com/@gadgetcue?sub_confirmation=1) [![Follow on Instagram](docs/screenshots/btn-instagram.png)](https://www.instagram.com/gadgetcue/)
+
+## Download
+
+[**Download Safari 0.17.0 (APK)**](releases/Safari-0.17.0.apk?raw=true) · [All releases](https://github.com/gadgetcue/safari-for-android/releases) · [Change log](CHANGELOG.md)
+
+- Android 8.0 or newer, about 7.7 MB, free and no account needed
+- Open the APK on your phone and allow your browser or file manager to install unknown apps when Android asks
+- The package is `com.safari.browser`. It installs as a separate app from builds older than 0.9.1, so their data does not carry over
 
 SHA-256: `178c42fe56f3a1227706a8b25cd0b2016f7b24322be82d91d58345080b46e9f6`
 
-![Light mode](docs/screenshots/mockup-light.png)
-![Dark mode](docs/screenshots/mockup-dark.png)
-![Customising the menu, Start Page and passwords](docs/screenshots/mockup-customize.png)
+## Screenshots
 
-*About the screenshots: they are rendered by the app's own interface code in a test environment, placed in the iPhone frame from the GadgetCue website. They were not captured on a phone, so live blur, web pages and site icons do not appear.*
+![Online wallpapers, Customize Start Page and Customize Menu](docs/screenshots/mockup-personal.png)
+![Page menu, downloads and Settings](docs/screenshots/mockup-tools.png)
+![Dark mode: page menu, tab overview and passwords](docs/screenshots/mockup-dark.png)
+
+*The screens are rendered by the app's own interface code in a test environment with sample data, then placed in the GadgetCue iPhone frame. They were not captured on a phone, so live blur, web pages and site icons do not appear.*
 
 ## Features
 
-- Floating toolbar that shrinks to a small capsule as you scroll, with bottom and top layouts
-- Liquid glass bars and frosted pop-ups (blur needs Android 12 or later, the edge bend Android 13)
-- A choice of glass styles: Liquid, Frosted and Glasmio (Android 12 or later)
-- Page menu with submenus that you can customise, and long-press menus for tabs and the address bar
+### Look and motion
+- Floating toolbar that shrinks to a small capsule as you scroll, with compact, bottom and top layouts
+- Three glass styles: Liquid, Frosted and Glasmio. Blur needs Android 12 or later, and the edge bend Android 13
+- Page menu that grows out of the address bar, clear glass lens on switchers, lifting tab cards and pull to refresh
+- Light and dark mode, and alternative app icons
+
+### Start Page
+- Favorites, Recently Viewed, Reading List, Privacy Report and suggestions, in the order you like
+- 50 original online wallpapers, downloaded only when you pick one, plus your own photo or any solid colour
+
+### Tabs and browsing
 - Tab overview, Tab Groups and Private Browsing with a biometric lock
-- Pull to refresh, and a share sheet with Send As (PDF or Web Archive)
-- Start Page with Favorites, Recently Viewed, Reading List, wallpapers and any solid colour, plus 50 original online wallpapers downloaded on demand
-- Home Screen widgets for Search, Favorites, Reading List and the Privacy Report
-- Passwords: save, fill and suggest strong passwords, encrypted on the device with an Android Keystore key
-- Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists
-- Promoted posts removed on Reddit, X and other social sites
+- Page menu with submenus that you can customise, and long-press menus for tabs and the address bar
 - Back and Forward history that is still there after the app is closed
-- Downloads over several connections, with pause and resume, speed and time left, and Copy Link
-- Reader, Listen to Page, Find on Page and page zoom
-- A full screen video player styled after Safari, with Picture in Picture, Google Cast and volume up to 200%
+- Bookmarks with folders, Reading List and history
+- Reader, Listen to Page, Find on Page, page zoom and desktop website mode
+- Share sheet with Send As (PDF or Web Archive)
+- Add to Home Screen web apps and voice search
+
+### Privacy and security
+- Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists, with a Shield switch for each website
+- Promoted posts removed on Reddit, X and other social sites
 - A VPN for the browser alone, using a WireGuard file, for example from a free Proton VPN account
-- Backup and restore to one file, with an optional password
-- Add to Home Screen web apps, voice search, light and dark mode, alternative app icons
+- Passwords saved, filled and generated, encrypted on the device with an Android Keystore key
+
+### Media and files
+- Full screen video player styled after Safari, with Picture in Picture, Google Cast, playback speed and volume up to 200%
+- Downloads over several connections, with pause and resume, speed, time left and Copy Link
+
+### Widgets and backup
+- Liquid Glass Home Screen widgets for Search, Favorites, Reading List and the Privacy Report
+- Back up everything to one file, with an optional password, and restore it on this or another phone
 
 ## Known limits
 
-- Builds are not yet fully tested on real phones.
-- Passwords stay on one device. There is no sync and no import.
-- iCloud features need Apple's services and are not available.
+- Builds are not yet fully tested on real phones
+- Passwords stay on one device. There is no sync and no import
+- iCloud features need Apple's services and are not available
 
 ## Build
 
@@ -58,20 +86,10 @@ gradle assembleDebug
 
 **[GadgetCue](https://github.com/gadgetcue)** (@gadgetcue): creator of Safari for Android, who leads its design and testing.
 
-Built with these projects:
+[YouTube](https://www.youtube.com/@gadgetcue) · [Instagram](https://www.instagram.com/gadgetcue/)
 
-- [LiquidDroid](https://github.com/NiladriHazra/LiquidDroid) by Niladri Hazra (Apache 2.0)
-- [Glasmio](https://github.com/NEORUAA/Glasmio) by NEORUAA (Apache 2.0), with its renderer based on [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant
-- [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) and [Liquid Glass](https://github.com/unzoid/liquid-glass) (MIT), see [notices](THIRD_PARTY_NOTICES.md)
-- [EasyList and EasyPrivacy](https://easylist.to)
-- [uBlock Origin filter lists](https://github.com/uBlockOrigin/uAssets)
-- [Brave ad-block lists](https://github.com/brave/adblock-lists)
-- [WireGuard for Android tunnel library](https://git.zx2c4.com/wireguard-android) (Apache 2.0). WireGuard is a registered trademark of Jason A. Donenfeld
-- [ZXing](https://github.com/zxing/zxing)
-- AndroidX and Jetpack Compose, Kotlin
+Open-source components keep their own licences, listed in [third-party notices](THIRD_PARTY_NOTICES.md).
 
-Each keeps its own license.
+## Feedback
 
-## About
-
-Safari for Android is a personal project by **GadgetCue**. Feedback and bug reports are welcome in [Issues](https://github.com/gadgetcue/safari-for-android/issues).
+Bug reports and ideas are welcome in [Issues](https://github.com/gadgetcue/safari-for-android/issues). If the app is useful to you, [subscribe on YouTube](https://www.youtube.com/@gadgetcue?sub_confirmation=1).

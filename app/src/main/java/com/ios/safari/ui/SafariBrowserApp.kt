@@ -615,16 +615,8 @@ fun SafariBrowserApp(
             com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
             CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
             if (!controller.isEditingAddress && !controller.showTabOverview) {
-                val barShown by androidx.compose.animation.core.animateFloatAsState(
-                    if (controller.activeSheet == SafariSheet.PAGE_MENU) 0f else 1f,
-                    // Gone as the drop leaves it, back as the drop merges into it again
-                    if (controller.activeSheet == SafariSheet.PAGE_MENU) androidx.compose.animation.core.tween(50)
-                    else androidx.compose.animation.core.tween(110, delayMillis = 170),
-                    label = "barUnderMenu"
-                )
                 val chromeBar = @Composable {
                     SafariAddressChrome(
-                        modifier = Modifier.graphicsLayer { alpha = barShown },
                         tab = activeTab,
                         tabCount = controller.visibleTabs.size,
                         layoutMode = layoutMode,

@@ -14,10 +14,6 @@ class SafariWebView(context: Context) : WebView(context) {
 
     private var touchedAt = -10_000L
 
-    /** Called whenever the page is moving under a finger or on its own. */
-    var onMotion: (() -> Unit)? = null
-    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
-
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         touchedAt = android.os.SystemClock.uptimeMillis()
         return super.dispatchTouchEvent(event)
@@ -38,7 +34,6 @@ class SafariWebView(context: Context) : WebView(context) {
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
-        onMotion?.invoke()
         // Only the finger brings the scroll bar up, never a page that moves by itself
         if (t != oldt && android.os.SystemClock.uptimeMillis() - touchedAt < 2500) onScrollMetrics?.invoke()
     }
@@ -67,6 +62,7 @@ class SafariWebView(context: Context) : WebView(context) {
                 multiTouch = false
             }
             MotionEvent.ACTION_POINTER_DOWN -> multiTouch = true
+<<<<<<< HEAD
             MotionEvent.ACTION_MOVE -> {
                 // A scrolling box inside the page does not move the WebView, so the finger is watched too
                 if (kotlin.math.hypot(event.rawX - downX, event.rawY - downY) > touchSlop) onMotion?.invoke()
@@ -88,6 +84,14 @@ class SafariWebView(context: Context) : WebView(context) {
                 if (pulling) {
                     if (!multiTouch) pull.drag(event.rawY - pullStartY)
                     return true
+=======
+            MotionEvent.ACTION_UP -> {
+                val dy = event.y - downY
+                val threshold = 150f * resources.displayMetrics.density
+                if (!multiTouch && overScrolledTop && scrollY == 0 && dy > threshold && dy > 2 * kotlin.math.abs(event.x - downX)) {
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    reload()
+>>>>>>> origin/main
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (pulling) {

@@ -10,6 +10,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.drawable.Icon
+import android.os.Build
+import androidx.annotation.RequiresApi
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -122,7 +125,21 @@ object SafariWidgets {
             ReadingListWidget::class.java -> readingList(context, state, height)
             else -> privacy(context, state)
         }
+        if (Build.VERSION.SDK_INT >= 33) glass(context, views, provider, width, height)
         manager.updateAppWidget(id, views)
+    }
+
+    /** Puts the browser's own glass behind the widget, one picture for light and one for dark. */
+    @RequiresApi(33)
+    private fun glass(
+        context: Context, views: RemoteViews,
+        provider: Class<out AppWidgetProvider>, width: Int, height: Int
+    ) {
+        val frosted = WidgetWallpaper.frosted(context)
+        val widget = provider.simpleName
+        val light = WidgetGlass.draw(context, width, height, false, widget, frosted) ?: return
+        val dark = WidgetGlass.draw(context, width, height, true, widget, frosted) ?: return
+        views.setIcon(R.id.widget_glass, "setImageIcon", Icon.createWithBitmap(light), Icon.createWithBitmap(dark))
     }
 
     private fun views(context: Context, layout: Int) = RemoteViews(context.packageName, layout)

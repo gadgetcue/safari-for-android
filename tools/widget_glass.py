@@ -13,12 +13,14 @@ from PIL import Image
 RES = "app/src/main/res"
 S = 3  # xxhdpi
 
-# name: (corner radius dp, size dp of the undivided image, fill alpha scale, glow scale)
-SHAPES = {"widget_bg": (28, 62, 1.0, 1.0), "widget_pill": (22, 46, 0.0, 0.55), "widget_circle": (22, 44, 0.0, 0.55)}
+# name: (corner radius dp, width dp, height dp of the undivided image, is the widget pane, glow scale)
+# The pill is exactly as tall as the layouts draw it (44dp) with half that as its radius, and only
+# stretches sideways, so its ends stay true semicircles.
+SHAPES = {"widget_bg": (28, 62, 62, True, 1.0), "widget_pill": (22, 46, 44, False, 0.55), "widget_circle": (22, 44, 44, False, 0.55)}
 # theme: (tint rgb, widget alpha, inner control rgb, inner alpha, rim, glow, shade)
 THEMES = {
-    "": ((250, 251, 255), 0.62, (255, 255, 255), 0.46, 1.0, 0.55, 0.10),
-    "-night": ((28, 30, 38), 0.56, (255, 255, 255), 0.11, 0.62, 0.20, 0.28),
+    "": ((250, 251, 255), 0.78, (255, 255, 255), 0.46, 1.0, 0.55, 0.10),
+    "-night": ((28, 30, 38), 0.72, (255, 255, 255), 0.11, 0.62, 0.20, 0.28),
 }
 
 
@@ -28,12 +30,12 @@ def over(rgb, a, top_rgb, top_a):
     return out, out_a
 
 
-def draw(radius, size, base_rgb, base_a, rim, glow, shade):
-    n, r = size * S, radius * S
-    y, x = np.mgrid[0:n, 0:n] + 0.5
+def draw(radius, width, height, base_rgb, base_a, rim, glow, shade):
+    w, h, r = width * S, height * S, radius * S
+    y, x = np.mgrid[0:h, 0:w] + 0.5
     # Signed distance to the rounded square, and the outward direction of its edge
-    px, py = x - n / 2, y - n / 2
-    qx, qy = np.abs(px) - (n / 2 - r), np.abs(py) - (n / 2 - r)
+    px, py = x - w / 2, y - h / 2
+    qx, qy = np.abs(px) - (w / 2 - r), np.abs(py) - (h / 2 - r)
     ox, oy = np.maximum(qx, 0), np.maximum(qy, 0)
     length = np.hypot(ox, oy)
     dist = length + np.minimum(np.maximum(qx, qy), 0) - r
@@ -46,8 +48,8 @@ def draw(radius, size, base_rgb, base_a, rim, glow, shade):
     facing = nx * -0.5 + ny * -0.866
     lit = np.clip(facing, 0, 1) ** 2 + 0.6 * np.clip(-facing, 0, 1) ** 2
 
-    rgb = np.zeros((n, n, 3)) + base_rgb
-    a = np.full((n, n), float(base_a))
+    rgb = np.zeros((h, w, 3)) + base_rgb
+    a = np.full((h, w), float(base_a))
     fade = np.clip(1 - depth / 14, 0, 1) ** 2  # reaches zero before the stretched middle
     rgb, a = over(rgb, a, (255, 255, 255), glow * fade * (0.25 + 0.75 * lit))
     groove = np.exp(-((depth - 2.2) / 0.9) ** 2)
@@ -59,11 +61,11 @@ def draw(radius, size, base_rgb, base_a, rim, glow, shade):
 
 def nine_patch(img):
     """Splits the image at its middle and marks that pixel as the only part that stretches."""
-    n = img.shape[0]
-    out = np.zeros((n + 2, n + 2, 4), np.uint8)
+    h, w = img.shape[:2]
+    out = np.zeros((h + 2, w + 2, 4), np.uint8)
     out[1:-1, 1:-1] = img
     black = (0, 0, 0, 255)
-    out[0, n // 2 + 1] = out[n // 2 + 1, 0] = black
+    out[0, w // 2 + 1] = out[h // 2 + 1, 0] = black
     out[-1, 1:-1] = out[1:-1, -1] = black  # content may use the whole area
     return out
 
@@ -71,9 +73,9 @@ def nine_patch(img):
 for theme, (tint, alpha, inner, inner_alpha, rim, glow, shade) in THEMES.items():
     folder = f"{RES}/drawable{theme}-xxhdpi"
     os.makedirs(folder, exist_ok=True)
-    for name, (radius, size, is_widget, glow_scale) in SHAPES.items():
+    for name, (radius, width, height, is_widget, glow_scale) in SHAPES.items():
         base = (tint, alpha) if is_widget else (inner, inner_alpha)
-        img = draw(radius, size, base[0], base[1], rim, glow * glow_scale, shade * (1.0 if is_widget else 0.5))
+        img = draw(radius, width, height, base[0], base[1], rim, glow * glow_scale, shade * (1.0 if is_widget else 0.5))
         file = f"{folder}/{name}_glass" if name == "widget_bg" else f"{folder}/{name}"
         if name == "widget_circle":  # fixed size, so a plain picture
             Image.fromarray(img, "RGBA").save(file + ".png")

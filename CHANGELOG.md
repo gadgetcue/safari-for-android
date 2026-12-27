@@ -42,6 +42,24 @@ Pull to refresh and the page menu now move like Safari on iPhone.
 - The page rests under the turning spinner until it has loaded, then springs back
 - Letting go early springs the page back without reloading
 
+## 0.14.2
+
+Frosted glass for the Home Screen widgets, drawn with the browser's own Liquid Glass code.
+
+**Frosted widget glass** (Android 13 or later)
+- Widgets are frosted by default, with the same blur and edge lens as the browser's glass
+- **Settings > Widgets > Choose Wallpaper Picture**: pick the picture you use as wallpaper, and the widgets blur and bend it. Set whether each widget sits at the top, middle or bottom
+- Without a picture, the glass takes the colours of your wallpaper
+- Frosted or Clear, under **Settings > Widgets > Widget Glass**
+
+**Search bars**
+- The search bars are true pills at every widget size
+
+**Good to know**
+- Android does not show a widget what is behind it, so the glass is a picture: it does not follow Home Screen page swipes, and it lines up with your wallpaper only roughly
+- The search bar and round buttons inside a widget have a painted glass edge, not the live lens
+- Checked in simulated previews and tests, not yet on a phone
+
 ## 0.14.1
 
 The Home Screen widgets now look like Liquid Glass.

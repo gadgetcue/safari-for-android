@@ -33,6 +33,14 @@ The "Glasmio" glass style uses `glasmio-glass` and `glasmio-core` 0.1.7 from
 Kyant's [Shapes](https://github.com/Kyant0/Shapes) (Apache 2.0). `glasmio-icons`, which holds Apple's
 SF Symbols, is not included.
 
+## Filter lists and libraries
+
+- [EasyList and EasyPrivacy](https://easylist.to), by The EasyList authors, under GPL 3.0 or CC BY-SA 3.0
+- [uBlock Origin filter lists](https://github.com/uBlockOrigin/uAssets), GPL 3.0
+- [Brave ad-block lists](https://github.com/brave/adblock-lists), MPL 2.0
+- [ZXing](https://github.com/zxing/zxing), Apache License 2.0
+- AndroidX, Jetpack Compose and Kotlin, Apache License 2.0
+
 ## MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

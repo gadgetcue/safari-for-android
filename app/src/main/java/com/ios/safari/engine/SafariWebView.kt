@@ -13,6 +13,7 @@ class SafariWebView(context: Context) : WebView(context) {
     var onScrollMetrics: (() -> Unit)? = null
 
     private var touchedAt = -10_000L
+    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         touchedAt = android.os.SystemClock.uptimeMillis()
@@ -62,10 +63,7 @@ class SafariWebView(context: Context) : WebView(context) {
                 multiTouch = false
             }
             MotionEvent.ACTION_POINTER_DOWN -> multiTouch = true
-<<<<<<< HEAD
             MotionEvent.ACTION_MOVE -> {
-                // A scrolling box inside the page does not move the WebView, so the finger is watched too
-                if (kotlin.math.hypot(event.rawX - downX, event.rawY - downY) > touchSlop) onMotion?.invoke()
                 val dy = event.rawY - downY
                 // A page still springing back or reloading can be caught and pulled again
                 if (!pulling && !multiTouch && (overScrolledTop || pull.offset > 0f) && scrollY == 0 && event.rawY > lastRawY &&
@@ -84,14 +82,6 @@ class SafariWebView(context: Context) : WebView(context) {
                 if (pulling) {
                     if (!multiTouch) pull.drag(event.rawY - pullStartY)
                     return true
-=======
-            MotionEvent.ACTION_UP -> {
-                val dy = event.y - downY
-                val threshold = 150f * resources.displayMetrics.density
-                if (!multiTouch && overScrolledTop && scrollY == 0 && dy > threshold && dy > 2 * kotlin.math.abs(event.x - downX)) {
-                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    reload()
->>>>>>> origin/main
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (pulling) {

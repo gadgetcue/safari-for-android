@@ -444,7 +444,7 @@ fun SafariBrowserApp(
                                 onDark = (pageColor ?: colors.background).luminance() < 0.5f,
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
-                                    .padding(top = if (isTopLayout && !controller.isBarCompacted) 60.dp else 0.dp)
+                                    .padding(top = if (isTopLayout) 60.dp else 0.dp)
                             )
                         }
                         AndroidView(

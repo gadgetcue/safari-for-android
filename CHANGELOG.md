@@ -1,6 +1,5 @@
 # Change log
 
-<<<<<<< HEAD
 ## 0.11.0
 
 This release makes pull to refresh work and look like Safari on iPhone.
@@ -14,7 +13,7 @@ This release makes pull to refresh work and look like Safari on iPhone.
 - When it is full the phone ticks and the page reloads, without waiting for you to let go
 - The page rests under the turning spinner until it has loaded, then springs back
 - Letting go early springs the page back without reloading
-=======
+
 ## 0.10.2
 
 **Flicker fixed, Liquid Glass kept**
@@ -31,7 +30,6 @@ This release makes pull to refresh work and look like Safari on iPhone.
 
 **Good to know**
 - The flicker fix was checked on a OnePlus 7T with Liquid and Glasmio glass
->>>>>>> origin/main
 
 ## 0.10.1
 

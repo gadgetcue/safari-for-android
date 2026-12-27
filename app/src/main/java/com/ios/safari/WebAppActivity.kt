@@ -20,6 +20,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.ios.safari.data.SafariStore
 import com.ios.safari.engine.ContentBlocker
 import java.io.ByteArrayInputStream
 
@@ -42,6 +43,13 @@ class WebAppActivity : ComponentActivity() {
         }
         val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
         ContentBlocker.load(applicationContext)
+        // Sites with the shield turned off in Safari stay unshielded here too
+        val unshielded = SafariStore(applicationContext).let { store ->
+            store.load().allowlistedAdBlockDomains.toSet().also { store.close() }
+        }
+        val shieldOff = { host: String ->
+            unshielded.any { ContentBlocker.extractRootDomain(it) == ContentBlocker.extractRootDomain(host) }
+        }
         applyWebTheme(resources.configuration)
         web = WebView(this)
         val frame = FrameLayout(this).apply { addView(web) }
@@ -59,7 +67,9 @@ class WebAppActivity : ComponentActivity() {
             loadWithOverviewMode = true
             mediaPlaybackRequiresUserGesture = true
         }
-        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        if (!shieldOff("youtube.com") &&
+            androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
+        ) {
             androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
                 web, com.ios.safari.engine.ShieldScripts.YOUTUBE_JS, setOf("https://youtube.com", "https://*.youtube.com")
             )
@@ -85,7 +95,7 @@ class WebAppActivity : ComponentActivity() {
                     blockAds = true,
                     preventCrossSite = true,
                     blockCookieBanners = false,
-                    allowlistedDomains = emptyList<String>().toSet(),
+                    allowlistedDomains = unshielded,
                     customBlockedDomains = emptyList<String>().toSet(),
                     accept = request.requestHeaders?.get("Accept").orEmpty()
                 )

@@ -1363,15 +1363,17 @@ class SafariController(
             }
             state.copy(allowlistedAdBlockDomains = next)
         }
+        webViewManager.syncShieldScripts()
         webViewManager.refreshPageEnhancements(activeTab.id)
         webViewManager.reload(activeTab.id)
-        onToast(if (currentlyPaused) "Ad Blocker resumed on $root" else "Ad Blocker paused on $root")
+        onToast(if (currentlyPaused) "Shield on for $root" else "Shield off for $root")
     }
 
     fun removeAllowlistedDomain(domain: String) {
         updateState { state ->
             state.copy(allowlistedAdBlockDomains = state.allowlistedAdBlockDomains.filterNot { it == domain })
         }
+        webViewManager.syncShieldScripts()
     }
 
     fun addCustomBlockedDomain(domain: String) {

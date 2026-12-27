@@ -8,6 +8,10 @@ Pull to refresh and the page menu now move like Safari on iPhone.
 - Every control now has the same Liquid Glass and blur as the toolbar and menus, over the moving video. It follows your Liquid Glass slider and glass style
 - A new cast button next to Picture in Picture opens Android's screen casting, to show the video on a TV. It mirrors the screen; AirPlay itself is Apple-only
 
+**Shield**
+- A Shield switch near the top of the page menu turns ad and tracker blocking off for just that website, remembers it and reloads the page
+- Off now covers everything the blocker does there, including the YouTube ad script, link cleaning and Home Screen web apps
+
 **Reload button**
 - The circle now runs into the arrowhead instead of stopping short of it
 

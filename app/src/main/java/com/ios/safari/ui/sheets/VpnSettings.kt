@@ -47,10 +47,9 @@ fun VpnSettingsGroup(onOpenLink: (String) -> Unit) {
     IosInsetGroup(
         header = "VPN",
         footer = Vpn.error ?: if (server == null) {
-            "Make a free Proton VPN account, download a WireGuard file for a free server, then add it here. " +
-                "Proton is a separate company with its own terms."
+            "Add a WireGuard file, e.g. Proton Free."
         } else {
-            "Only this browser goes through the VPN. Android allows one VPN at a time."
+            "Covers this browser only."
         }
     ) {
         if (server == null) {
@@ -72,7 +71,7 @@ fun VpnSettingsGroup(onOpenLink: (String) -> Unit) {
                     VpnStatus.OFF -> "Off"
                     VpnStatus.CONNECTING -> "Connecting…"
                     VpnStatus.ON -> "Connected to $server"
-                    VpnStatus.NO_REPLY -> "No reply from the server. Pages won't load until it answers"
+                    VpnStatus.NO_REPLY -> "No reply. Pages won't load"
                 },
                 trailing = {
                     IosToggleSwitch(status != VpnStatus.OFF, { on ->

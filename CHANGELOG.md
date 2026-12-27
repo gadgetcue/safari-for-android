@@ -14,6 +14,7 @@ Screens and motion brought closer to Safari on iPhone, a new video player round,
 - Sheets are Safari's grey in dark mode, with rows showing through blurred title bars on Settings, Customize Menu and Customize Start Page, and no grabber bar
 - No outlines on tab cards, the selected tab, sheets, alerts or pop-up menus
 - The top of Settings is a card with the Safari icon and "Safari by @gadgetcue", and Settings are regrouped in Safari's order
+- The grey notes in Settings are each one line
 
 **Motion**
 - Pull down at the top of a page to refresh, with Safari's rubber band and spinner

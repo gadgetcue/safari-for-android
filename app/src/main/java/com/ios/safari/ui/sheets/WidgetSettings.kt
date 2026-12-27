@@ -35,8 +35,7 @@ fun WidgetSettingsGroup() {
 
     IosInsetGroup(
         header = "Widgets",
-        footer = "Android does not show a widget what is behind it. Choose the same picture as your wallpaper " +
-            "and the widget glass will blur and bend it. Set where each widget sits so the right part shows."
+        footer = "Pick your wallpaper to blur it."
     ) {
         val frosted = remember(changes) { WidgetWallpaper.frosted(context) }
         IosRow(title = "Widget Glass", subtitle = if (frosted) "Frosted" else "Clear", onClick = {

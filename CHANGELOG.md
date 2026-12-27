@@ -2,6 +2,11 @@
 
 ## 0.15.0
 
+**Backup & Restore** (Settings, above About)
+- Back up settings, tabs, tab groups, bookmarks, Reading List, history, web apps, extensions, wallpapers, widget settings and app icon to one file
+- Add a password to seal the file and include saved passwords and the VPN file
+- Restore on this or another phone; web apps can be added back to the Home Screen from the same screen
+
 - Fixed a crash when making a new tab group from a tab card in the tab overview.
 
 Pull to refresh and the page menu now move like Safari on iPhone.

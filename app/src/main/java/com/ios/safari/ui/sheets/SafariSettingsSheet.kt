@@ -63,6 +63,7 @@ fun SafariSettingsSheetContent(
     onOpenLink: (String) -> Unit = {},
     onOpenClearHistory: () -> Unit,
     onOpenPrivacyReport: () -> Unit,
+    backupGroup: @Composable () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -545,6 +546,7 @@ fun SafariSettingsSheetContent(
                     )
                 }
             }
+            item { backupGroup() }
             item {
                 IosInsetGroup(
                     header = "About",

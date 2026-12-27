@@ -21,6 +21,9 @@ class SafariStore(private val context: Context) {
     }
     private val pending = AtomicReference<PersistedSafariState?>(null)
 
+    // Set by a restore, after which nothing older may be written over it
+    @Volatile private var replaced = false
+
     private val stateFile: File
         get() = File(context.filesDir, "safari_state_v1.json")
 
@@ -48,7 +51,16 @@ class SafariStore(private val context: Context) {
     /** Writes any queued state now. */
     @Synchronized
     fun flush() {
-        pending.getAndSet(null)?.let(::write)
+        val queued = pending.getAndSet(null)
+        if (!replaced) queued?.let(::write)
+    }
+
+    /** Writes a restored state straight away. False when it could not be saved; nothing changes then. */
+    @Synchronized
+    fun replace(state: PersistedSafariState): Boolean {
+        replaced = write(state)
+        if (replaced) pending.set(null)
+        return replaced
     }
 
     fun close() {
@@ -56,8 +68,8 @@ class SafariStore(private val context: Context) {
         writer.shutdown()
     }
 
-    private fun write(state: PersistedSafariState) {
-        try {
+    private fun write(state: PersistedSafariState): Boolean {
+        return try {
             val cleaned = withoutPrivateTabs(state).copy(
                 history = state.history.take(500),
                 privacyRecords = state.privacyRecords.takeLast(1200),
@@ -70,8 +82,10 @@ class SafariStore(private val context: Context) {
                 stateFile.writeText(json.encodeToString(cleaned))
                 tmp.delete()
             }
+            true
         } catch (_: Exception) {
-            // Silently ignore disk quota issues
+            // Disk quota and the like: the previous file stays
+            false
         }
     }
 

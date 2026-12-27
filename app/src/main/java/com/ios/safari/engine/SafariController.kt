@@ -1,5 +1,7 @@
 package com.ios.safari.engine
 
+import com.ios.safari.data.Backup
+import com.ios.safari.data.BackupFile
 import android.Manifest
 import android.content.Context
 import com.ios.safari.widget.WidgetAction
@@ -146,6 +148,10 @@ class SafariController(
         tidyDownloads(appStarting = true)
         scheduleDownloadPoll(0L)
         webViewManager.pruneHistory(persistedState.tabs.map { it.id }.toSet())
+        if (BackupManager.afterRestore(context, persistedState)) {
+            com.ios.safari.widget.SafariWidgets.refresh(context)
+            onToast("Backup restored")
+        }
     }
 
     @get:JvmName("safariSettings")
@@ -1322,6 +1328,21 @@ class SafariController(
             }
         } else start()
     }
+
+    // --- Backup & Restore ---
+
+    /** Replaces this phone's data with the backup's and restarts Safari. Returns only if it failed. */
+    fun restoreBackup(backup: Backup) {
+        val oldWatches = persistedState.pageWatches.map { it.url }
+        if (!store.replace(BackupFile.restoredState(backup.data.state, persistedState))) {
+            onToast("Couldn't restore: there may not be enough space")
+            return
+        }
+        BackupManager.finishRestore(context, backup, oldWatches)
+    }
+
+    /** Asks for the screen lock before saved passwords go into a file. */
+    fun confirmIdentity(onResult: (Boolean) -> Unit) = onRequestBiometric(onResult)
 
     // --- Settings Updates ---
 

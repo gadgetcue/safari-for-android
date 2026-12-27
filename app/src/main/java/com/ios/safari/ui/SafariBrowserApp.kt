@@ -304,6 +304,7 @@ fun SafariBrowserApp(
         ) {
             // Everything under the pop-ups; each pop-up blurs only the part it covers
             Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
+            androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.components.LocalEnclosingBackdrop provides backdrop) {
             // Swiping the address bar drags the page sideways with the next tab beside it, as in iOS
             val tabSwipe = remember { androidx.compose.animation.core.Animatable(0f) }
             val tabGapPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
@@ -895,6 +896,7 @@ fun SafariBrowserApp(
                     onUnlockPrivate = { controller.unlockPrivateTabs() },
                     onExitPrivate = { controller.switchToPrivateMode(false) }
                 )
+            }
             }
             }
 

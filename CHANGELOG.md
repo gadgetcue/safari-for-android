@@ -1,5 +1,21 @@
 # Change log
 
+## 0.9.10
+
+**Full screen pages**
+- Web pages run full screen underneath the toolbars, as in Safari on iOS
+- Only app-like pages with their own bottom bar, such as YouTube, end above the toolbars so their controls stay tappable
+
+**Web page flicker**
+- The glass no longer records the web page, so the page is drawn only once per frame
+- The page is no longer resized when the toolbar shrinks or expands
+
+**What changes on screen**
+- Over web pages the toolbars are a see-through fill without blur. The Start Page and pop-ups keep their blur
+
+**Good to know**
+- Tested with automated tests, not yet on a real phone
+
 ## 0.9.9
 
 This release fixes four problems with everyday browsing.

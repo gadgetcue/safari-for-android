@@ -147,15 +147,38 @@ class SafariWebViewManager(
 
     fun getExistingWebView(tabId: String): WebView? = webViews[tabId]
 
-    /** True from the first movement of a page until it has been still for a moment. */
-    var pageMoving by mutableStateOf(false)
-        private set
-    private val pageStill = Runnable { pageMoving = false }
+    // --- Pages with their own bottom bar ---
 
-    private fun notePageMotion() {
-        pageMoving = true
-        mainHandler.removeCallbacks(pageStill)
-        mainHandler.postDelayed(pageStill, 220L)
+    /**
+     * Tabs whose page has a bar along the bottom, and the site it was found on. Those pages end above
+     * the toolbars; all others run full screen beneath them. It holds for as long as the tab stays on
+     * the site, so a bar that hides while scrolling cannot keep resizing the page.
+     */
+    private val bottomBarSites = mutableStateMapOf<String, String>()
+
+    /** The part of the view's height the toolbars cover, set by the screen. */
+    var barsShare = 0f
+
+    fun hasBottomBar(tabId: String): Boolean = tabId in bottomBarSites
+
+    private fun checkBottomBar(tabId: String, view: WebView) {
+        // Asked again later, because app-like sites build their bars after loading
+        for (delay in longArrayOf(0L, 900L, 2500L)) mainHandler.postDelayed({
+            if (webViews[tabId] !== view || tabId in bottomBarSites || view.height == 0) return@postDelayed
+            val host = BrowserUtils.extractHost(view.url.orEmpty())
+            if (host.isBlank()) return@postDelayed
+            view.evaluateJavascript(BottomBarScripts.DETECT) { result ->
+                if (webViews[tabId] !== view || BrowserUtils.extractHost(view.url.orEmpty()) != host) return@evaluateJavascript
+                val found = result == "true"
+                if (found) bottomBarSites[tabId] = host
+                view.evaluateJavascript(BottomBarScripts.endSpace(if (found) 0f else barsShare), null)
+            }
+        }, delay)
+    }
+
+    private fun forgetBottomBarOnNewSite(tabId: String, url: String) {
+        val site = bottomBarSites[tabId] ?: return
+        if (BrowserUtils.extractHost(url) != site) bottomBarSites.remove(tabId)
     }
 
     // --- Back/forward history kept across restarts ---
@@ -282,7 +305,6 @@ class SafariWebViewManager(
         webView.overScrollMode = View.OVER_SCROLL_ALWAYS
 
         applySettingsToWebView(webView, isPrivate, desktopMode)
-        webView.onMotion = { notePageMotion() }
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
@@ -470,6 +492,7 @@ class SafariWebViewManager(
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 val safeUrl = url.orEmpty()
                 tabUrls[tabId] = safeUrl
+                forgetBottomBarOnNewSite(tabId, safeUrl)
                 tabTrackerCounts[tabId] = 0
                 sslErrors[tabId] = false
                 updateLiveState(tabId) {
@@ -493,6 +516,7 @@ class SafariWebViewManager(
                 if (!url.isNullOrBlank() && url != "about:blank") {
                     tabUrls[tabId] = url
                     callbacks.onPageUrlChanged(tabId, url, isPrivate)
+                    checkBottomBar(tabId, view)
                 }
                 saveHistory(tabId)
             }
@@ -512,6 +536,7 @@ class SafariWebViewManager(
                 }
                 callbacks.onPageFinished(tabId, safeUrl, title, isPrivate)
                 saveHistory(tabId)
+                view?.let { checkBottomBar(tabId, it) }
 
                 val host = BrowserUtils.extractHost(safeUrl)
                 val settings = callbacks.getSettings()
@@ -1122,6 +1147,7 @@ class SafariWebViewManager(
             wv.destroy()
         }
         tabUrls.remove(tabId)
+        bottomBarSites.remove(tabId)
         tabTrackerCounts.remove(tabId)
         sslErrors.remove(tabId)
         liveStates.remove(tabId)

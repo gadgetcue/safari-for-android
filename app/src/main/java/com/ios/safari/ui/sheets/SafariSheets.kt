@@ -904,8 +904,8 @@ fun PrivacyReportSheetContent(
 
             item {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatCard("Websites Protected", topSites.size.toString(), Modifier.weight(1f))
-                    StatCard("Unique Domains", topTrackers.size.toString(), Modifier.weight(1f))
+                    StatCard("Websites Protected", records.distinctBy { it.pageHost }.size.toString(), Modifier.weight(1f))
+                    StatCard("Unique Domains", records.distinctBy { it.trackerHost }.size.toString(), Modifier.weight(1f))
                 }
             }
 
@@ -1283,9 +1283,9 @@ fun ClearHistorySheetContent(
         IosInsetGroup {
             IosRow("The Last Hour", titleColor = colors.destructive, onClick = { onClear(now - 3600_000L, false); onDismiss() })
             IosDivider()
-            IosRow("Today", titleColor = colors.destructive, onClick = { onClear(now - 24 * 3600_000L, false); onDismiss() })
+            IosRow("Today", titleColor = colors.destructive, onClick = { onClear(BrowserUtils.startOfDay(now), false); onDismiss() })
             IosDivider()
-            IosRow("Today and Yesterday", titleColor = colors.destructive, onClick = { onClear(now - 48 * 3600_000L, false); onDismiss() })
+            IosRow("Today and Yesterday", titleColor = colors.destructive, onClick = { onClear(BrowserUtils.startOfDay(BrowserUtils.startOfDay(now) - 1), false); onDismiss() })
             IosDivider()
             IosRow("All Time & Website Data", titleColor = colors.destructive, onClick = { onClear(0L, true); onDismiss() })
         }

@@ -7,6 +7,9 @@ import android.graphics.Color
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.webkit.MimeTypeMap
+import androidx.activity.OnBackPressedCallback
+import com.ios.safari.util.FileTypes
 import android.speech.RecognizerIntent
 import android.view.View
 import android.view.ViewGroup
@@ -112,7 +115,9 @@ class MainActivity : FragmentActivity() {
             onToast = { msg -> toastMessage.value = msg }
         )
 
-        handleIncomingIntent(intent)
+        // The same intent is handed back when Android rebuilds the app, which opened the link again
+        val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!replayed) handleIncomingIntent(intent)
 
         setContent {
             SafariBrowserApp(
@@ -172,10 +177,11 @@ class MainActivity : FragmentActivity() {
     private fun launchFilePicker(callback: ValueCallback<Array<Uri>>, acceptTypes: Array<String>) {
         fileChooserCallback?.onReceiveValue(null)
         fileChooserCallback = callback
-        val mime = acceptTypes.firstOrNull { it.isNotBlank() } ?: "*/*"
+        val types = FileTypes.accepted(acceptTypes) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
         val pickIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = mime
+            type = types.singleOrNull() ?: "*/*"
+            if (types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
         try {
@@ -240,6 +246,8 @@ class MainActivity : FragmentActivity() {
         }
         customVideoView = view
         customVideoCallback = callback
+        // Added now, so it comes ahead of the page's own Back handling
+        onBackPressedDispatcher.addCallback(this, fullscreenBack)
         val decor = window.decorView as ViewGroup
         decor.addView(
             view,
@@ -275,6 +283,10 @@ class MainActivity : FragmentActivity() {
 
     private var videoControls: View? = null
 
+    private val fullscreenBack = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() = exitFullscreenVideo()
+    }
+
     private fun floatVideo() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             videoControls?.visibility = View.GONE
@@ -302,6 +314,7 @@ class MainActivity : FragmentActivity() {
         }
         videoControls?.let { decor.removeView(it) }
         videoControls = null
+        fullscreenBack.remove()
         customVideoView?.let { decor.removeView(it) }
         customVideoView = null
         customVideoCallback?.onCustomViewHidden()

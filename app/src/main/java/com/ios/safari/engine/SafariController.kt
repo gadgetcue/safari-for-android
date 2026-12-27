@@ -215,9 +215,7 @@ class SafariController(
         isEditingAddress = false
         isBarCompacted = false
         scrollCompactProgress = 0f
-        exitReaderMode()
-        exitDistractionControl()
-        stopSpeaking()
+        leavePageTools()
 
         val tab = activeTab
         if (resolved == TabItem.START_PAGE_URL) {
@@ -242,7 +240,9 @@ class SafariController(
     ): TabItem {
         val resolvedUrl = when {
             url.isNotBlank() -> url
-            settings.newTabOpens == "homepage" -> settings.homepageUrl
+            settings.newTabOpens == "homepage" ->
+                BrowserUtils.resolveInputToUrl(settings.homepageUrl, settings.searchEngine, settings.httpsUpgrade)
+                    .takeIf { it != TabItem.START_PAGE_URL }.orEmpty()
             else -> ""
         }
         val newTab = TabItem(
@@ -251,6 +251,7 @@ class SafariController(
             isPrivate = isPrivate,
             groupId = groupId
         )
+        if (selectImmediately) leavePageTools()
         updateState { state ->
             val nextTabs = state.tabs + newTab
             state.copy(
@@ -265,8 +266,6 @@ class SafariController(
             isBarCompacted = false
             scrollCompactProgress = 0f
             currentSiteThemeColor = null
-            exitReaderMode()
-            exitDistractionControl()
             if (resolvedUrl.isNotBlank()) {
                 webViewManager.loadUrl(newTab.id, resolvedUrl, isPrivate, newTab.isDesktopMode)
             }
@@ -279,8 +278,7 @@ class SafariController(
         if (!activeTab.isStartPage) {
             webViewManager.captureThumbnail(activeTab.id)
         }
-        exitReaderMode()
-        exitDistractionControl()
+        leavePageTools()
         isBarCompacted = false
         scrollCompactProgress = 0f
         updateState { state ->
@@ -315,6 +313,8 @@ class SafariController(
         val target = persistedState.tabs.firstOrNull { it.id == tabId } ?: return
         lastClosedTab = target
         showUndoCloseBanner = true
+        val closingActive = tabId == activeTab.id
+        if (closingActive) leavePageTools()
         webViewManager.destroyTabWebView(tabId)
 
         updateState { state ->
@@ -350,12 +350,25 @@ class SafariController(
                 )
             }
         }
+        if (closingActive) showActiveTint()
+    }
+
+    private fun showActiveTint() {
+        currentSiteThemeColor = BrowserUtils.parseHexColor(activeTab.themeColorHex)
+    }
+
+    /** Reader, Find on Page and Hide Distracting Items belong to the page being left. */
+    private fun leavePageTools() {
+        if (isFindingOnPage) closeFindOnPage()
+        exitReaderMode()
+        exitDistractionControl()
     }
 
     fun undoCloseTab() {
         val tab = lastClosedTab ?: return
         showUndoCloseBanner = false
         lastClosedTab = null
+        leavePageTools()
         updateState { state ->
             state.copy(tabs = state.tabs + tab, activeTabId = tab.id,
                 isPrivateMode = tab.isPrivate,
@@ -365,6 +378,7 @@ class SafariController(
         if (!tab.isStartPage) {
             webViewManager.loadUrl(tab.id, tab.url, tab.isPrivate, tab.isDesktopMode)
         }
+        showActiveTint()
     }
 
     fun restoreClosedTab(item: ClosedTabItem) {
@@ -394,6 +408,7 @@ class SafariController(
                 closedTabs = (closedEntries + state.closedTabs).take(30)
             )
         }
+        showActiveTint()
         onToast(if (isPriv) "Closed all Private Tabs" else "Closed all tabs")
     }
 
@@ -615,16 +630,19 @@ class SafariController(
 
     /** "New Tab Group" from the tabs menu takes the current tab with it. */
     fun createGroupWithTab(name: String, tabId: String) {
+        leavePageTools()
+        val movedId = leavePrivateSession(tabId)
         val group = TabGroup(name = name.trim().ifBlank { "New Group" })
         updateState { state ->
             state.copy(
                 tabGroups = state.tabGroups + group,
-                tabs = state.tabs.map { if (it.id == tabId) it.copy(groupId = group.id, isPrivate = false) else it },
+                tabs = state.tabs.map { if (it.id == movedId) it.copy(groupId = group.id, isPrivate = false) else it },
                 activeGroupId = group.id,
-                activeTabId = tabId,
+                activeTabId = movedId,
                 isPrivateMode = false
             )
         }
+        showActiveTint()
     }
 
     fun share(title: String, url: String) = onSystemShare(title, url)
@@ -670,20 +688,57 @@ class SafariController(
     fun deleteTabGroup(groupId: String) {
         val group = persistedState.tabGroups.firstOrNull { it.id == groupId } ?: return
         if (group.isBuiltIn) return
+        leavePageTools()
         persistedState.tabs.filter { it.groupId == groupId }.forEach { webViewManager.destroyTabWebView(it.id) }
         updateState { state ->
             val remainingGroups = state.tabGroups.filterNot { it.id == groupId }
             val remainingTabs = state.tabs.filterNot { it.groupId == groupId }
             val nextGroupId = if (state.activeGroupId == groupId) TabItem.DEFAULT_GROUP_ID else state.activeGroupId
-            val nextActiveTab = remainingTabs.firstOrNull { !it.isPrivate && it.groupId == nextGroupId }?.id
-                ?: remainingTabs.firstOrNull()?.id ?: ""
-            state.copy(tabGroups = remainingGroups, tabs = remainingTabs, activeGroupId = nextGroupId, activeTabId = nextActiveTab)
+            val visible = remainingTabs.lastOrNull {
+                if (state.isPrivateMode) it.isPrivate else !it.isPrivate && it.groupId == nextGroupId
+            }
+            // The group being returned to may have no tabs left, and there must always be one to show
+            val fresh = if (visible != null) null else TabItem(
+                url = "", title = "Start Page", isPrivate = state.isPrivateMode,
+                groupId = if (state.isPrivateMode) TabItem.PRIVATE_GROUP_ID else nextGroupId
+            )
+            state.copy(
+                tabGroups = remainingGroups,
+                tabs = remainingTabs + listOfNotNull(fresh),
+                activeGroupId = nextGroupId,
+                activeTabId = (visible ?: fresh!!).id
+            )
         }
+        showActiveTint()
     }
 
     fun moveTabToGroup(tabId: String, targetGroupId: String) {
-        updateTab(tabId) { it.copy(groupId = targetGroupId, isPrivate = false) }
+        val moved = persistedState.tabs.firstOrNull { it.id == tabId } ?: return
+        if (!moved.isPrivate && moved.groupId == targetGroupId) return
+        val wasActive = tabId == activeTab.id
+        if (wasActive) leavePageTools()
+        val movedId = leavePrivateSession(tabId)
+        updateTab(movedId) { it.copy(groupId = targetGroupId, isPrivate = false) }
+        // Moving the tab on screen goes with it, so the screen never shows a tab from another group
+        if (wasActive) selectTab(movedId)
         onToast("Moved tab to group")
+    }
+
+    /**
+     * A private page's WebView keeps a private session, so a tab leaving Private Browsing is loaded
+     * afresh as a normal one. Returns its new id, which also makes the screen build a new WebView.
+     */
+    private fun leavePrivateSession(tabId: String): String {
+        if (persistedState.tabs.none { it.id == tabId && it.isPrivate }) return tabId
+        webViewManager.destroyTabWebView(tabId)
+        val newId = UUID.randomUUID().toString()
+        updateState { state ->
+            state.copy(
+                tabs = state.tabs.map { if (it.id == tabId) it.copy(id = newId) else it },
+                activeTabId = if (state.activeTabId == tabId) newId else state.activeTabId
+            )
+        }
+        return newId
     }
 
     // --- Back / Forward / Reload ---
@@ -732,6 +787,7 @@ class SafariController(
         if (tab.isStartPage) return
         isLoadingReader = true
         webViewManager.extractReaderArticle(tab.id) { article ->
+            if (tab.id != activeTab.id) return@extractReaderArticle
             isLoadingReader = false
             if (article != null && article.blocks.isNotEmpty()) {
                 readerArticle = article
@@ -764,7 +820,9 @@ class SafariController(
             }
             startSpeaking(fullText)
         } else {
-            webViewManager.extractReaderArticle(activeTab.id) { extracted ->
+            val tabId = activeTab.id
+            webViewManager.extractReaderArticle(tabId) { extracted ->
+                if (tabId != activeTab.id) return@extractReaderArticle
                 if (extracted != null && extracted.blocks.isNotEmpty()) {
                     readerArticle = extracted
                     val fullText = buildString {
@@ -1068,7 +1126,10 @@ class SafariController(
         updateState { state ->
             state.copy(
                 history = SafariStore.filterHistoryAfterRemoval(state.history, cutoffMillis),
-                privacyRecords = if (cutoffMillis <= 0L) emptyList() else state.privacyRecords.filter { it.timestamp < cutoffMillis }
+                privacyRecords = if (cutoffMillis <= 0L) emptyList() else state.privacyRecords.filter { it.timestamp < cutoffMillis },
+                closedTabs = if (cutoffMillis <= 0L) emptyList() else state.closedTabs.filter { it.closedAt < cutoffMillis },
+                // Searches carry no time, so any clearing removes them all
+                recentSearches = emptyList()
             )
         }
         if (clearWebsiteData && cutoffMillis <= 0L) {
@@ -1349,10 +1410,17 @@ class SafariController(
             else -> return
         }
         val expired = persistedState.tabs.filter { !it.isPinned && !it.isStartPage && now - it.lastAccessed > maxAge }
-        if (expired.isNotEmpty() && expired.size < persistedState.tabs.size) {
-            updateState { state ->
-                state.copy(tabs = state.tabs.filterNot { t -> expired.any { it.id == t.id } })
-            }
+        if (expired.isEmpty()) return
+        updateState { state ->
+            val kept = state.tabs.filterNot { t -> expired.any { it.id == t.id } }
+            val active = kept.firstOrNull { it.id == state.activeTabId }
+                ?: kept.lastOrNull { it.groupId == state.activeGroupId }
+            val fresh = if (active != null) null else TabItem(url = "", title = "Start Page", groupId = state.activeGroupId)
+            state.copy(
+                tabs = kept + listOfNotNull(fresh),
+                activeTabId = (active ?: fresh!!).id,
+                closedTabs = (expired.map { ClosedTabItem(it.url, it.title) } + state.closedTabs).take(30)
+            )
         }
     }
 
@@ -1451,6 +1519,7 @@ class SafariController(
             groupId = opener?.groupId ?: if (isPrivate) TabItem.PRIVATE_GROUP_ID else persistedState.activeGroupId,
             openerTabId = openerTabId
         )
+        leavePageTools()
         updateState { it.copy(tabs = it.tabs + tab, activeTabId = tab.id) }
         showTabOverview = false
         isBarCompacted = false

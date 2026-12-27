@@ -1,10 +1,28 @@
 # Change log
 
-## 0.13.0
+## 0.13.1
 
 **YouTube and similar sites**
 - The site's own bottom bar now follows the toolbar, as in Safari on iOS: it glides down as the toolbar shrinks on scroll and back up when it returns
 - The empty strip under the site's bar is gone
+
+## 0.13.0
+
+This release adds Home Screen widgets in the style of iOS.
+
+**Widgets**
+- **Search**: a search field with voice search, plus New Tab, Private, Reading List and Bookmarks. It shrinks to a small square or a single bar
+- **Favorites**: your favourite sites as tiles, from 2 by 1 up to 4 by 4 as you resize it
+- **Reading List**: your saved pages, as many as fit
+- **Privacy Report**: how many trackers were blocked in the last 7 days
+- All four follow light and dark mode
+
+To add one, touch and hold the Home Screen, choose Widgets and pick Safari.
+
+**Good to know**
+- Widgets update when you leave the browser
+- A Favorites tile shows a letter until the Start Page has loaded that site's icon
+- The widgets have been checked in rendered screenshots and tests, but not yet on a phone
 
 ## 0.12.0
 

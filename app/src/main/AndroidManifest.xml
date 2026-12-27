@@ -208,6 +208,51 @@
             </intent-filter>
         </activity-alias>
 
+        <receiver
+            android:name=".widget.SearchWidget"
+            android:exported="false"
+            android:label="@string/widget_search_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_search" />
+        </receiver>
+        <receiver
+            android:name=".widget.FavoritesWidget"
+            android:exported="false"
+            android:label="@string/widget_favorites_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_favorites" />
+        </receiver>
+        <receiver
+            android:name=".widget.ReadingListWidget"
+            android:exported="false"
+            android:label="@string/widget_reading_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_reading" />
+        </receiver>
+        <receiver
+            android:name=".widget.PrivacyWidget"
+            android:exported="false"
+            android:label="@string/widget_privacy_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_privacy" />
+        </receiver>
+
         <!-- From the WireGuard library. Android's "Always-on VPN" would start it with no tunnel, so it is off -->
         <service
             android:name="com.wireguard.android.backend.GoBackend$VpnService"

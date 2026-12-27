@@ -32,6 +32,7 @@ import androidx.fragment.app.FragmentActivity
 import com.ios.safari.data.DownloadItem
 import com.ios.safari.engine.SafariController
 import com.ios.safari.ui.SafariBrowserApp
+import com.ios.safari.widget.SafariWidgets
 import java.io.File
 
 class MainActivity : FragmentActivity() {
@@ -163,6 +164,9 @@ class MainActivity : FragmentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
+            SafariWidgets.ACTION_OPEN -> {
+                SafariWidgets.read(intent)?.let { (action, url) -> controller.openFromWidget(action, url) }
+            }
             com.ios.safari.engine.DownloadService.ACTION_SHOW -> {
                 controller.activeSheet = com.ios.safari.engine.SafariSheet.DOWNLOADS
             }
@@ -412,7 +416,11 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) controller.onAppBackgrounded()
+        if (!isChangingConfigurations) {
+            controller.onAppBackgrounded()
+            // The Home Screen is about to show, so bring its widgets up to date
+            SafariWidgets.refresh(this)
+        }
     }
 
     override fun onDestroy() {

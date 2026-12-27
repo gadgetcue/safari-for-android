@@ -26,6 +26,7 @@ SHA-256: `8d8e3cf738750acb4cc758b2c1cf5f443a185879ef641cb85a4755126a616f08`
 - Page menu with submenus that you can customise, and long-press menus for tabs and the address bar
 - Tab overview, Tab Groups and Private Browsing with a biometric lock
 - Start Page with Favorites, Recently Viewed, Reading List and wallpapers
+- Home Screen widgets for Search, Favorites, Reading List and the Privacy Report
 - Passwords: save, fill and suggest strong passwords, encrypted on the device with an Android Keystore key
 - Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists
 - Back and Forward history that is still there after the app is closed

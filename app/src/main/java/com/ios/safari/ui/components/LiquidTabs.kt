@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.ios.safari.ui.theme.SafariTheme
 import kotlinx.coroutines.channels.Channel
 
@@ -131,12 +132,14 @@ fun Modifier.liquidTabGestures(state: LiquidTabsState, onSelect: (Int) -> Unit):
 
 /** The selection: a solid pill at rest, a clear lens a little larger than the bar while held. */
 @Composable
-fun LiquidTabLens(state: LiquidTabsState, resting: Color, pad: Float = 3f) {
+fun LiquidTabLens(state: LiquidTabsState, resting: Color, pad: Float = 3f, behind: LensSource? = null) {
     val dark = SafariTheme.colors.isDark
     val f = state.frame
     if (f.lensWidth <= 0f) return
     Box(
         Modifier
+            // Under the labels at rest, over them once it is a lens
+            .zIndex(if (behind != null && f.up > 0.05f) 1f else -1f)
             // Larger than the bar while lifted, so it takes its own size and is centred by hand
             .layout { measurable, constraints ->
                 val width = f.lensWidth.dp.roundToPx().coerceAtLeast(0)
@@ -149,6 +152,10 @@ fun LiquidTabLens(state: LiquidTabsState, resting: Color, pad: Float = 3f) {
             .shadow((8f * f.up).dp, CircleShape)
             .clip(CircleShape)
             .background(resting.copy(alpha = resting.alpha * (1f - 0.8f * f.up)))
+            .then(
+                if (behind != null) Modifier.lensGlass(behind, { state.frame.up }, if (dark) Color(0xFF3A3A3E) else Color(0xFFF4F4F6))
+                else Modifier
+            )
             .border(
                 (0.6f + 0.6f * f.up).dp,
                 Color.White.copy(alpha = ((if (dark) 0.2f else 0.55f) + 0.35f * f.up).coerceAtMost(1f)),

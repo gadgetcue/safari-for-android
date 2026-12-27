@@ -1,5 +1,9 @@
 package com.ios.safari.ui.screens
 
+import com.ios.safari.ui.components.lensGlass
+import com.ios.safari.ui.components.lensSource
+import com.ios.safari.ui.components.rememberLensSource
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.ios.safari.ui.components.IosAlertDialog
 import com.ios.safari.ui.components.FavoriteTile
@@ -968,10 +972,12 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
         ) {
             var trackWidth by remember { mutableFloatStateOf(0f) }
             Box(Modifier.fillMaxSize().onSizeChanged { trackWidth = it.width.toFloat() })
+            val behind = rememberLensSource()
             // The lens
             Box(
                 Modifier
                     .align(Alignment.Center)
+                    .zIndex(if (lift > 0.05f) 1f else -1f)
                     .width(with(density) { lensWidth.toDp() })
                     .height(40.dp)
                     .graphicsLayer {
@@ -980,45 +986,48 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
                     }
                     .clip(CircleShape)
                     .background(
-                        if (colors.isDark) Color.White.copy(alpha = 0.22f + 0.1f * lift)
+                        if (colors.isDark) Color.White.copy(alpha = 0.22f)
                         else Color.White.copy(alpha = 0.85f)
                     )
+                    .lensGlass(behind, { lift }, if (colors.isDark) Color(0xFF45454A) else Color(0xFFF4F4F6))
                     .border(
                         (0.6f + lift * 0.8f).dp,
                         Brush.linearGradient(listOf(Color.White.copy(0.85f), Color(0x3364B5FF), Color.White.copy(0.45f))),
                         CircleShape
                     )
             )
-            labels.forEachIndexed { i, label ->
-                val x = trackWidth / 2f + center(i) - at
-                val selected = abs(position - i) < 0.5f
-                Box(
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .wrapContentWidth(Alignment.Start, unbounded = true)
-                        .onSizeChanged { widths[i] = it.width }
-                        .graphicsLayer {
-                            translationX = x - size.width / 2f
-                            // Names fade out as they reach the ends of the pill
-                            val edge = if (trackWidth > 0f) (abs(x - trackWidth / 2f) / (trackWidth / 2f)) else 0f
-                            alpha = (1.6f - edge * 1.3f).coerceIn(0f, 1f)
-                        }
-                        .height(40.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { scope.launch { pager.animateScrollToPage(i) } }
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        style = SafariTypography.callout.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
-                        color = if (selected) ink else ink.copy(alpha = 0.55f),
-                        maxLines = 1,
-                        softWrap = false
-                    )
+            Box(Modifier.fillMaxSize().lensSource(behind)) {
+                labels.forEachIndexed { i, label ->
+                    val x = trackWidth / 2f + center(i) - at
+                    val selected = abs(position - i) < 0.5f
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterStart)
+                            .wrapContentWidth(Alignment.Start, unbounded = true)
+                            .onSizeChanged { widths[i] = it.width }
+                            .graphicsLayer {
+                                translationX = x - size.width / 2f
+                                // Names fade out as they reach the ends of the pill
+                                val edge = if (trackWidth > 0f) (abs(x - trackWidth / 2f) / (trackWidth / 2f)) else 0f
+                                alpha = (1.6f - edge * 1.3f).coerceIn(0f, 1f)
+                            }
+                            .height(40.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { scope.launch { pager.animateScrollToPage(i) } }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = SafariTypography.callout.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+                            color = if (selected) ink else ink.copy(alpha = 0.55f),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }

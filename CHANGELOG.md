@@ -7,6 +7,8 @@
 - Add a password to seal the file and include saved passwords and the VPN file
 - Restore on this or another phone; web apps can be added back to the Home Screen from the same screen
 
+- Start Page background can be any solid colour, picked on a colour wheel, with a ready-made grey matching the dark pop-up cards: Customize Start Page > Background Image.
+- The selection on the Start Page and tab group switchers becomes a clear lens while held, bending and colour-splitting what is under its ends. Start Page sections cross-fade instead of sliding.
 - Fixed a crash when a message appeared while a sheet was open, such as after making a tab group from Manage Tab Groups.
 - Sheets are Safari's grey in dark mode, without a grabber bar.
 - No outlines on tab cards, the selected tab, sheets, alerts or pop-up menus.

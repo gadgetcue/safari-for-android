@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
 import com.ios.safari.ui.components.backdropBlur
 import com.ios.safari.ui.components.backdropSource
@@ -44,7 +45,8 @@ internal fun SheetScaffold(
             Spacer(Modifier.height(HEADER))
             content()
         }
-        Box(Modifier.fillMaxWidth().height(HEADER).backdropBlur(behind)) {
+        // Clipped, or the blurred copy of the whole list spills down over the rows
+        Box(Modifier.fillMaxWidth().height(HEADER).clipToBounds().backdropBlur(behind)) {
             // Thinner when the blur is there to show through it
             Box(Modifier.matchParentSize().background(colors.groupedBackground.copy(alpha = if (behind != null) 0.72f else 1f)))
             Text(title, style = SafariTypography.headline, color = colors.label, modifier = Modifier.align(Alignment.Center))

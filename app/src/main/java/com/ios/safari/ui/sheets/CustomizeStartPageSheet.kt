@@ -1,5 +1,26 @@
 package com.ios.safari.ui.sheets
 
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.font.FontWeight
+import com.ios.safari.ui.components.ColorWallpaper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -121,12 +142,20 @@ fun CustomizeStartPageSheetContent(
                 })
                 AnimatedVisibility(hasImage, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     // The "+" tile for your own photo comes first
-                    val tiles = listOf("+") + SafariWallpapers.all.map { it.first }
+                    // Then a colour of your own
+                    val solid = ColorWallpaper.rgb(config.wallpaperId)
+                    // "grey" is the grey of the pop-up cards, ready made
+                    val tiles = listOf("+", "color", "grey") + SafariWallpapers.all.map { it.first }
                     Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         tiles.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 row.forEach { id ->
-                                    val selected = if (id == "+") PhotoWallpaper.isPhoto(config.wallpaperId) else config.wallpaperId == id
+                                    val selected = when (id) {
+                                        "+" -> PhotoWallpaper.isPhoto(config.wallpaperId)
+                                        "grey" -> solid == CARD_GREY
+                                        "color" -> solid != null && solid != CARD_GREY
+                                        else -> config.wallpaperId == id
+                                    }
                                     Box(
                                         Modifier
                                             .weight(1f)
@@ -135,12 +164,32 @@ fun CustomizeStartPageSheetContent(
                                             .background(colors.groupedBackground)
                                             .iosBounceClick {
                                                 if (id == "+") pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                                else if (id == "grey") onUpdate { it.copy(wallpaperId = ColorWallpaper.id(CARD_GREY)) }
+                                                else if (id == "color") onUpdate { it.copy(wallpaperId = ColorWallpaper.id(solid ?: 0x3B6EA5)) }
                                                 else onUpdate { it.copy(wallpaperId = id) }
                                             }
                                             .border(if (selected) 3.dp else 0.dp, if (selected) colors.accent else Color.Transparent, RoundedCornerShape(14.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (id != "+") SafariWallpaperBackground(wallpaperId = id, isPrivate = false)
+                                        if (id == "color") {
+                                            Box(
+                                                Modifier.fillMaxSize().background(
+                                                    if (solid != null) Brush.linearGradient(listOf(Color(0xFF000000.toInt() or solid), Color(0xFF000000.toInt() or solid)))
+                                                    else Brush.sweepGradient(HUES)
+                                                )
+                                            )
+                                            Text(
+                                                "Colour",
+                                                style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold),
+                                                color = if (solid == null || ColorWallpaper.isDark(solid)) Color.White else Color.Black
+                                            )
+                                        }
+                                        else if (id == "grey") {
+                                            Box(Modifier.fillMaxSize().background(Color(0xFF000000.toInt() or CARD_GREY)), contentAlignment = Alignment.Center) {
+                                                Text("Grey", style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
+                                            }
+                                        }
+                                        else if (id != "+") SafariWallpaperBackground(wallpaperId = id, isPrivate = false)
                                         else {
                                             if (selected) PhotoWallpaperBackground(config.wallpaperId)
                                             SafariGlyph(SafariIcon.Plus, if (selected) Color.White else colors.accent, size = 26.dp, strokeWidth = 2.2f)
@@ -150,6 +199,9 @@ fun CustomizeStartPageSheetContent(
                                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
+                        AnimatedVisibility(solid != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                            ColourPicker(solid ?: 0x3B6EA5) { rgb -> onUpdate { it.copy(wallpaperId = ColorWallpaper.id(rgb)) } }
+                        }
                     }
                 }
             }
@@ -157,5 +209,92 @@ fun CustomizeStartPageSheetContent(
             Column(card) { IosRow(title = "Reset to Defaults", titleColor = colors.destructive, onClick = onReset) }
             Spacer(Modifier.height(12.dp))
         }
+    }
+}
+
+private const val CARD_GREY = 0x1C1C1E
+
+private val HUES = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+
+/** A colour wheel (hue round it, strength out from the middle) and a brightness bar under it. */
+@Composable
+private fun ColourPicker(rgb: Int, onPick: (Int) -> Unit) {
+    // Kept here: a grey or black has no hue of its own to read back from the colour
+    val hsv = remember {
+        val start = FloatArray(3)
+        android.graphics.Color.colorToHSV(0xFF000000.toInt() or rgb, start)
+        mutableStateListOf(start[0], start[1], start[2])
+    }
+    // A preset tile picked while the wheel is open moves the wheel to it
+    LaunchedEffect(rgb) {
+        if (android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], hsv[1], hsv[2])) and 0xFFFFFF != rgb) {
+            val now = FloatArray(3)
+            android.graphics.Color.colorToHSV(0xFF000000.toInt() or rgb, now)
+            repeat(3) { hsv[it] = now[it] }
+        }
+    }
+    fun colour(h: Float, s: Float, v: Float) = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)))
+    fun push() = onPick(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], hsv[1], hsv[2])) and 0xFFFFFF)
+    val pick by rememberUpdatedState<(Offset, Float) -> Unit> { at, size ->
+        val x = at.x - size / 2f
+        val y = at.y - size / 2f
+        hsv[0] = (Math.toDegrees(kotlin.math.atan2(y, x).toDouble()).toFloat() + 360f) % 360f
+        hsv[1] = (kotlin.math.hypot(x, y) / (size / 2f)).coerceIn(0f, 1f)
+        // Picking on the wheel while the bar is at black would otherwise change nothing
+        if (hsv[2] < 0.15f) hsv[2] = 1f
+        push()
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(
+            Modifier
+                .size(220.dp)
+                .semantics { contentDescription = "Colour wheel" }
+                .pointerInput(Unit) { detectTapGestures { pick(it, size.width.toFloat()) } }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        pick(change.position, size.width.toFloat())
+                    }
+                }
+        ) {
+            drawCircle(Brush.sweepGradient(HUES))
+            drawCircle(Brush.radialGradient(listOf(Color.White, Color.Transparent)))
+            drawCircle(Color.Black.copy(alpha = (1f - hsv[2]).coerceIn(0f, 1f)))
+            val angle = Math.toRadians(hsv[0].toDouble())
+            val reach = hsv[1] * size.width / 2f
+            val knob = center + Offset((kotlin.math.cos(angle) * reach).toFloat(), (kotlin.math.sin(angle) * reach).toFloat())
+            drawCircle(colour(hsv[0], hsv[1], hsv[2]), 11.dp.toPx(), knob)
+            drawCircle(Color.White, 11.dp.toPx(), knob, style = Stroke(3.dp.toPx()))
+        }
+        ColourTrack("Brightness", hsv[2], listOf(Color.Black, colour(hsv[0], hsv[1], 1f))) { hsv[2] = it; push() }
+    }
+}
+
+@Composable
+private fun ColourTrack(label: String, at: Float, colors: List<Color>, onMove: (Float) -> Unit) {
+    val move by rememberUpdatedState(onMove)
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .semantics {
+                contentDescription = label
+                progressBarRangeInfo = ProgressBarRangeInfo(at, 0f..1f)
+                setProgress { move(it.coerceIn(0f, 1f)); true }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures { move((it.x / size.width).coerceIn(0f, 1f)) }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    move((change.position.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+    ) {
+        val r = size.height / 2f
+        drawRoundRect(Brush.horizontalGradient(colors), cornerRadius = CornerRadius(r, r))
+        val knob = Offset(r + (size.width - 2 * r) * at.coerceIn(0f, 1f), r)
+        drawCircle(Color.White, r - 2.dp.toPx(), knob, style = Stroke(3.dp.toPx()))
     }
 }

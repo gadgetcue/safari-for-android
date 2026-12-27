@@ -316,6 +316,7 @@ data class ContextMenuTarget(
 )
 
 data class JsDialogRequest(
+    val confirmLabel: String = "OK",
     val type: String, // "alert", "confirm", "prompt"
     val message: String,
     val defaultValue: String = "",

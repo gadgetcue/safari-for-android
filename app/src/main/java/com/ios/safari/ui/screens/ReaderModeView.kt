@@ -1,5 +1,18 @@
 package com.ios.safari.ui.screens
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -227,6 +240,7 @@ fun ReaderModeView(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    "img" -> ReaderImage(block.src, block.text)
                     else -> if (block.text.isNotBlank()) {
                         Text(
                             text = block.text,
@@ -375,5 +389,52 @@ fun ReaderModeView(
                 }
             }
         }
+    }
+}
+
+/** A picture from the article. It takes no room until it has loaded, so a broken one leaves no gap. */
+@Composable
+private fun ReaderImage(url: String, description: String) {
+    val picture by produceState<ImageBitmap?>(null, url) {
+        value = withContext(Dispatchers.IO) { runCatching { loadArticleImage(url)?.asImageBitmap() }.getOrNull() }
+    }
+    picture?.let {
+        Image(
+            bitmap = it,
+            contentDescription = description.ifBlank { null },
+            contentScale = ContentScale.FillWidth,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+        )
+    }
+}
+
+private fun loadArticleImage(url: String): Bitmap? {
+    val connection = URL(url).openConnection() as HttpURLConnection
+    connection.connectTimeout = 10_000
+    connection.readTimeout = 10_000
+    val bytes = try {
+        connection.inputStream.use { it.readAtMost(8 shl 20) }
+    } finally {
+        connection.disconnect()
+    } ?: return null
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    // A phone screen needs no more than this, and full camera pictures would run it out of memory
+    var sample = 1
+    while (options.outWidth / sample > 1440 || options.outHeight / sample > 2880) sample *= 2
+    options.inJustDecodeBounds = false
+    options.inSampleSize = sample
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
+
+/** Null when there is more than [limit] to read. */
+private fun InputStream.readAtMost(limit: Int): ByteArray? {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    while (true) {
+        val n = read(buffer)
+        if (n < 0) return out.toByteArray()
+        if (out.size() + n > limit) return null
+        out.write(buffer, 0, n)
     }
 }

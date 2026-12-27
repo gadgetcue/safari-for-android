@@ -7,12 +7,54 @@ This release makes pull to refresh work and look like Safari on iPhone.
 **Reload button**
 - The circle now runs into the arrowhead instead of stopping short of it
 
+**Page menu**
+- The menu now grows out of the address bar as a round drop, and the page is no longer dimmed behind it
+
 **Pull to refresh**
 - Pull down at the top of a page and the page follows your finger with a rubber band
 - A spinner fills in above it, one spoke at a time
 - When it is full the phone ticks and the page reloads, without waiting for you to let go
 - The page rests under the turning spinner until it has loaded, then springs back
 - Letting go early springs the page back without reloading
+
+## 0.10.3
+
+A bug-fix release from a review of the whole app.
+
+**Crash**
+- Deleting a tab group could crash the app
+
+**Privacy and security**
+- Private tabs no longer appear in address bar suggestions during normal browsing, or normal tabs during private browsing
+- Clear History also removes recent searches and recently closed tabs
+- "Open in app" links from web pages can now only open screens meant for browsing, and work on Android 11 and later
+
+**Tabs**
+- Moving the current tab to another group takes you with it, and a private tab moved to a group loads as a normal page
+- Closing or switching tabs no longer leaves the previous page's colour, Reader view or Find bar behind
+- Close Tabs automatically also works when every tab has expired
+
+**Back and dialogs**
+- Back on the Start Page leaves the app
+- Back closes full-screen video
+- Page messages say OK. Allow is only used for permission requests
+
+**Pages and addresses**
+- Reader shows the article's pictures
+- File upload buttons that list extensions such as .pdf now open a usable picker
+- Router and home network addresses are no longer forced to https
+- A homepage typed without https:// now loads
+- Reopening the app no longer repeats the last link opened from another app
+
+**History and reports**
+- "Today" in Clear History starts at midnight
+- History dates are correct across New Year
+- Ad blocking paused on one site such as a .co.nz no longer pauses on all of them
+- The Privacy Report counts all websites and domains
+- Long link menus scroll on small screens
+
+**Good to know**
+- These fixes pass the tests and the build but have not been checked on a phone
 
 ## 0.10.2
 

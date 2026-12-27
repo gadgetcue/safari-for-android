@@ -2,6 +2,7 @@ package com.ios.safari.engine
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -470,11 +471,15 @@ class SafariWebViewManager(
                     return try {
                         val intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
                         val fallback = intent.getStringExtra("browser_fallback_url")
-                        if (intent.resolveActivity(context.packageManager) != null) {
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        intent.addCategory(Intent.CATEGORY_BROWSABLE)
+                        intent.component = null
+                        intent.selector = null
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        // Asking first whether an app can open it says no for most apps on Android 11 and later
+                        try {
                             context.startActivity(intent)
-                        } else if (!fallback.isNullOrBlank()) {
-                            view?.loadUrl(fallback)
+                        } catch (_: ActivityNotFoundException) {
+                            if (fallback?.startsWith("http") == true) view?.loadUrl(fallback)
                         }
                         true
                     } catch (_: Exception) {
@@ -595,6 +600,7 @@ class SafariWebViewManager(
                 callbacks.onShowJsDialog(
                     JsDialogRequest(
                         type = "confirm",
+                        confirmLabel = "Continue",
                         message = "This connection is not private.\nThe certificate for $host may not be valid. Do you want to continue anyway?",
                         onConfirm = { handler?.proceed() },
                         onCancel = { handler?.cancel() }
@@ -724,6 +730,7 @@ class SafariWebViewManager(
                 callbacks.onShowJsDialog(
                     JsDialogRequest(
                         type = "confirm",
+                        confirmLabel = "Allow",
                         message = "\"$host\" would like to use your current location.",
                         onConfirm = {
                             callbacks.onRequestSystemPermissions(
@@ -749,6 +756,7 @@ class SafariWebViewManager(
                 callbacks.onShowJsDialog(
                     JsDialogRequest(
                         type = "confirm",
+                        confirmLabel = "Allow",
                         message = "\"$host\" would like to use your ${SitePermissions.describe(wanted)}.",
                         onConfirm = {
                             callbacks.onRequestSystemPermissions(wanted.values.toList()) { granted ->

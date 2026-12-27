@@ -25,7 +25,7 @@ import java.util.Locale
 object BrowserUtils {
 
     private val urlPattern = Regex(
-        "^(https?://)?([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(:\\d+)?(/.*)?$|^localhost(:\\d+)?(/.*)?$|^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/.*)?$"
+        "^(https?://)?([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(:\\d+)?([/?#].*)?$|^localhost(:\\d+)?(/.*)?$|^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/.*)?$"
     )
 
     fun resolveInputToUrl(
@@ -39,7 +39,7 @@ object BrowserUtils {
             return trimmed
         }
         if (trimmed.startsWith("http://", ignoreCase = true)) {
-            return if (httpsUpgrade && !trimmed.contains("localhost") && !trimmed.contains("127.0.0.1")) {
+            return if (httpsUpgrade && !isLocalAddress(trimmed.substring(7))) {
                 "https://" + trimmed.substring(7)
             } else trimmed
         }
@@ -47,11 +47,18 @@ object BrowserUtils {
             return trimmed
         }
         if (!trimmed.contains(' ') && urlPattern.matches(trimmed)) {
-            val scheme = if (httpsUpgrade && !trimmed.startsWith("localhost") && !trimmed.startsWith("127.0.0.1")) "https://" else "http://"
+            val scheme = if (httpsUpgrade && !isLocalAddress(trimmed)) "https://" else "http://"
             return "$scheme$trimmed"
         }
         val encoded = URLEncoder.encode(trimmed, "UTF-8")
         return searchEngine.searchUrlTemplate.replace("%s", encoded)
+    }
+
+    /** This phone or the home network, such as a router's page: these rarely have a certificate. */
+    private fun isLocalAddress(address: String): Boolean {
+        val host = address.substringBefore('/').substringBefore('?').substringBefore(':').lowercase()
+        return host == "localhost" || host.endsWith(".local") ||
+            Regex("(127|10|192\\.168|172\\.(1[6-9]|2\\d|3[01])|169\\.254)(\\.\\d{1,3}){2,3}").matches(host)
     }
 
     fun formatDisplayDomain(url: String): String {
@@ -142,15 +149,23 @@ object BrowserUtils {
     fun formatDayBucket(timestamp: Long): String {
         val now = Calendar.getInstance()
         val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
-        val isSameYear = now.get(Calendar.YEAR) == cal.get(Calendar.YEAR)
-        val dayDiff = now.get(Calendar.DAY_OF_YEAR) - cal.get(Calendar.DAY_OF_YEAR)
+        // Counted between midnights, so New Year and daylight saving changes don't matter
+        val dayDiff = ((startOfDay(now.timeInMillis) - startOfDay(timestamp) + 43_200_000L) / 86_400_000L).toInt()
         return when {
-            isSameYear && dayDiff == 0 -> "Today"
-            isSameYear && dayDiff == 1 -> "Yesterday"
-            isSameYear && dayDiff < 7 -> cal.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, Locale.getDefault()) ?: "Earlier"
+            dayDiff == 0 -> "Today"
+            dayDiff == 1 -> "Yesterday"
+            dayDiff in 2..6 -> cal.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, Locale.getDefault()) ?: "Earlier"
             else -> "${cal.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.getDefault())} ${cal.get(Calendar.DAY_OF_MONTH)}"
         }
     }
+
+    fun startOfDay(timestamp: Long): Long = Calendar.getInstance().apply {
+        timeInMillis = timestamp
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
 
     fun generateQrCodeBitmap(content: String, sizePx: Int = 560): Bitmap? {
         return try {

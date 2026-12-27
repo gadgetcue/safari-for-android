@@ -1154,10 +1154,6 @@ private fun TabOverviewCard(
                     .shadow(if (isActive) 14.dp else 6.dp, RoundedCornerShape(18.dp))
                     .clip(RoundedCornerShape(18.dp))
                     .background(colors.cardBackground)
-                    .let {
-                        if (isActive) it.border(2.dp, Color(0xFF0A84FF), RoundedCornerShape(18.dp))
-                        else it.border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
-                    }
             ) {
                 if (tab.isStartPage) {
                     startPage()
@@ -1177,7 +1173,6 @@ private fun TabOverviewCard(
                         .size(26.dp)
                         .clip(CircleShape)
                         .background(Color(0x9E26262A))
-                        .border(0.5.dp, Color.White.copy(0.28f), CircleShape)
                         .clickable { onClose() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -1191,7 +1186,7 @@ private fun TabOverviewCard(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = if (tab.isStartPage) "Start Page" else tab.title,
-                    style = SafariTypography.caption.copy(fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium, fontSize = 12.sp),
+                    style = SafariTypography.caption.copy(fontWeight = FontWeight.Medium, fontSize = 12.sp),
                     color = colors.label,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

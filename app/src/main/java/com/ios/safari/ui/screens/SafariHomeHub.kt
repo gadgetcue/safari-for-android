@@ -158,6 +158,9 @@ fun SafariHomeHub(
     val contentTopPad = statusBarTopPadding + topContentPadding + 64.dp
     // The Recently Viewed card that has been opened
     var topic by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val topics = androidx.compose.runtime.remember(history, config.hiddenTopics) {
+        com.ios.safari.util.RecentTopics.from(history, config.hiddenTopics)
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         if (selectedSegment == 0) {
@@ -184,7 +187,7 @@ fun SafariHomeHub(
             ) { seg ->
                 when (seg) {
                     0 -> AnimatedContent(
-                        targetState = topic.takeIf { id -> !isPrivate && tabGroups.any { it.id == id } },
+                        targetState = topic.takeIf { id -> !isPrivate && topics.any { it.group.id == id } },
                         transitionSpec = {
                             val dir = if (targetState != null) 1 else -1
                             (slideInHorizontally(SafariMotion.iosSpring(0.9f, 380f)) { it * dir / if (dir > 0) 1 else 3 } + fadeIn()) togetherWith
@@ -192,8 +195,8 @@ fun SafariHomeHub(
                         },
                         label = "topic"
                     ) { open ->
-                        val group = tabGroups.firstOrNull { it.id == open }
-                        if (group == null) {
+                        val shown = topics.firstOrNull { it.group.id == open }
+                        if (shown == null) {
                                                 StartPageGridContent(
                         config = config,
                         isPrivate = isPrivate,
@@ -205,6 +208,7 @@ fun SafariHomeHub(
                             !mark.isFavorite && tabGroups.any { it.name == groupName && mark.folderId == BookmarkItem.GROUP_PREFIX + it.id }
                         },
                         history = history,
+                        topics = topics,
                         closedTabs = closedTabs,
                         trackersBlocked = trackersBlocked,
                         faviconsByHost = faviconsByHost,
@@ -229,18 +233,19 @@ fun SafariHomeHub(
                     )
                         } else {
                             androidx.activity.compose.BackHandler { topic = null }
-                            val pages = allTabs.filter { !it.isPrivate && it.groupId == group.id && !it.isStartPage }
+                            val group = shown.group
+                            val pages = shown.pages
                             TopicPage(
                                 group = group,
                                 tabs = pages,
-                                otherGroups = tabGroups.filter { it.id != group.id },
+                                otherGroups = tabGroups,
                                 faviconsByHost = faviconsByHost,
                                 topPad = contentTopPad,
                                 bottomPad = bottomContentPadding,
                                 primaryText = primaryText,
                                 onBack = { topic = null },
-                                onOpenTab = { topic = null; onOpenTab(it) },
-                                onOpenAll = { topic = null; onSelectTabGroup(group.id) },
+                                onOpenTab = { id -> topic = null; pages.firstOrNull { it.id == id }?.let { onOpenUrl(it.url) } },
+                                onOpenAll = { topic = null; pages.forEach { onOpenInNewTab(it.url) } },
                                 onOpenInGroup = { target -> topic = null; onOpenInGroup(pages.map { it.url }, target) },
                                 onHide = { topic = null; onHideTopic(group.id) }
                             )
@@ -362,6 +367,7 @@ private fun StartPageGridContent(
     allTabs: List<TabItem>,
     favorites: List<BookmarkItem>,
     history: List<HistoryItem>,
+    topics: List<com.ios.safari.util.RecentTopics.Topic>,
     closedTabs: List<ClosedTabItem>,
     trackersBlocked: Int,
     faviconsByHost: Map<String, Bitmap>,
@@ -574,29 +580,26 @@ private fun StartPageGridContent(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Recently Viewed", style = SafariTypography.title2.copy(fontSize = 21.sp), color = primaryText)
-                    val previewGroups = tabGroups.filter { g ->
-                        g.id !in config.hiddenTopics && allTabs.any { !it.isPrivate && it.groupId == g.id && !it.isStartPage }
-                    }.take(2)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        previewGroups.forEach { grp ->
-                            val inGroup = allTabs.filter { !it.isPrivate && it.groupId == grp.id }
-                            val latest = inGroup.filter { !it.isStartPage }.maxByOrNull { it.lastAccessed }
+                    if (topics.isEmpty()) Text("Pages you browse show up here.", style = SafariTypography.footnote, color = primaryText)
+                    // Two cards and the edge of the next, side by side, as in Safari
+                    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(topics.size, key = { topics[it].group.id }) { index ->
+                            val entry = topics[index]
+                            val latest = entry.pages.first()
                             RecentlyViewedGroupCard(
-                                title = grp.name,
-                                tabCount = inGroup.size,
-                                firstUrl = latest?.url.orEmpty(),
-                                subtitle = latest?.let { viewedAgo(it.lastAccessed) }.orEmpty(),
-                                favicon = latest?.url?.let { faviconsByHost[BrowserUtils.extractHost(it)] },
-                                onClick = { onSelectTabGroup(grp.id) },
-                                otherGroups = tabGroups.filter { it.id != grp.id },
-                                onOpenIn = { target -> onOpenInGroup(inGroup.filter { !it.isStartPage }.map { it.url }, target) },
-                                onHide = { onHideTopic(grp.id) },
+                                title = entry.group.name,
+                                tabCount = entry.pages.size,
+                                firstUrl = latest.url,
+                                subtitle = viewedAgo(latest.lastAccessed),
+                                favicon = faviconsByHost[BrowserUtils.extractHost(latest.url)],
+                                onClick = { onSelectTabGroup(entry.group.id) },
+                                otherGroups = tabGroups,
+                                onOpenIn = { target -> onOpenInGroup(entry.pages.map { it.url }, target) },
+                                onHide = { onHideTopic(entry.group.id) },
                                 onPhoto = primaryText == Color.White,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillParentMaxWidth(0.47f)
                             )
                         }
-                        if (previewGroups.size == 1) Spacer(Modifier.weight(1f))
-                        if (previewGroups.isEmpty()) Text("Pages you browse show up here.", style = SafariTypography.footnote, color = primaryText)
                     }
                 }
             }

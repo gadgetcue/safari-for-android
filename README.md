@@ -31,7 +31,8 @@ SHA-256: `8d8e3cf738750acb4cc758b2c1cf5f443a185879ef641cb85a4755126a616f08`
 - Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists
 - Back and Forward history that is still there after the app is closed
 - Downloads over several connections, with pause and resume, speed and time left, and Copy Link
-- Reader, Listen to Page, Find on Page, page zoom and video controls
+- Reader, Listen to Page, Find on Page and page zoom
+- A full screen video player styled after Safari, with Picture in Picture that can start by itself
 - A VPN for the browser alone, using a WireGuard file, for example from a free Proton VPN account
 - Add to Home Screen web apps, voice search, light and dark mode, alternative app icons
 

@@ -463,6 +463,14 @@ fun SafariSettingsSheetContent(
                         title = "Block Pop-ups",
                         trailing = { IosToggleSwitch(settings.blockPopups, { v -> onUpdateSettings { it.copy(blockPopups = v) } }) }
                     )
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        IosDivider()
+                        IosRow(
+                            title = "Start PiP Automatically",
+                            subtitle = "Keeps a full screen video playing when you leave Safari",
+                            trailing = { IosToggleSwitch(settings.autoPictureInPicture, { v -> onUpdateSettings { it.copy(autoPictureInPicture = v) } }) }
+                        )
+                    }
                 }
             }
 

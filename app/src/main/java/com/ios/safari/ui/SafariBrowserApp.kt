@@ -123,6 +123,7 @@ fun SafariBrowserApp(
     toastMessage: String?,
     onClearToast: () -> Unit,
     onVoiceSearch: () -> Unit,
+    onPictureInPicture: () -> Unit = {},
     onAddToHomeScreen: (title: String, url: String, icon: android.graphics.Bitmap, asWebApp: Boolean) -> Unit,
     onOpenExternal: (url: String) -> Unit,
     onShareDownload: (DownloadItem) -> Unit = {},
@@ -937,7 +938,8 @@ fun SafariBrowserApp(
                 },
                 onReportIssue = { controller.share("Website issue", "Website issue: ${activeTab.url}") },
                 onCustomize = { controller.activeSheet = SafariSheet.CUSTOMIZE_MENU },
-                onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                onDismiss = { controller.activeSheet = SafariSheet.NONE },
+                onPictureInPicture = onPictureInPicture
             )
 
             val offer = controller.passwordOffer

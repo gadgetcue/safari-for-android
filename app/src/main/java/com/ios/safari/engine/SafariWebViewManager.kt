@@ -971,6 +971,17 @@ class SafariWebViewManager(
         webViews[tabId]?.evaluateJavascript(script) { onResult(it) }
     }
 
+    /** A tap in the middle of the page, for things a page only allows after one. */
+    fun tapCentre(tabId: String) {
+        val web = webViews[tabId] ?: return
+        val start = android.os.SystemClock.uptimeMillis()
+        listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP).forEachIndexed { i, action ->
+            val event = android.view.MotionEvent.obtain(start, start + i * 40, action, web.width / 2f, web.height / 2f, 0)
+            web.dispatchTouchEvent(event)
+            event.recycle()
+        }
+    }
+
     fun findNext(tabId: String, forward: Boolean) {
         webViews[tabId]?.findNext(forward)
     }

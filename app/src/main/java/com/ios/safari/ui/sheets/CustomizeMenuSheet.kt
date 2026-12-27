@@ -39,6 +39,7 @@ enum class MenuAction(val id: String, val label: String, val icon: SafariIcon, v
     LISTEN("listen", "Listen to Page", SafariIcon.Waveform, "Page"),
     NOTIFY("notify", "Notify Me", SafariIcon.Bell, "Page"),
     HIDE("hide", "Hide Distracting Items", SafariIcon.EyeSlash, "Page"),
+    PIP("pip", "Picture in Picture", SafariIcon.PictureInPicture, "Page"),
     MOVE("move", "Move to Tab Group", SafariIcon.ExternalLink, "Tab Actions"),
     PIN("pin", "Pin Tab", SafariIcon.Pin, "Tab Actions"),
     FAVORITE("favorite", "Add to Favorites", SafariIcon.Star, "Tab Actions"),

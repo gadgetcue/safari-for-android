@@ -41,7 +41,7 @@ enum class SafariIcon {
     ShareArrowBox, Sidebar, Key, ArrowUpRight, Sliders,
     FilterLines, VerticalTabs, MoonStars, ShieldBan,
     MenuBarsLeft, Grid3x3, ArrowDownLeftCircle, BookmarkRibbon, Bell, Puzzle,
-    Assistant, PlusSquare, ShieldHalf, ReportBubble, FindDoc, HalfCircle, Shrink,
+    Assistant, PlusSquare, ShieldHalf, ReportBubble, FindDoc, HalfCircle, Shrink, PictureInPicture,
     CheckCircle, ArrowRight, Link, Camera
 }
 
@@ -130,6 +130,10 @@ private fun DrawScope.drawGlyph(
             drawCircle(c, radius = x(0.13f), center = p(0.45f, 0.53f), style = stroke)
             drawLine(c, p(0.55f, 0.63f), p(0.66f, 0.74f), strokeWidth = sw, cap = StrokeCap.Round)
             drawLine(c, p(0.32f, 0.27f), p(0.64f, 0.27f), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+        SafariIcon.PictureInPicture -> {
+            drawRoundRect(c, topLeft = p(0.10f, 0.20f), size = Size(x(0.80f), y(0.60f)), cornerRadius = CornerRadius(x(0.11f)), style = stroke)
+            drawRoundRect(c, topLeft = p(0.48f, 0.48f), size = Size(x(0.30f), y(0.21f)), cornerRadius = CornerRadius(x(0.04f)))
         }
         SafariIcon.HalfCircle -> {
             drawCircle(c, radius = x(0.39f), center = p(0.5f, 0.5f), style = stroke)

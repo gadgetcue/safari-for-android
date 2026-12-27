@@ -7,6 +7,9 @@
 - Add a password to seal the file and include saved passwords and the VPN file
 - Restore on this or another phone; web apps can be added back to the Home Screen from the same screen
 
+- The page menu now grows out of the address bar with motion measured from the iPhone recording.
+- A Settings button at the bottom of the Start Page, under Edit.
+- Recently Viewed on the Start Page now shows the sites you visited, taken from history, so pages stay there after their tab is closed. Switching the section off and on brings back hidden topics.
 - Fixed a crash when making a new tab group from a tab card in the tab overview.
 
 Pull to refresh and the page menu now move like Safari on iPhone.

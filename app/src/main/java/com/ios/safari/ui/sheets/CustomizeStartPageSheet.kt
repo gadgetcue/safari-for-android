@@ -67,7 +67,7 @@ private fun StartPageConfig.isShown(id: String) = when (id) {
 
 private fun StartPageConfig.shown(id: String, value: Boolean) = when (id) {
     "favorites" -> copy(showFavorites = value)
-    "recentlyViewed" -> copy(showRecentlyViewed = value)
+    "recentlyViewed" -> copy(showRecentlyViewed = value, hiddenTopics = if (value) emptyList() else hiddenTopics)
     "privacy" -> copy(showPrivacyReport = value)
     "readingList" -> copy(showReadingList = value)
     "suggestions" -> copy(showSuggestions = value)

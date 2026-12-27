@@ -10,8 +10,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
@@ -131,6 +134,7 @@ object SafariWidgets {
             WidgetRules.SearchLayout.WIDE -> R.layout.widget_search
         }
         return views(context, layout).apply {
+            if (layout == R.layout.widget_search_small) logo(context)?.let { setImageViewBitmap(R.id.widget_logo, it) }
             listOf(
                 R.id.widget_search to WidgetAction.SEARCH,
                 R.id.widget_voice to WidgetAction.VOICE,
@@ -140,6 +144,23 @@ object SafariWidgets {
                 R.id.widget_bookmarks to WidgetAction.BOOKMARKS
             ).forEach { (view, action) -> setOnClickPendingIntent(view, tap(context, action)) }
         }
+    }
+
+    /** The app icon with iOS corners, whatever shape this launcher cuts its own icons to. */
+    private fun logo(context: Context): Bitmap? {
+        val icon = context.getDrawable(R.mipmap.ic_launcher) as? AdaptiveIconDrawable ?: return null
+        val size = 132
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val corner = size * 0.22f
+        canvas.clipPath(Path().apply { addRoundRect(0f, 0f, size.toFloat(), size.toFloat(), corner, corner, Path.Direction.CW) })
+        // Adaptive layers are drawn a quarter larger than what shows
+        val bleed = size / 4
+        listOfNotNull(icon.background, icon.foreground).forEach {
+            it.setBounds(-bleed, -bleed, size + bleed, size + bleed)
+            it.draw(canvas)
+        }
+        return out
     }
 
     private fun favorites(context: Context, state: PersistedSafariState, width: Int, height: Int): RemoteViews {
@@ -231,6 +252,13 @@ object SafariWidgets {
             val letter = title.trim().ifEmpty { host }.take(1).uppercase()
             canvas.drawText(letter, size / 2f, size / 2f - (paint.ascent() + paint.descent()) / 2f, paint)
         }
+        // A glass edge like the pane behind it: lit at the top, faint at the sides
+        paint.shader = LinearGradient(0f, 0f, size * 0.35f, size.toFloat(),
+            intArrayOf(0xE6FFFFFF.toInt(), 0x1AFFFFFF, 0x80FFFFFF.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = size / 48f
+        val half = paint.strokeWidth / 2f
+        canvas.drawRoundRect(half, half, size - half, size - half, corner - half, corner - half, paint)
         return out
     }
 }

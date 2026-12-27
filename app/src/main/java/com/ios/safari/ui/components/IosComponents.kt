@@ -102,6 +102,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.selected
 import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
+import dev.liquiddroid.portable.runeGlass
 import com.ios.safari.ui.theme.SafariMotion
 import com.ios.safari.ui.theme.SafariTheme
 import com.ios.safari.ui.theme.popupTint
@@ -177,7 +178,7 @@ fun LiquidGlassSurface(
         with(density) { shape.topStart.toPx(androidx.compose.ui.geometry.Size(10_000f, 10_000f), this).toDp().value }
     } else cornerRadiusDp
     val rimBottom = borderColor ?: colors.glassBottomHighlight
-    val source = if (enableLiveBlur) LocalGlassSource.current?.get() else null
+    val source = if (enableLiveBlur) LocalGlassSource.current else null
     val frosted = LocalFrostedGlass.current
     val chrome = if (source == null && !popupBlur) LocalChromeBackdrop.current else null
 
@@ -199,14 +200,18 @@ fun LiquidGlassSurface(
     ) {
         val seeThrough = popupBlur && LocalBackdrop.current != null
         if (source != null) {
-            // The library draws refraction, blur and highlights; keep the tint light so they show
-            GlassPlate(
-                source = source,
-                tint = base.copy(alpha = if (frosted) (base.alpha + 0.2f).coerceIn(0.4f, 0.75f) else (base.alpha * 0.75f).coerceIn(0.32f, 0.68f)),
-                cornerRadiusDp = corner,
-                modifier = Modifier.matchParentSize(),
-                // Bars keep the rim measured from iOS; sheets and menus take the component's
-                shine = if (bars) 0f else 1f
+            // LiquidDroid samples and blurs the page; the edge lens on it is ours
+            Box(
+                Modifier.matchParentSize().runeGlass(
+                    backdrop = source,
+                    shape = shape,
+                    tint = base.copy(alpha = if (frosted) (base.alpha + 0.2f).coerceIn(0.4f, 0.75f) else (base.alpha * 0.75f).coerceIn(0.32f, 0.68f)),
+                    fallback = base,
+                    blur = if (frosted) 18.dp else 6.dp,
+                    lens = !frosted,
+                    // Bars keep the rim measured from iOS; sheets and menus take the lens's
+                    shine = if (bars) 0f else 1f
+                )
             )
         } else {
             Box(Modifier.matchParentSize().background(base.copy(alpha = if (chrome != null && tintColor == null) {

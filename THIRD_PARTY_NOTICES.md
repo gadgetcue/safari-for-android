@@ -11,6 +11,12 @@ the projects below. All are under the MIT License.
 - [Glass HQ liquid-glass](https://github.com/Glass-HQ/liquid-glass) (menu springs)
 - Glisse (the bezel bend, as used by Liquid Glass UI)
 
+## LiquidDroid
+
+The page capture behind the toolbars (`app/src/main/java/dev/liquiddroid/portable/RuneBackdrop.kt`)
+is from [LiquidDroid](https://github.com/NiladriHazra/LiquidDroid), Apache License 2.0
+([licenses/LiquidDroid-LICENSE](licenses/LiquidDroid-LICENSE)), with the changes noted in the file.
+
 ## MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

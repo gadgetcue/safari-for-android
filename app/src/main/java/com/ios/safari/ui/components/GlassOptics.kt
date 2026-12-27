@@ -14,6 +14,7 @@ import androidx.annotation.RequiresApi
 /** Sizes are in pixels. `content` is the glass as drawn so far: blur and tint. */
 private const val GLASS_OPTICS = """
 uniform shader content;
+uniform float2 origin;
 uniform float2 size;
 uniform float radius;
 uniform float bezel;
@@ -34,7 +35,8 @@ float3 roundBox(float2 p, float2 halfSize, float r) {
     return float3(max(q.x, q.y) - r, g * side);
 }
 
-half4 main(float2 p) {
+half4 main(float2 at) {
+    float2 p = at - origin;
     float2 local = p - size * 0.5;
     float3 f = roundBox(local, size * 0.5, radius);
     float cover = clamp(0.5 - f.x, 0.0, 1.0);
@@ -47,9 +49,9 @@ half4 main(float2 p) {
     float bend = pull * (1.0 - sqrt((2.0 - x) * x));
 
     // Red is read a little nearer than green and blue a little further, so the colours part at the rim
-    half4 color = content.eval(p - way * bend);
-    color.r = content.eval(p - way * bend * (1.0 - split)).r;
-    color.b = content.eval(p - way * bend * (1.0 + split)).b;
+    half4 color = content.eval(at - way * bend);
+    color.r = content.eval(at - way * bend * (1.0 - split)).r;
+    color.b = content.eval(at - way * bend * (1.0 + split)).b;
 
     // The rim is lit from the sides: most on the right, then the left, a little from below
     float2 dir = f.yz;
@@ -67,15 +69,28 @@ half4 main(float2 p) {
 /** True where the optics can run: AGSL arrived in Android 13. */
 val glassOpticsSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+fun glassShader() = RuntimeShader(GLASS_OPTICS)
+
 /**
  * The effect for one piece of glass, with the kit's numbers for clear glass: a bezel 0.36 of the
  * shorter side and no wider than 20dp, a pull that eases off on glass taller than 92dp, and
- * colours parted by 0.22. [shine] is 0 where the app already draws a rim.
+ * colours parted by 0.22. [shine] is 0 where the app already draws a rim. [origin] is where the
+ * glass begins inside the picture it bends.
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-fun glassOptics(width: Float, height: Float, cornerRadius: Float, density: Float, shine: Float): RenderEffect {
+fun glassOptics(
+    width: Float,
+    height: Float,
+    cornerRadius: Float,
+    density: Float,
+    shine: Float,
+    origin: Float = 0f,
+    shader: RuntimeShader = glassShader()
+): RenderEffect {
     val short = minOf(width, height).coerceAtLeast(1f)
-    val shader = RuntimeShader(GLASS_OPTICS).apply {
+    shader.apply {
+        setFloatUniform("origin", origin, origin)
         setFloatUniform("size", width, height)
         setFloatUniform("radius", cornerRadius.coerceIn(0f, short / 2f))
         setFloatUniform("bezel", minOf(20f * density, short * 0.36f).coerceAtLeast(0.5f))

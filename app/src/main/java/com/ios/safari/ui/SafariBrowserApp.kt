@@ -5,6 +5,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.CompositionLocalProvider
 import com.ios.safari.ui.components.backdropBlur
 import com.ios.safari.ui.components.liquidPopup
+import dev.liquiddroid.portable.runeSource
 import com.ios.safari.ui.components.backdropSource
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -256,18 +257,18 @@ fun SafariBrowserApp(
             "top" -> 72.dp + navBarBottom
             else -> 82.dp + navBarBottom
         }
-        var webGlassSource by remember { mutableStateOf<java.lang.ref.WeakReference<android.view.View>?>(null) }
-        // Only ever a plain View around a web page. Letting glass draw a Compose view crashes with
-        // "Recording currently in progress" as soon as anything on it changes.
-        val glassSource = if (!activeTab.isStartPage && !activeTab.isReaderMode && settings.glassBlurEnabled && com.ios.safari.ui.components.liquidGlassSupported) {
-            webGlassSource
+        val webBackdrop = dev.liquiddroid.portable.rememberRuneBackdrop()
+        // Only the web page is recorded, and every piece of glass sits beside it, never inside:
+        // glass drawn into its own source crashes with "Recording currently in progress".
+        val glassSource = if (!activeTab.isStartPage && !activeTab.isReaderMode && settings.glassBlurEnabled && android.os.Build.VERSION.SDK_INT >= 31) {
+            webBackdrop
         } else null
 
         val popupOpen = controller.activeSheet != SafariSheet.NONE || controller.contextMenuTarget != null ||
             controller.jsDialog != null || com.ios.safari.ui.components.OpenMenus.count.intValue > 0
         val backdrop = com.ios.safari.ui.components.rememberBackdrop(settings.frostedPopups, popupOpen)
 
-        // The start page is drawn by Compose, which the glass library cannot read, so bars blur it this way
+        // The start page is drawn by Compose, which is not the recorded web page, so bars blur it this way
         val chrome = com.ios.safari.ui.components.rememberBackdrop(settings.glassBlurEnabled && (activeTab.isStartPage || activeTab.isReaderMode), true)
 
         androidx.compose.runtime.CompositionLocalProvider(
@@ -418,6 +419,7 @@ fun SafariBrowserApp(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .runeSource(webBackdrop)
                             .background(colors.background)
                             .statusBarsPadding()
                             .let { if (isVerticalLayout) it.padding(start = railPad) else it }
@@ -439,10 +441,8 @@ fun SafariBrowserApp(
                                 if (wv.url.isNullOrBlank() && activeTab.url.isNotBlank() && activeTab.url != "about:blank") {
                                     wv.loadUrl(activeTab.url)
                                 }
-                                // The glass samples this wrapper, which lets the library cache the WebView beneath it
                                 android.widget.FrameLayout(ctx).also { holder ->
                                     holder.addView(wv, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                                    webGlassSource = java.lang.ref.WeakReference(holder)
                                 }
                             },
                             update = { _ -> }

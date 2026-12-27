@@ -111,100 +111,107 @@ fun SafariSettingsSheetContent(
                 }
             }
 
-            item { VpnSettingsGroup(onOpenLink) }
-            item { WidgetSettingsGroup() }
-
-            // === iOS 27.3 + ColorOS 17 Liquid Glass Controls ===
+            // Search
             item {
-                IosInsetGroup(
-                    header = "Liquid Glass & Appearance",
-                    footer = "Slide left for ultra-clear Liquid Glass refraction, or right for frosted legibility."
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text("Appearance", style = SafariTypography.body, color = colors.label)
-                        Spacer(Modifier.height(8.dp))
-                        val modes = listOf("auto", "light", "dark")
-                        IosSegmentedControl(
-                            items = listOf("Automatic", "Light", "Dark"),
-                            selectedIndex = modes.indexOf(settings.appearanceMode).coerceAtLeast(0),
-                            onSelected = { idx -> onUpdateSettings { it.copy(appearanceMode = modes[idx]) } }
-                        )
+                IosInsetGroup(header = "Search") {
+                    IosRow(
+                        title = "Search Engine",
+                        value = settings.searchEngine.displayName,
+                        showChevron = true,
+                        onClick = { showEnginePicker = !showEnginePicker }
+                    )
+                    if (showEnginePicker) {
+                        SearchEngine.entries.forEach { engine ->
+                            IosDivider(startIndent = 32.dp)
+                            IosRow(
+                                title = engine.displayName,
+                                trailing = if (settings.searchEngine == engine) {
+                                    { SafariGlyph(SafariIcon.Check, colors.accent, size = 18.dp, strokeWidth = 2.3f) }
+                                } else null,
+                                onClick = {
+                                    onUpdateSettings { it.copy(searchEngine = engine) }
+                                    showEnginePicker = false
+                                }
+                            )
+                        }
                     }
+                    IosDivider(startIndent = 32.dp)
+                    IosRow(
+                        title = "Search Engine Suggestions",
+                        trailing = {
+                            IosToggleSwitch(settings.searchSuggestions, { v -> onUpdateSettings { it.copy(searchSuggestions = v) } })
+                        }
+                    )
+                }
+            }
+
+            // General
+            item {
+                IosInsetGroup(header = "General") {
+                    IosRow(
+                        title = "New Tab Opens With",
+                        value = if (settings.newTabOpens == "homepage") "Homepage" else "Start Page",
+                        onClick = {
+                            onUpdateSettings {
+                                it.copy(newTabOpens = if (it.newTabOpens == "start") "homepage" else "start")
+                            }
+                        }
+                    )
                     IosDivider()
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Liquid Glass", style = SafariTypography.body, color = colors.label)
+                        Text("Homepage URL", style = SafariTypography.caption, color = colors.secondaryLabel)
+                        Spacer(Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BasicTextField(
+                                value = homepageDraft,
+                                onValueChange = { homepageDraft = it },
+                                singleLine = true,
+                                textStyle = SafariTypography.subheadline.copy(color = colors.label),
+                                cursorBrush = SolidColor(colors.accent),
+                                modifier = Modifier.weight(1f)
+                            )
                             Text(
-                                text = when {
-                                    settings.liquidGlassTint < 0.25f -> "Clear"
-                                    settings.liquidGlassTint > 0.72f -> "Frosted"
-                                    else -> "Balanced"
-                                },
-                                style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.accent
+                                "Set",
+                                style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.accent,
+                                modifier = Modifier.clickable {
+                                    if (homepageDraft.isNotBlank()) onUpdateSettings { it.copy(homepageUrl = homepageDraft.trim()) }
+                                }
                             )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            Text("Clear", style = SafariTypography.caption, color = colors.secondaryLabel)
-                            IosGlassSlider(
-                                value = settings.liquidGlassTint,
-                                onValueChange = { v -> onUpdateSettings { it.copy(liquidGlassTint = v) } },
-                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                            )
-                            Text("Tinted", style = SafariTypography.caption, color = colors.secondaryLabel)
                         }
                     }
                     IosDivider()
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        Text("Glass Style", style = SafariTypography.body, color = colors.label)
-                        Spacer(Modifier.height(8.dp))
-                        // Glasmio needs Android 12
-                        val styles = if (android.os.Build.VERSION.SDK_INT >= 31) {
-                            listOf("liquid", "frosted", "glasmio")
-                        } else listOf("liquid", "frosted")
-                        IosSegmentedControl(
-                            items = styles.map { it.replaceFirstChar(Char::uppercase) },
-                            selectedIndex = styles.indexOf(settings.glassStyle).coerceAtLeast(0),
-                            onSelected = { i -> onUpdateSettings { it.copy(glassStyle = styles[i]) } }
+                    IosRow(
+                        title = "Customize Start Page",
+                        showChevron = true,
+                        onClick = onOpenCustomizeStart
+                    )
+                    IosDivider()
+                    IosRow(
+                        title = "Passwords",
+                        subtitle = "Encrypted on this phone",
+                        onClick = onOpenPasswords
+                    )
+                    IosDivider()
+                    IosRow(
+                        title = "Block Pop-ups",
+                        trailing = { IosToggleSwitch(settings.blockPopups, { v -> onUpdateSettings { it.copy(blockPopups = v) } }) }
+                    )
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        IosDivider()
+                        IosRow(
+                            title = "Start PiP Automatically",
+                            subtitle = "Keeps a full screen video playing when you leave Safari",
+                            trailing = { IosToggleSwitch(settings.autoPictureInPicture, { v -> onUpdateSettings { it.copy(autoPictureInPicture = v) } }) }
                         )
                     }
-                    IosDivider()
-                    IosRow(
-                        title = "Blur Inside Pop-ups",
-                        subtitle = "Menus and alerts. Android 12 and later",
-                        trailing = { IosToggleSwitch(settings.frostedPopups, { v -> onUpdateSettings { it.copy(frostedPopups = v) } }) }
-                    )
-                    IosDivider()
-                    IosRow(
-                        title = "Real-Time Glass Blur",
-                        subtitle = "Blur behind bars and buttons. Android 12 and later",
-                        trailing = { IosToggleSwitch(settings.glassBlurEnabled, { v -> onUpdateSettings { it.copy(glassBlurEnabled = v) } }) }
-                    )
-                    IosDivider()
-                    IosRow(
-                        title = "Adaptive Dark Mode",
-                        subtitle = "Auto-darken light-only websites",
-                        leadingIcon = SafariIcon.MoonStars,
-                        leadingIconBg = Color(0xFF5E5CE6),
-                        trailing = { IosToggleSwitch(settings.adaptiveDarkMode, { v -> onUpdateSettings { it.copy(adaptiveDarkMode = v) } }, activeColor = Color(0xFF5E5CE6)) }
-                    )
                 }
             }
 
-            item {
-                IosInsetGroup(header = "App Icon", footer = "Your Home Screen may take a few seconds to update.") {
-                    AppIconPicker()
-                }
-            }
-
-            // === iOS 27.3 Tabs Visual Layout Picker (Compact / Bottom / Top / Vertical!) ===
+            // Tabs
             item {
                 IosInsetGroup(
-                    header = "Tabs Layout (iOS 27.3)",
+                    header = "Tabs",
                     footer = "Compact floats Back, Address Pill, and All Tabs as separate Liquid Glass bubbles. Vertical stacks tabs on the left edge."
                 ) {
                     Row(
@@ -281,19 +288,138 @@ fun SafariSettingsSheetContent(
                 }
             }
 
-            // === Dedicated Built-In Ad & Tracker Blocker Section ===
+            // Appearance
             item {
                 IosInsetGroup(
-                    header = "Ad & Tracker Blocker",
+                    header = "Appearance & Liquid Glass",
+                    footer = "Slide left for ultra-clear Liquid Glass refraction, or right for frosted legibility."
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text("Appearance", style = SafariTypography.body, color = colors.label)
+                        Spacer(Modifier.height(8.dp))
+                        val modes = listOf("auto", "light", "dark")
+                        IosSegmentedControl(
+                            items = listOf("Automatic", "Light", "Dark"),
+                            selectedIndex = modes.indexOf(settings.appearanceMode).coerceAtLeast(0),
+                            onSelected = { idx -> onUpdateSettings { it.copy(appearanceMode = modes[idx]) } }
+                        )
+                    }
+                    IosDivider()
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Liquid Glass", style = SafariTypography.body, color = colors.label)
+                            Text(
+                                text = when {
+                                    settings.liquidGlassTint < 0.25f -> "Clear"
+                                    settings.liquidGlassTint > 0.72f -> "Frosted"
+                                    else -> "Balanced"
+                                },
+                                style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.accent
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text("Clear", style = SafariTypography.caption, color = colors.secondaryLabel)
+                            IosGlassSlider(
+                                value = settings.liquidGlassTint,
+                                onValueChange = { v -> onUpdateSettings { it.copy(liquidGlassTint = v) } },
+                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                            )
+                            Text("Tinted", style = SafariTypography.caption, color = colors.secondaryLabel)
+                        }
+                    }
+                    IosDivider()
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text("Glass Style", style = SafariTypography.body, color = colors.label)
+                        Spacer(Modifier.height(8.dp))
+                        // Glasmio needs Android 12
+                        val styles = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                            listOf("liquid", "frosted", "glasmio")
+                        } else listOf("liquid", "frosted")
+                        IosSegmentedControl(
+                            items = styles.map { it.replaceFirstChar(Char::uppercase) },
+                            selectedIndex = styles.indexOf(settings.glassStyle).coerceAtLeast(0),
+                            onSelected = { i -> onUpdateSettings { it.copy(glassStyle = styles[i]) } }
+                        )
+                    }
+                    IosDivider()
+                    IosRow(
+                        title = "Blur Inside Pop-ups",
+                        subtitle = "Menus and alerts. Android 12 and later",
+                        trailing = { IosToggleSwitch(settings.frostedPopups, { v -> onUpdateSettings { it.copy(frostedPopups = v) } }) }
+                    )
+                    IosDivider()
+                    IosRow(
+                        title = "Real-Time Glass Blur",
+                        subtitle = "Blur behind bars and buttons. Android 12 and later",
+                        trailing = { IosToggleSwitch(settings.glassBlurEnabled, { v -> onUpdateSettings { it.copy(glassBlurEnabled = v) } }) }
+                    )
+                }
+            }
+
+            item {
+                IosInsetGroup(header = "App Icon", footer = "Your Home Screen may take a few seconds to update.") {
+                    AppIconPicker()
+                }
+            }
+
+            item { WidgetSettingsGroup() }
+
+            // Privacy & Security
+            item {
+                IosInsetGroup(header = "Privacy & Security") {
+                    IosRow(
+                        title = "Prevent Cross-Site Tracking",
+                        trailing = { IosToggleSwitch(settings.preventCrossSiteTracking, { v -> onUpdateSettings { it.copy(preventCrossSiteTracking = v) } }) }
+                    )
+                    IosDivider()
+                    IosRow(
+                        title = "Block All Cookies",
+                        trailing = { IosToggleSwitch(settings.blockAllCookies, { v -> onUpdateSettings { it.copy(blockAllCookies = v) } }) }
+                    )
+                    IosDivider()
+                    IosRow(
+                        title = "Upgrade HTTP to HTTPS",
+                        trailing = { IosToggleSwitch(settings.httpsUpgrade, { v -> onUpdateSettings { it.copy(httpsUpgrade = v) } }) }
+                    )
+                    IosDivider()
+                    IosRow(
+                        title = "Lock Private Browsing",
+                        subtitle = "Fingerprint / Face Unlock",
+                        trailing = { IosToggleSwitch(settings.requireBiometricForPrivate, { v -> onUpdateSettings { it.copy(requireBiometricForPrivate = v) } }) }
+                    )
+                    IosDivider()
+                    IosRow(
+                        title = "Privacy & Ad Blocker Report",
+                        showChevron = true,
+                        onClick = onOpenPrivacyReport
+                    )
+                    IosDivider()
+                    IosRow(
+                        title = "Clear History and Website Data",
+                        titleColor = colors.destructive,
+                        onClick = onOpenClearHistory
+                    )
+                }
+            }
+
+            item { VpnSettingsGroup(onOpenLink) }
+
+            // Content Blockers
+            item {
+                IosInsetGroup(
+                    header = "Content Blockers",
                     footer = "Blocks 200+ ad networks, trackers, pop-unders, crypto-miners, and hides leftover ad banners cleanly."
                 ) {
                     IosRow(
                         title = "Block Ads & Pop-ups",
-                        leadingIcon = SafariIcon.ShieldBan,
-                        leadingIconBg = colors.green,
                         trailing = { IosToggleSwitch(settings.contentBlockerEnabled, { v -> onUpdateSettings { it.copy(contentBlockerEnabled = v) } }) }
                     )
-                    IosDivider(startIndent = 56.dp)
+                    IosDivider()
                     IosRow(
                         title = "Cosmetic Ad Hiding",
                         subtitle = "Collapse empty ad slots & sponsored widgets",
@@ -304,11 +430,6 @@ fun SafariSettingsSheetContent(
                         title = "Block Cookie Banners",
                         subtitle = "Hide common GDPR / consent pop-ups",
                         trailing = { IosToggleSwitch(settings.blockCookieBanners, { v -> onUpdateSettings { it.copy(blockCookieBanners = v) } }) }
-                    )
-                    IosDivider()
-                    IosRow(
-                        title = "Prevent Cross-Site Tracking",
-                        trailing = { IosToggleSwitch(settings.preventCrossSiteTracking, { v -> onUpdateSettings { it.copy(preventCrossSiteTracking = v) } }) }
                     )
                     IosDivider()
                     // Custom Blocked Domain input
@@ -371,158 +492,12 @@ fun SafariSettingsSheetContent(
                             )
                         }
                     }
-                    IosDivider()
-                    IosRow(
-                        title = "Privacy & Ad Blocker Report",
-                        showChevron = true,
-                        onClick = onOpenPrivacyReport
-                    )
                 }
             }
 
-            // Search
+            // Settings for Websites
             item {
-                IosInsetGroup(header = "Search") {
-                    IosRow(
-                        title = "Search Engine",
-                        value = settings.searchEngine.displayName,
-                        leadingIcon = SafariIcon.Search,
-                        leadingIconBg = colors.accent,
-                        showChevron = true,
-                        onClick = { showEnginePicker = !showEnginePicker }
-                    )
-                    if (showEnginePicker) {
-                        SearchEngine.entries.forEach { engine ->
-                            IosDivider(startIndent = 56.dp)
-                            IosRow(
-                                title = engine.displayName,
-                                trailing = if (settings.searchEngine == engine) {
-                                    { SafariGlyph(SafariIcon.Check, colors.accent, size = 18.dp, strokeWidth = 2.3f) }
-                                } else null,
-                                onClick = {
-                                    onUpdateSettings { it.copy(searchEngine = engine) }
-                                    showEnginePicker = false
-                                }
-                            )
-                        }
-                    }
-                    IosDivider(startIndent = 56.dp)
-                    IosRow(
-                        title = "Search Engine Suggestions",
-                        trailing = {
-                            IosToggleSwitch(settings.searchSuggestions, { v -> onUpdateSettings { it.copy(searchSuggestions = v) } })
-                        }
-                    )
-                }
-            }
-
-            // General
-            item {
-                IosInsetGroup(header = "General") {
-                    IosRow(
-                        title = "Customize Start Page",
-                        leadingIcon = SafariIcon.Palette,
-                        leadingIconBg = Color(0xFFAF52DE),
-                        showChevron = true,
-                        onClick = onOpenCustomizeStart
-                    )
-                    IosDivider(startIndent = 56.dp)
-                    IosRow(
-                        title = "New Tab Opens With",
-                        value = if (settings.newTabOpens == "homepage") "Homepage" else "Start Page",
-                        onClick = {
-                            onUpdateSettings {
-                                it.copy(newTabOpens = if (it.newTabOpens == "start") "homepage" else "start")
-                            }
-                        }
-                    )
-                    IosDivider()
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        Text("Homepage URL", style = SafariTypography.caption, color = colors.secondaryLabel)
-                        Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            BasicTextField(
-                                value = homepageDraft,
-                                onValueChange = { homepageDraft = it },
-                                singleLine = true,
-                                textStyle = SafariTypography.subheadline.copy(color = colors.label),
-                                cursorBrush = SolidColor(colors.accent),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                "Set",
-                                style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.accent,
-                                modifier = Modifier.clickable {
-                                    if (homepageDraft.isNotBlank()) onUpdateSettings { it.copy(homepageUrl = homepageDraft.trim()) }
-                                }
-                            )
-                        }
-                    }
-                    IosDivider()
-                    IosRow(
-                        title = "Block Pop-ups",
-                        trailing = { IosToggleSwitch(settings.blockPopups, { v -> onUpdateSettings { it.copy(blockPopups = v) } }) }
-                    )
-                    if (android.os.Build.VERSION.SDK_INT >= 26) {
-                        IosDivider()
-                        IosRow(
-                            title = "Start PiP Automatically",
-                            subtitle = "Keeps a full screen video playing when you leave Safari",
-                            trailing = { IosToggleSwitch(settings.autoPictureInPicture, { v -> onUpdateSettings { it.copy(autoPictureInPicture = v) } }) }
-                        )
-                    }
-                }
-            }
-
-            // Privacy & Security
-            item {
-                IosInsetGroup(header = "Privacy & Security") {
-                    IosRow(
-                        title = "Passwords",
-                        subtitle = "Encrypted on this phone",
-                        leadingIcon = SafariIcon.Key,
-                        leadingIconBg = Color(0xFF8E8E93),
-                        onClick = onOpenPasswords
-                    )
-                    IosDivider(startIndent = 56.dp)
-                    IosRow(
-                        title = "Upgrade HTTP to HTTPS",
-                        trailing = { IosToggleSwitch(settings.httpsUpgrade, { v -> onUpdateSettings { it.copy(httpsUpgrade = v) } }) }
-                    )
-                    IosDivider()
-                    IosRow(
-                        title = "Require Biometric Lock for Private",
-                        subtitle = "Fingerprint / Face Unlock",
-                        leadingIcon = SafariIcon.FaceId,
-                        leadingIconBg = Color(0xFF5856D6),
-                        trailing = { IosToggleSwitch(settings.requireBiometricForPrivate, { v -> onUpdateSettings { it.copy(requireBiometricForPrivate = v) } }) }
-                    )
-                    IosDivider(startIndent = 56.dp)
-                    IosRow(
-                        title = "Block All Cookies",
-                        trailing = { IosToggleSwitch(settings.blockAllCookies, { v -> onUpdateSettings { it.copy(blockAllCookies = v) } }) }
-                    )
-                    IosDivider()
-                    IosRow(
-                        title = "Clear History and Website Data",
-                        titleColor = colors.destructive,
-                        onClick = onOpenClearHistory
-                    )
-                }
-            }
-
-            // Websites / Advanced
-            item {
-                IosInsetGroup(header = "Settings for Websites & Advanced") {
-                    IosRow(
-                        title = "Request Desktop Website",
-                        subtitle = "All Websites",
-                        leadingIcon = SafariIcon.Desktop,
-                        leadingIconBg = Color(0xFF007AFF),
-                        trailing = { IosToggleSwitch(settings.defaultDesktopMode, { v -> onUpdateSettings { it.copy(defaultDesktopMode = v) } }) }
-                    )
-                    IosDivider(startIndent = 56.dp)
+                IosInsetGroup(header = "Settings for Websites") {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -540,11 +515,30 @@ fun SafariSettingsSheetContent(
                     }
                     IosDivider()
                     IosRow(
+                        title = "Request Desktop Website",
+                        subtitle = "All Websites",
+                        trailing = { IosToggleSwitch(settings.defaultDesktopMode, { v -> onUpdateSettings { it.copy(defaultDesktopMode = v) } }) }
+                    )
+                    IosDivider()
+                    IosRow(
+                        title = "Adaptive Dark Mode",
+                        subtitle = "Auto-darken light-only websites",
+                        trailing = { IosToggleSwitch(settings.adaptiveDarkMode, { v -> onUpdateSettings { it.copy(adaptiveDarkMode = v) } }) }
+                    )
+                }
+            }
+
+            // Advanced
+            item {
+                IosInsetGroup(header = "Advanced") {
+                    IosRow(
                         title = "JavaScript",
                         trailing = { IosToggleSwitch(settings.javaScriptEnabled, { v -> onUpdateSettings { it.copy(javaScriptEnabled = v) } }) }
                     )
                 }
             }
+
+            // About
             item {
                 IosInsetGroup(
                     header = "About",

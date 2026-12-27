@@ -9,9 +9,24 @@
 - Customize Menu and Customize Start Page scroll under a blurred title bar.
 - Holding a tab lifts it less, one tab on its own has no Close rows, and the overview opens without a bounce, as measured from the iPhone recording.
 - Recently Viewed on the Start Page now shows the sites you visited, taken from history, so pages stay there after their tab is closed. Switching the section off and on brings back hidden topics.
+
+**Settings**
+- Settings are regrouped in the order Safari uses: Search, General, Tabs, Appearance & Liquid Glass, App Icon, Widgets, Privacy & Security, VPN, Content Blockers, Settings for Websites, Advanced and About
+
 - Fixed a crash when making a new tab group from a tab card in the tab overview.
 
 Pull to refresh and the page menu now move like Safari on iPhone.
+
+**Video player**
+- Every control now has the same Liquid Glass and blur as the toolbar and menus, over the moving video. It follows your Liquid Glass slider and glass style
+- A cast button next to Picture in Picture lists the TVs with Google Cast on your network; tap one and it plays the video. YouTube plays in the TV's YouTube app and a site's direct video files play in the TV's player. For other sites, Screen Mirroring is in the same list. AirPlay itself is Apple-only
+
+- Volume goes past 100% up to 200%, as in VLC. The extra is marked in orange. It works in Safari on YouTube and on a site's own videos; where a video can't be boosted the bar stops at 100%
+- Playback Speed now opens and closes as Safari's does, frame by frame from a screen recording: the button lights up, lifts off as a drop of glass, rounds out into the menu and pours back the same way
+- Picture in Picture from the player keeps just the video in the small window when the site drops full screen, and the video resumes after casting
+
+**Web apps**
+- Videos in Home Screen web apps now open in the same full-screen player, with Picture in Picture and casting
 
 **Shield**
 - A Shield switch near the top of the page menu turns ad and tracker blocking off for just that website, remembers it and reloads the page

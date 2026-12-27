@@ -780,6 +780,18 @@ fun SafariOmniboxOverlay(
                 else history.filter { it.title.lowercase().contains(qLower) || it.url.lowercase().contains(qLower) }.take(4)
             }
 
+            // One list for all three, each address once: open tabs first, then bookmarks, then history
+            val places = (
+                matchingTabs.map { t ->
+                    t.url to Place(SafariIcon.Tabs, t.title, BrowserUtils.formatDisplayDomain(t.url) + " · Switch to Tab") { onSwitchToTab(t.id) }
+                } + matchingBookmarks.map { b ->
+                    b.url to Place(SafariIcon.Book, b.title, BrowserUtils.formatDisplayDomain(b.url)) { onSubmit(b.url) }
+                } + matchingHistory.map { h ->
+                    val visited = android.text.format.DateUtils.getRelativeTimeSpanString(h.visitedAt).toString()
+                    h.url to Place(SafariIcon.Clock, h.title, BrowserUtils.formatDisplayDomain(h.url) + " · Visited " + visited) { onSubmit(h.url) }
+                }
+            ).distinctBy { it.first }.take(5).map { it.second }
+
             // Middle Scrollable List: Recent Searches (when empty) OR live results (when typing)
             LazyColumn(
                 state = listState,
@@ -893,57 +905,33 @@ fun SafariOmniboxOverlay(
                             Spacer(Modifier.height(10.dp))
                         }
                     }
-                    item {
-                        IosInsetGroup {
-                            IosRow(
-                                title = query,
-                                subtitle = "Search $searchEngineName or open website",
-                                leadingIcon = SafariIcon.Search,
-                                leadingIconBg = colors.accent,
-                                onClick = { onSubmit(query) }
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
+                    // As in Safari: what was typed comes first, lit, then what the engine suggests
+                    item { SuggestionHeader("$searchEngineName Suggestions") }
+                    val completions = (listOf(query) + suggestions.filter { !it.equals(query, ignoreCase = true) })
+                        .take(if (places.isEmpty()) 10 else 5)
+                    items(completions.size) { index ->
+                        val s = completions[index]
+                        SuggestionRow(s, query, lit = index == 0, onClick = { onSubmit(s) }, onFill = { onQueryChange(s) })
                     }
-                    if (suggestions.isNotEmpty()) {
+                    if (places.isNotEmpty()) {
                         item {
-                            IosInsetGroup(header = "$searchEngineName Suggestions") {
-                                suggestions.forEachIndexed { idx, s ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().clickable { onSubmit(s) }.padding(horizontal = 14.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        SafariGlyph(SafariIcon.Search, colors.secondaryLabel, size = 17.dp)
-                                        Spacer(Modifier.width(12.dp))
-                                        Text(s, style = SafariTypography.body, color = colors.label, modifier = Modifier.weight(1f))
-                                        SafariGlyph(SafariIcon.ArrowDownLeftCircle, colors.secondaryLabel, size = 19.dp, modifier = Modifier.clickable { onQueryChange(s) })
-                                    }
-                                    if (idx < suggestions.lastIndex) IosDivider(startIndent = 44.dp)
+                            Spacer(Modifier.height(12.dp))
+                            SuggestionHeader("Bookmarks, History and Tabs")
+                        }
+                        items(places.size) { index ->
+                            val place = places[index]
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                    .clickable { place.open() }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SafariGlyph(place.icon, colors.secondaryLabel, size = 18.dp)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(place.title, style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(place.detail, style = SafariTypography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            Spacer(Modifier.height(10.dp))
-                        }
-                    }
-                    if (matchingTabs.isNotEmpty()) {
-                        item {
-                            IosInsetGroup(header = "Switch to Tab") {
-                                matchingTabs.forEachIndexed { idx, t ->
-                                    IosRow(title = t.title, subtitle = BrowserUtils.formatDisplayDomain(t.url), leadingIcon = SafariIcon.Tabs, leadingIconTint = colors.accent, onClick = { onSwitchToTab(t.id) })
-                                    if (idx < matchingTabs.lastIndex) IosDivider(startIndent = 48.dp)
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                        }
-                    }
-                    if (matchingBookmarks.isNotEmpty()) {
-                        item {
-                            IosInsetGroup(header = "Bookmarks") {
-                                matchingBookmarks.forEachIndexed { idx, b ->
-                                    IosRow(title = b.title, subtitle = BrowserUtils.formatDisplayDomain(b.url), leadingIcon = if (b.isFavorite) SafariIcon.StarFilled else SafariIcon.Book, leadingIconTint = if (b.isFavorite) colors.orange else colors.accent, onClick = { onSubmit(b.url) })
-                                    if (idx < matchingBookmarks.lastIndex) IosDivider(startIndent = 48.dp)
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
                         }
                     }
                     if (currentUrl.isNotEmpty() && qLower.length >= 2) {
@@ -954,16 +942,7 @@ fun SafariOmniboxOverlay(
                             Spacer(Modifier.height(10.dp))
                         }
                     }
-                    if (matchingHistory.isNotEmpty()) {
-                        item {
-                            IosInsetGroup(header = "History") {
-                                matchingHistory.forEachIndexed { idx, h ->
-                                    IosRow(title = h.title, subtitle = BrowserUtils.formatDisplayDomain(h.url), leadingIcon = SafariIcon.Clock, leadingIconTint = colors.secondaryLabel, onClick = { onSubmit(h.url) })
-                                    if (idx < matchingHistory.lastIndex) IosDivider(startIndent = 48.dp)
-                                }
-                            }
-                        }
-                    }
+
                 }
             }
 
@@ -1142,4 +1121,43 @@ fun webBottomInset(layoutMode: String, navBar: androidx.compose.ui.unit.Dp): and
     "top" -> 68.dp
     "bottom" -> 122.dp
     else -> 62.dp
+}
+
+private class Place(val icon: SafariIcon, val title: String, val detail: String, val open: () -> Unit)
+
+@Composable
+private fun SuggestionHeader(title: String) {
+    Text(
+        title,
+        style = SafariTypography.footnote.copy(fontWeight = FontWeight.SemiBold),
+        color = SafariTheme.colors.secondaryLabel,
+        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
+    )
+}
+
+/** A suggestion: the part already typed in full colour, what it would add in grey. */
+@Composable
+private fun SuggestionRow(text: String, typed: String, lit: Boolean, onClick: () -> Unit, onFill: () -> Unit) {
+    val colors = SafariTheme.colors
+    val shown = if (text.startsWith(typed, ignoreCase = true)) typed.length else 0
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(CircleShape)
+            .background(if (lit) colors.label.copy(alpha = 0.07f) else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SafariGlyph(SafariIcon.Search, colors.label, size = 17.dp)
+        Spacer(Modifier.width(14.dp))
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                append(text)
+                if (!lit && shown in 1 until text.length) {
+                    addStyle(androidx.compose.ui.text.SpanStyle(color = colors.secondaryLabel), shown, text.length)
+                }
+            },
+            style = SafariTypography.body, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (!lit) SafariGlyph(SafariIcon.ArrowDownLeftCircle, colors.tertiaryLabel, size = 19.dp, modifier = Modifier.clickable(onClick = onFill))
+    }
 }

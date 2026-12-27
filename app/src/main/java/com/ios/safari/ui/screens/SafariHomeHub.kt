@@ -220,6 +220,8 @@ fun SafariHomeHub(
                         onShowAllBookmarks = { onSelectSegment(1) },
                         onOpenPrivacyReport = onOpenPrivacyReport,
                         onSelectTabGroup = { topic = it },
+                        onHideTopic = onHideTopic,
+                        onOpenInGroup = onOpenInGroup,
                         readingList = readingList,
                         onRestoreClosedTab = onRestoreClosedTab,
                         onOpenCustomize = onOpenCustomize,
@@ -375,6 +377,8 @@ private fun StartPageGridContent(
     onShowAllBookmarks: () -> Unit,
     onOpenPrivacyReport: () -> Unit,
     onSelectTabGroup: (String) -> Unit,
+    onHideTopic: (String) -> Unit,
+    onOpenInGroup: (List<String>, String) -> Unit,
     onRestoreClosedTab: (ClosedTabItem) -> Unit,
     onOpenCustomize: () -> Unit,
     onOpenTabGroups: () -> Unit,
@@ -584,6 +588,9 @@ private fun StartPageGridContent(
                                 subtitle = latest?.let { viewedAgo(it.lastAccessed) }.orEmpty(),
                                 favicon = latest?.url?.let { faviconsByHost[BrowserUtils.extractHost(it)] },
                                 onClick = { onSelectTabGroup(grp.id) },
+                                otherGroups = tabGroups.filter { it.id != grp.id },
+                                onOpenIn = { target -> onOpenInGroup(inGroup.filter { !it.isStartPage }.map { it.url }, target) },
+                                onHide = { onHideTopic(grp.id) },
                                 onPhoto = primaryText == Color.White,
                                 modifier = Modifier.weight(1f)
                             )
@@ -739,17 +746,38 @@ private fun RecentlyViewedGroupCard(
     subtitle: String,
     favicon: Bitmap?,
     onClick: () -> Unit,
+    otherGroups: List<TabGroup>,
+    onOpenIn: (String) -> Unit,
+    onHide: () -> Unit,
     modifier: Modifier = Modifier,
     onPhoto: Boolean = false
 ) {
     val colors = SafariTheme.colors
     val text = if (onPhoto) Color.White else colors.label
     val faded = if (onPhoto) Color(0xB3FFFFFF) else colors.secondaryLabel
+    // Holding a card lifts it and opens its menu
+    var menu by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val lift by androidx.compose.animation.core.animateFloatAsState(
+        if (menu) 1.05f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 420f), label = "topicLift"
+    )
+
+    Box(modifier) {
     Column(
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { scaleX = lift; scaleY = lift }
             .clip(RoundedCornerShape(22.dp))
             .background(if (onPhoto) Color(0x80241A22) else if (colors.isDark) Color(0xE61E1E22) else Color(0xE8FFFFFF))
-            .iosBounceClick { onClick() }
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    choosing = false
+                    menu = true
+                }
+            )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -776,6 +804,20 @@ private fun RecentlyViewedGroupCard(
             Spacer(Modifier.width(4.dp))
             SafariGlyph(SafariIcon.ChevronRight, faded, size = 11.dp)
         }
+    }
+    IosDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        fun label(value: String, color: Color): @Composable () -> Unit = { Text(value, color = color) }
+        if (choosing) {
+            otherGroups.forEach { other ->
+                DropdownMenuItem(text = label(other.name, colors.label), onClick = { menu = false; onOpenIn(other.id) })
+            }
+        } else {
+            if (otherGroups.isNotEmpty()) {
+                DropdownMenuItem(text = label("Open in Tab Group", colors.label), onClick = { choosing = true })
+            }
+            DropdownMenuItem(text = label("Hide Topic", colors.destructive), onClick = { menu = false; onHide() })
+        }
+    }
     }
 }
 

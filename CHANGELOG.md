@@ -1,5 +1,10 @@
 # Change log
 
+## 0.16.0
+
+- Online Wallpapers for the Start Page: 50 original wallpapers in Flow, Landscapes, Night Sky, Glass and Colour, at Customize Start Page > Background Image > Online Wallpapers.
+- They are downloaded only when you pick one, so the app does not grow. A downloaded wallpaper works offline, can be saved to Photos and can be removed again.
+
 ## 0.15.0
 
 Screens and motion brought closer to Safari on iPhone, a new video player round, and a batch of fixes.

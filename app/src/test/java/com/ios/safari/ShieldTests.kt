@@ -1,5 +1,6 @@
 package com.ios.safari
 
+import com.ios.safari.engine.ContentBlocker
 import com.ios.safari.engine.FilterEngine
 import com.ios.safari.engine.ShieldScripts
 import org.junit.Assert.assertEquals
@@ -17,6 +18,20 @@ class ShieldTests {
         assertEquals("ad", e.script("https://c.com/x.js"))
         assertEquals(null, e.script("https://d.com/x.js"))
         assertEquals("ad", e.script("https://e.com/x.js"))
+    }
+
+    @Test fun socialScriptStaysOffShieldedSites() {
+        val origins = ShieldScripts.socialOrigins { it == "x.com" }
+        assertEquals(false, origins.any { it.endsWith("//x.com") || it.endsWith(".x.com") })
+        assertEquals(true, "https://*.reddit.com" in origins)
+    }
+
+    @Test fun socialAdServersAreBlockedOnTheirOwnSite() {
+        fun ask(url: String, ads: Boolean = true) =
+            ContentBlocker.inspectRequest(url, "www.reddit.com", blockAds = ads, preventCrossSite = false)?.category
+        assertEquals("ad", ask("https://alb.reddit.com/rp.gif?x=1"))
+        assertEquals(null, ask("https://alb.reddit.com/rp.gif?x=1", ads = false))
+        assertEquals(null, ask("https://www.reddit.com/r/all.json"))
     }
 
     @Test fun trackingParametersAreStripped() {

@@ -1,5 +1,19 @@
 # Change log
 
+## 0.17.0
+
+**Online wallpapers**
+- 50 original Start Page wallpapers in Flow, Landscapes, Night Sky, Glass and Colour, at Customize Start Page > Background Image > Online Wallpapers
+- They are downloaded only when you pick one, so the app does not grow. A downloaded wallpaper works offline, can be saved to Photos and can be removed again
+
+**Social media ads**
+- Promoted posts are removed on Reddit, X, Instagram, Facebook, Threads, TikTok and Pinterest before the page shows them, and sponsored posts are hidden on LinkedIn
+- Reddit's and X's own ad and pixel servers are blocked
+- It follows the Content Blockers switch and the per-website Shield, and turning the blocker off or on now reaches open tabs on their next load
+
+**Checked on a phone or not**
+- A test build with these changes was put in GadgetCue's hands before release. Removal of promoted posts has not been confirmed site by site
+
 ## 0.15.0
 
 Screens and motion brought closer to Safari on iPhone, a new video player round, and a batch of fixes.

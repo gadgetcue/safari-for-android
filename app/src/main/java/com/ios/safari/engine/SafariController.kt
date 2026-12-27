@@ -1355,6 +1355,7 @@ class SafariController(
     fun updateSettings(transform: (SafariSettings) -> SafariSettings) {
         updateState { state -> state.copy(settings = transform(state.settings)) }
         webViewManager.applyAllSettings()
+        webViewManager.syncShieldScripts()
         if (!activeTab.isStartPage) {
             webViewManager.refreshPageEnhancements(activeTab.id)
         }

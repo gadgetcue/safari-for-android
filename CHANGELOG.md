@@ -13,7 +13,7 @@ Pull to refresh and the page menu now move like Safari on iPhone.
 
 **Video player**
 - Every control now has the same Liquid Glass and blur as the toolbar and menus, over the moving video. It follows your Liquid Glass slider and glass style
-- A new cast button next to Picture in Picture opens Android's screen casting, to show the video on a TV. It mirrors the screen; AirPlay itself is Apple-only
+- A cast button next to Picture in Picture lists the TVs with Google Cast on your network; tap one and it plays the video. YouTube plays in the TV's YouTube app and a site's direct video files play in the TV's player. For other sites, Screen Mirroring is in the same list. AirPlay itself is Apple-only
 
 - Volume goes past 100% up to 200%, as in VLC. The extra is marked in orange. It works in Safari on YouTube and on a site's own videos; where a video can't be boosted the bar stops at 100%
 - Playback Speed now opens and closes as Safari's does, frame by frame from a screen recording: the button lights up, lifts off as a drop of glass, rounds out into the menu and pours back the same way

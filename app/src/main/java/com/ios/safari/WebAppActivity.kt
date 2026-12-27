@@ -24,6 +24,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.ios.safari.data.SafariSettings
 import com.ios.safari.data.SafariStore
 import com.ios.safari.engine.ContentBlocker
@@ -73,6 +74,8 @@ class WebAppActivity : ComponentActivity() {
         val frame = FrameLayout(this).apply { addView(web) }
         setContentView(frame)
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
+            // Leaving a full-screen video brings every bar back, so the navigation bar is put away again
+            if (insets.isVisible(WindowInsetsCompat.Type.navigationBars())) view.post { hideNavigationBar() }
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
@@ -177,6 +180,20 @@ class WebAppActivity : ComponentActivity() {
         }
     }
 
+    // A web app has the screen to itself: only the status bar stays, a swipe brings the rest back
+    private fun hideNavigationBar() {
+        if (isInMultiWindowMode) return
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.navigationBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideNavigationBar()
+    }
+
     /** A tap in the middle of the page, for things a page only allows after one. */
     private fun tapCentre() {
         val start = SystemClock.uptimeMillis()
@@ -211,7 +228,7 @@ class WebAppActivity : ComponentActivity() {
     private var rematch = Runnable {}
     private var barColor: Int? = null
 
-    /** Colours the status and navigation bar strips like the page under them. */
+    /** Colours the status bar strip like the page under it. */
     private fun matchBars(frame: FrameLayout) {
         web.evaluateJavascript(BAR_COLOR_JS) { result ->
             paintBars(frame, parseCssColor(result.orEmpty().trim('"')))

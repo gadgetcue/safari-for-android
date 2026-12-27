@@ -1052,7 +1052,7 @@ fun SafariBrowserApp(
                 heightFraction = when (sheet) {
                     SafariSheet.READER_OPTIONS, SafariSheet.CLEAR_HISTORY, SafariSheet.SSL_INFO -> 0.68f
                     SafariSheet.TAB_GROUPS, SafariSheet.QR_CODE -> 0.64f
-                    else -> 0.88f
+                    else -> 0.93f
                 }
             ) {
                 when (sheet) {

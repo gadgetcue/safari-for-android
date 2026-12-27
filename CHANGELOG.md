@@ -2,6 +2,8 @@
 
 ## 0.15.0
 
+- Sheets are Safari's grey in dark mode, without a grabber bar.
+- No outlines on tab cards, the selected tab, sheets, alerts or pop-up menus.
 - The page menu now grows out of the address bar with motion measured from the iPhone recording.
 - A Settings button at the bottom of the Start Page, under Edit.
 - Recently Viewed on the Start Page now shows the sites you visited, taken from history, so pages stay there after their tab is closed. Switching the section off and on brings back hidden topics.

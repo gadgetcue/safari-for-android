@@ -7,6 +7,9 @@ import com.ios.safari.ui.components.backdropBlur
 import com.ios.safari.ui.components.liquidPopup
 import com.ios.safari.ui.components.backdropSource
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
 import dev.liquiddroid.portable.runeSource
 import androidx.compose.foundation.layout.offset
@@ -232,6 +235,7 @@ fun SafariBrowserApp(
         }
 
         // Smart Android back navigation
+        val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
         BackHandler(enabled = true) {
             when {
                 controller.isPrivateLocked -> controller.switchToPrivateMode(false)
@@ -247,7 +251,8 @@ fun SafariBrowserApp(
                 controller.showTabOverview -> controller.showTabOverview = false
                 controller.readerArticle != null -> controller.exitReaderMode()
                 !activeTab.isStartPage -> controller.goBack()
-                else -> Unit
+                // Nothing left to go back from: leave the app, as Back does everywhere on Android
+                else -> activity?.moveTaskToBack(true)
             }
         }
 
@@ -780,7 +785,8 @@ fun SafariBrowserApp(
                     suggestions = controller.suggestions,
                     bookmarks = state.bookmarks,
                     history = state.history,
-                    openTabs = state.tabs,
+                    // Private tabs stay out of normal browsing, and the other way round
+                    openTabs = state.tabs.filter { it.isPrivate == controller.isPrivateMode },
                     searchEngineName = settings.searchEngine.displayName,
                     onQueryChange = { controller.addressDraft = it },
                     onSubmit = { controller.openUrlInActiveTab(it) },
@@ -1249,7 +1255,7 @@ fun SafariBrowserApp(
                         else -> BrowserUtils.formatDisplayDomain(activeTab.url)
                     },
                     message = dialog.message,
-                    confirmText = if (dialog.type == "alert") "OK" else "Allow",
+                    confirmText = dialog.confirmLabel,
                     dismissText = if (dialog.type == "alert") "Close" else "Cancel",
                     onConfirm = {
                         dialog.onConfirm(if (dialog.type == "prompt") promptInput else null)
@@ -1334,6 +1340,9 @@ private fun SafariContextMenuOverlay(
             modifier = Modifier
                 .liquidPopup()
                 .fillMaxWidth()
+                .systemBarsPadding()
+                // A long menu must still be reachable on a small or sideways screen
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

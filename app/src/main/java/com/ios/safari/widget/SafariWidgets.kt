@@ -25,8 +25,6 @@ import com.ios.safari.data.PersistedSafariState
 import com.ios.safari.data.SafariStore
 import com.ios.safari.data.TouchIcons
 import com.ios.safari.util.BrowserUtils
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.Executors
 import kotlin.math.abs
 
@@ -97,11 +95,6 @@ object SafariWidgets {
                 if (placed.values.all { it.isEmpty() }) return@execute
                 val state = SafariStore(app).load()
                 placed.forEach { (provider, ids) -> ids.forEach { draw(app, manager, provider, it, state) } }
-                // Icons not on disk yet are fetched once, then the Favorites are drawn again
-                val favorites = placed.getValue(FavoritesWidget::class.java)
-                if (favorites.isNotEmpty() && fetchIcons(app, WidgetRules.favorites(state).take(16))) {
-                    favorites.forEach { draw(app, manager, FavoritesWidget::class.java, it, state) }
-                }
             } catch (e: Exception) {
                 android.util.Log.w("SafariWidgets", "Could not draw widgets", e)
             } finally {
@@ -111,15 +104,6 @@ object SafariWidgets {
     }
 
     private fun iconFile(context: Context, url: String) = TouchIcons.file(context, BrowserUtils.extractHost(url))
-
-    private fun fetchIcons(context: Context, items: List<BookmarkItem>): Boolean {
-        val missing = items.filter { !iconFile(context, it.url).exists() }
-        if (missing.isEmpty()) return false
-        runBlocking {
-            withTimeoutOrNull(6000) { missing.forEach { TouchIcons.load(context, BrowserUtils.extractHost(it.url), it.url) } }
-        }
-        return missing.any { iconFile(context, it.url).exists() }
-    }
 
     private fun draw(
         context: Context, manager: AppWidgetManager, provider: Class<out AppWidgetProvider>,
@@ -218,7 +202,10 @@ object SafariWidgets {
         }
     }
 
-    /** The same tile the Start Page draws: the site's large icon, or its initial on a flat colour. */
+    /**
+     * The same tile the Start Page draws: the site's large icon, or its initial on a flat colour.
+     * Only icons already saved are used, so a widget never goes online outside the VPN.
+     */
     private fun tileBitmap(context: Context, title: String, url: String): Bitmap {
         val size = 128
         val host = BrowserUtils.extractHost(url)

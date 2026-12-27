@@ -1,5 +1,81 @@
 # Change log
 
+## 0.13.0
+
+This release adds Home Screen widgets in the style of iOS.
+
+**Widgets**
+- **Search**: a search field with voice search, plus New Tab, Private, Reading List and Bookmarks. It shrinks to a small square or a single bar
+- **Favorites**: your favourite sites as tiles, from 2 by 1 up to 4 by 4 as you resize it
+- **Reading List**: your saved pages, as many as fit
+- **Privacy Report**: how many trackers were blocked in the last 7 days
+- All four follow light and dark mode
+
+To add one, touch and hold the Home Screen, choose Widgets and pick Safari.
+
+**Good to know**
+- Widgets update when you leave the browser
+- A Favorites tile shows a letter until the Start Page has loaded that site's icon
+- The widgets have been checked in rendered screenshots and tests, but not yet on a phone
+
+## 0.12.0
+
+This release adds a VPN to the browser.
+
+**VPN**
+- Settings has a new VPN group: add a WireGuard file, then turn the VPN on and off with one switch
+- A free [Proton VPN](https://protonvpn.com) account can make such a file. Any other WireGuard file for all web traffic works too
+- Only this browser goes through the VPN. Other apps are not affected
+- "Connected" shows only after the server has answered
+- If the VPN was left on, pages wait for it when the browser opens
+- The file is kept encrypted on the phone and is left out of backups
+
+**Good to know**
+- The VPN has been built and unit-tested, but not yet tried against a real server on a phone
+- Proton is a separate company with its own account, limits and terms. This project is not affiliated with it
+- Android allows one VPN at a time, so turning this on disconnects another VPN
+- Background checks, such as Notify Me, do not use the VPN while the browser is closed
+- The download is bigger because it includes WireGuard. The VPN is for ARM phones only
+
+## 0.10.3
+
+A bug-fix release from a review of the whole app.
+
+**Crash**
+- Deleting a tab group could crash the app
+
+**Privacy and security**
+- Private tabs no longer appear in address bar suggestions during normal browsing, or normal tabs during private browsing
+- Clear History also removes recent searches and recently closed tabs
+- "Open in app" links from web pages can now only open screens meant for browsing, and work on Android 11 and later
+
+**Tabs**
+- Moving the current tab to another group takes you with it, and a private tab moved to a group loads as a normal page
+- Closing or switching tabs no longer leaves the previous page's colour, Reader view or Find bar behind
+- Close Tabs automatically also works when every tab has expired
+
+**Back and dialogs**
+- Back on the Start Page leaves the app
+- Back closes full-screen video
+- Page messages say OK. Allow is only used for permission requests
+
+**Pages and addresses**
+- Reader shows the article's pictures
+- File upload buttons that list extensions such as .pdf now open a usable picker
+- Router and home network addresses are no longer forced to https
+- A homepage typed without https:// now loads
+- Reopening the app no longer repeats the last link opened from another app
+
+**History and reports**
+- "Today" in Clear History starts at midnight
+- History dates are correct across New Year
+- Ad blocking paused on one site such as a .co.nz no longer pauses on all of them
+- The Privacy Report counts all websites and domains
+- Long link menus scroll on small screens
+
+**Good to know**
+- These fixes pass the tests and the build but have not been checked on a phone
+
 ## 0.10.2
 
 **Flicker fixed, Liquid Glass kept**

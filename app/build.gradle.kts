@@ -12,8 +12,8 @@ android {
         applicationId = "com.safari.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 54
-        versionName = "0.10.2"
+        versionCode = 57
+        versionName = "0.13.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -61,6 +61,12 @@ android {
     packaging {
         // Only Glasmio's liquid menu loads this, and the app does not use that menu
         jniLibs {
+            // Compressed in the APK, which keeps the WireGuard engine for four processors small
+            useLegacyPackaging = true
+            // Only needed by WireGuard's root mode, which the app does not use
+            excludes += "**/libwg.so"
+            excludes += listOf("**/x86/libwg-go.so", "**/x86_64/libwg-go.so")
+            excludes += "**/libwg-quick.so"
             excludes += "**/libglasmio_liquid_menu_sdf.so"
         }
         resources {
@@ -100,6 +106,8 @@ dependencies {
     }
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // The official WireGuard tunnel (Apache 2.0), for the VPN switch
+    implementation("com.wireguard.android:tunnel:1.0.20260102")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")

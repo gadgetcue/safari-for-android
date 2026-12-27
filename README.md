@@ -6,7 +6,7 @@ A browser for Android that recreates the look and feel of Safari on iOS 27.3, bu
 
 > **Unofficial project.** It is not made by, endorsed by or affiliated with Apple. "Safari", "iOS" and "iCloud" are trademarks of Apple Inc. The icons and symbols here are drawn for this project.
 
-[**Download Safari 0.10.2 (APK)**](releases/Safari-0.10.2.apk?raw=true) · [Change log](CHANGELOG.md)
+[**Download Safari 0.10.3 (APK)**](releases/Safari-0.10.3.apk?raw=true) · [Change log](CHANGELOG.md)
 
 The package is `com.safari.browser`. It installs as a separate app from earlier builds, so their data does not carry over.
 
@@ -26,11 +26,13 @@ SHA-256: `8d8e3cf738750acb4cc758b2c1cf5f443a185879ef641cb85a4755126a616f08`
 - Page menu with submenus that you can customise, and long-press menus for tabs and the address bar
 - Tab overview, Tab Groups and Private Browsing with a biometric lock
 - Start Page with Favorites, Recently Viewed, Reading List and wallpapers
+- Home Screen widgets for Search, Favorites, Reading List and the Privacy Report
 - Passwords: save, fill and suggest strong passwords, encrypted on the device with an Android Keystore key
 - Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists
 - Back and Forward history that is still there after the app is closed
 - Downloads over several connections, with pause and resume, speed and time left, and Copy Link
 - Reader, Listen to Page, Find on Page, page zoom and video controls
+- A VPN for the browser alone, using a WireGuard file, for example from a free Proton VPN account
 - Add to Home Screen web apps, voice search, light and dark mode, alternative app icons
 
 ## Known limits
@@ -60,6 +62,7 @@ Built with these projects:
 - [EasyList and EasyPrivacy](https://easylist.to)
 - [uBlock Origin filter lists](https://github.com/uBlockOrigin/uAssets)
 - [Brave ad-block lists](https://github.com/brave/adblock-lists)
+- [WireGuard for Android tunnel library](https://git.zx2c4.com/wireguard-android) (Apache 2.0). WireGuard is a registered trademark of Jason A. Donenfeld
 - [ZXing](https://github.com/zxing/zxing)
 - [Anthropic Java SDK](https://github.com/anthropics/anthropic-sdk-java)
 - AndroidX and Jetpack Compose, Kotlin

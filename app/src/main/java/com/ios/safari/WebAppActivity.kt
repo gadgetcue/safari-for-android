@@ -136,7 +136,11 @@ class WebAppActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             setTaskDescription(ActivityManager.TaskDescription(name))
         }
-        if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(start.toString())
+        com.ios.safari.engine.Vpn.restore(this)
+        // Waits for the VPN when it was left on
+        com.ios.safari.engine.Vpn.whenReady {
+            if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(start.toString())
+        }
     }
 
     private var rematch = Runnable {}

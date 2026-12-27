@@ -2,7 +2,7 @@
 
 ## 0.14.0
 
-Picture in Picture is now easy to reach, and the video controls have new skip icons.
+Picture in Picture is now easy to reach, and the video player is rebuilt to look and move like Safari's.
 
 **Picture in Picture**
 - The page menu has a new **Picture in Picture** row: it takes the video on the page straight into a small floating window
@@ -24,6 +24,15 @@ Picture in Picture is now easy to reach, and the video controls have new skip ic
 - A video embedded from another site can only use Picture in Picture from the full screen player
 - The glass in the player is drawn over the video and does not bend it
 - This release has been built and unit-tested, but not yet tried on a phone
+
+## 0.13.1
+
+**YouTube and similar sites**
+- The site's own bottom bar now follows the toolbar, as in Safari on iOS: it glides down as the toolbar shrinks on scroll and back up when it returns
+- The strip under the site's bar now takes the bar's colour
+
+**Scrolling**
+- A slow scroll now shrinks and expands the toolbar, not only a quick swipe
 
 ## 0.13.0
 

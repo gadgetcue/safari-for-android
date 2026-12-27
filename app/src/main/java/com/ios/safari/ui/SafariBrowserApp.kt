@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.draw.drawBehind
 import dev.liquiddroid.portable.runeSource
 import androidx.compose.foundation.layout.offset
 import com.ios.safari.data.TabItem
@@ -435,7 +436,17 @@ fun SafariBrowserApp(
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 val imeBottom = with(density) { WindowInsets.ime.getBottom(this).toDp() }
                 val barsBottom = com.ios.safari.ui.components.webBottomInset(layoutMode, navBarBottom)
-                val ownBar = if (controller.webViewManager.hasBottomBar(activeTab.id)) barsBottom else 0.dp
+                // An app-like page ends above the shrunk toolbar; its own bar is lifted further while the
+                // toolbar is expanded, so it follows the toolbar down and up as in Safari
+                val smallBar = com.ios.safari.ui.components.compactBarInset(layoutMode, navBarBottom)
+                val appPage = controller.webViewManager.hasBottomBar(activeTab.id)
+                val ownBar = if (appPage) smallBar else 0.dp
+                val barCompact = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage
+                val lift = if (barCompact) 0.dp else barsBottom - smallBar
+                val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+                LaunchedEffect(activeTab.id, lift, screenWidth, appPage) {
+                    controller.webViewManager.setBarLift(activeTab.id, lift.value, screenWidth)
+                }
                 val webBottom = if (imeBottom > ownBar) imeBottom else ownBar
                 val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
                 androidx.compose.runtime.SideEffect { controller.webViewManager.barsShare = barsBottom / screenHeight }
@@ -445,6 +456,21 @@ fun SafariBrowserApp(
                             .fillMaxSize()
                             .then(if (glassSource != null) Modifier.runeSource(webBackdrop) else Modifier)
                             .background(pageColor ?: colors.background)
+                            .then(
+                                // Under a site's own bar the screen carries on in that bar's colour
+                                BrowserUtils.parseHexColor(controller.webViewManager.bottomBarColor(activeTab.id))
+                                    ?.takeIf { appPage }
+                                    ?.let { strip ->
+                                        Modifier.drawBehind {
+                                            val height = webBottom.toPx()
+                                            drawRect(
+                                                strip,
+                                                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - height),
+                                                size = androidx.compose.ui.geometry.Size(size.width, height)
+                                            )
+                                        }
+                                    } ?: Modifier
+                            )
                             .statusBarsPadding()
                             .let { if (isVerticalLayout) it.padding(start = railPad) else it }
                             .padding(bottom = webBottom)

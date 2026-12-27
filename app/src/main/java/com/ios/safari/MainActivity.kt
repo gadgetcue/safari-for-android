@@ -280,26 +280,28 @@ class MainActivity : FragmentActivity() {
         // Added now, so it comes ahead of the page's own Back handling
         onBackPressedDispatcher.addCallback(this, fullscreenBack)
         val decor = window.decorView as ViewGroup
-        decor.addView(
-            view,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
         val tabId = controller.activeTab.id
         val controls = androidx.compose.ui.platform.ComposeView(this).apply {
             setContent {
-                com.ios.safari.ui.components.VideoControls(
-                    evaluate = { script, done -> controller.webViewManager.evaluate(tabId, script, done) },
-                    onClose = { exitFullscreenVideo() },
-                    onPictureInPicture = { floatVideo() },
-                    onState = { onVideoState(it) }
-                )
+                val settings = controller.settings
+                com.ios.safari.ui.components.VideoPlayer(
+                    video = view,
+                    liquidGlassTint = settings.liquidGlassTint,
+                    glassStyle = settings.glassStyle,
+                    blur = settings.glassBlurEnabled,
+                    controlsHidden = controlsHidden.value
+                ) {
+                    com.ios.safari.ui.components.VideoControls(
+                        evaluate = { script, done -> controller.webViewManager.evaluate(tabId, script, done) },
+                        onClose = { exitFullscreenVideo() },
+                        onPictureInPicture = { floatVideo() },
+                        onState = { onVideoState(it) }
+                    )
+                }
             }
         }
         videoControls = controls
-        if (isInPictureInPictureModeNow()) controls.visibility = View.GONE
+        controlsHidden.value = isInPictureInPictureModeNow()
         decor.addView(controls)
         // Asked for from the page menu: float it as soon as it has been laid out
         if (floatWhenFullscreen) {
@@ -313,6 +315,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private var videoControls: View? = null
+    private val controlsHidden = androidx.compose.runtime.mutableStateOf(false)
 
     private val fullscreenBack = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() = exitFullscreenVideo()
@@ -387,10 +390,10 @@ class MainActivity : FragmentActivity() {
 
     private fun floatVideo() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            videoControls?.visibility = View.GONE
+            controlsHidden.value = true
             val entered = runCatching { enterPictureInPictureMode(pictureInPictureParams()) }.getOrDefault(false)
             if (!entered) {
-                videoControls?.visibility = View.VISIBLE
+                controlsHidden.value = false
                 toastMessage.value = "Picture in Picture isn’t available"
             }
         }
@@ -485,7 +488,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        videoControls?.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        controlsHidden.value = isInPictureInPictureMode
         if (isInPictureInPictureMode && customVideoView == null) {
             // Floated from inside the page: make the video fill the small window
             fullscreenForSmallWindow = true
@@ -511,7 +514,7 @@ class MainActivity : FragmentActivity() {
         videoControls?.let { decor.removeView(it) }
         videoControls = null
         fullscreenBack.remove()
-        customVideoView?.let { decor.removeView(it) }
+        customVideoView?.let { (it.parent as? ViewGroup)?.removeView(it) }
         customVideoView = null
         customVideoCallback?.onCustomViewHidden()
         customVideoCallback = null

@@ -1,11 +1,23 @@
 package com.ios.safari.ui.components
 
+import android.os.Build
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.viewinterop.AndroidView
+import com.ios.safari.ui.theme.ProvideSafariTheme
+import com.ios.safari.ui.theme.SafariTheme
+import com.ios.safari.ui.theme.popupTint
+import dev.liquiddroid.portable.rememberRuneBackdrop
+import dev.liquiddroid.portable.runeSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -14,7 +26,6 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeJoin
@@ -181,22 +192,62 @@ private fun pressGlow(source: MutableInteractionSource): Float {
 }
 
 /**
- * Clear glass over the video: a faint body, a bright rim where light catches the top and bottom edges,
- * and a warm light that fills it while touched. The video itself can't be sampled, so it isn't bent.
+ * The player: the video, recorded as the web page is for the toolbar, with the controls beside it.
+ * Their glass is the toolbar's and the pop-ups' own, so it blurs and bends the video behind it and
+ * follows the same Liquid Glass settings. The player is always dark, as on iOS.
  */
-private fun Modifier.videoGlass(shape: Shape, glow: Float = 0f): Modifier = this
-    .clip(shape)
-    .background(Color(0x1FFFFFFF))
-    .background(Brush.verticalGradient(0f to Color(0x1AFFFFFF), 0.35f to Color.Transparent, 0.75f to Color(0x0F000000), 1f to Color(0x14FFFFFF)))
-    .background(Lit.copy(alpha = 0.62f * glow))
-    .border(
-        1.dp,
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.55f), 0.3f to Color.White.copy(alpha = 0.12f),
-            0.7f to Color.White.copy(alpha = 0.08f), 1f to Color.White.copy(alpha = 0.42f)
-        ),
-        shape
-    )
+@Composable
+fun VideoPlayer(
+    video: View,
+    liquidGlassTint: Float,
+    glassStyle: String,
+    blur: Boolean,
+    controlsHidden: Boolean,
+    controls: @Composable () -> Unit
+) {
+    val backdrop = rememberRuneBackdrop()
+    ProvideSafariTheme(appearanceMode = "dark", isPrivate = false, liquidGlassTint = liquidGlassTint) {
+        CompositionLocalProvider(
+            LocalGlassSource provides if (blur && Build.VERSION.SDK_INT >= 31) backdrop else null,
+            LocalFrostedGlass provides (glassStyle == "frosted"),
+            LocalGlasmioGlass provides (glassStyle == "glasmio"),
+            LocalOverWebPage provides true
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().runeSource(backdrop)) {
+                    AndroidView(
+                        factory = { context ->
+                            FrameLayout(context).apply {
+                                setBackgroundColor(android.graphics.Color.BLACK)
+                                // Without its own layer, sampling a WebView's picture flashes it blank
+                                video.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                                (video.parent as? ViewGroup)?.removeView(video)
+                                addView(video, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                // Unseen in Picture in Picture, but still there: it keeps the window's buttons up to date
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (controlsHidden) 0f else 1f }) { controls() }
+            }
+        }
+    }
+}
+
+/** One piece of the app's Liquid Glass, filled with a warm light while touched. */
+@Composable
+private fun PlayerGlass(
+    modifier: Modifier,
+    shape: Shape = CircleShape,
+    glow: Float = 0f,
+    content: @Composable BoxScope.() -> Unit
+) {
+    LiquidGlassSurface(modifier = modifier, shape = shape) {
+        if (glow > 0f) Box(Modifier.matchParentSize().background(Lit.copy(alpha = 0.62f * glow.coerceAtMost(1f))))
+        content()
+    }
+}
 
 @Composable
 private fun GlassButton(size: Dp, onClick: () -> Unit, modifier: Modifier = Modifier, grow: Float = 0.2f, content: @Composable () -> Unit) {
@@ -204,15 +255,18 @@ private fun GlassButton(size: Dp, onClick: () -> Unit, modifier: Modifier = Modi
     val pressed by source.collectIsPressedAsState()
     val swell by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = 420f), label = "swell")
     val glow = pressGlow(source)
-    Box(
+    PlayerGlass(
         modifier
             .size(size)
             // It stretches a little wider than tall, as liquid does
-            .graphicsLayer { scaleX = 1f + grow * 1.15f * swell; scaleY = 1f + grow * 0.85f * swell }
-            .videoGlass(CircleShape, glow)
-            .clickable(interactionSource = source, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { content() }
+            .graphicsLayer { scaleX = 1f + grow * 1.15f * swell; scaleY = 1f + grow * 0.85f * swell },
+        glow = glow
+    ) {
+        Box(
+            Modifier.matchParentSize().clickable(interactionSource = source, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) { content() }
+    }
 }
 
 @Composable
@@ -456,11 +510,10 @@ private fun VolumeBar(
     val change by rememberUpdatedState(onChange)
     val turn by rememberUpdatedState(onTurn)
     val lift by animateFloatAsState(if (turning) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 420f), label = "volume")
-    Row(
+    PlayerGlass(
         modifier
             .width(189.dp).height(Button)
             .graphicsLayer { scaleX = 1f + 0.06f * lift; scaleY = 1f + 0.08f * lift }
-            .videoGlass(CircleShape, 0.3f * lift.coerceIn(0f, 1f))
             .pointerInput(Unit) { detectTapGestures { } }
             .pointerInput(Unit) {
                 var at = 0f
@@ -473,7 +526,11 @@ private fun VolumeBar(
                     at = (at + amount / 130.dp.toPx()).coerceIn(0f, 1f)
                     change(at)
                 }
-            }
+            },
+        glow = 0.3f * lift.coerceIn(0f, 1f)
+    ) {
+    Row(
+        Modifier.matchParentSize()
             .padding(start = 13.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -484,6 +541,7 @@ private fun VolumeBar(
             ),
             contentAlignment = Alignment.Center
         ) { Icon(20.dp) { speaker(level) } }
+    }
     }
 }
 
@@ -508,11 +566,10 @@ private fun Scrubber(
     val end by rememberUpdatedState(onEnd)
     val lift by animateFloatAsState(if (scrubbing) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "scrub")
     val label = Color.White.copy(alpha = if (scrubbing) 1f else 0.6f)
-    Row(
+    PlayerGlass(
         modifier
             .fillMaxWidth().height(BarHeight)
             .graphicsLayer { scaleX = 1f + 0.012f * lift; scaleY = 1f + 0.05f * lift }
-            .videoGlass(CircleShape, 0.45f * lift.coerceIn(0f, 1f))
             .pointerInput(Unit) { detectTapGestures { } }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
@@ -523,7 +580,11 @@ private fun Scrubber(
                     touch.consume()
                     move(amount / size.width)
                 }
-            }
+            },
+        glow = 0.45f * lift.coerceIn(0f, 1f)
+    ) {
+    Row(
+        Modifier.matchParentSize()
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -531,6 +592,7 @@ private fun Scrubber(
         Text(VideoScripts.clock(time), color = label, fontSize = 12.sp)
         Canvas(Modifier.weight(1f).height(6.dp)) { track(time / duration.coerceAtLeast(0.01f)) }
         Text(if (duration > 0f) "\u2212" + VideoScripts.clock(duration - time) else "LIVE", color = label, fontSize = 12.sp)
+    }
     }
 }
 
@@ -555,13 +617,17 @@ private fun SpeedMenu(open: Boolean, rate: Float, modifier: Modifier, onPick: (F
         modifier.padding(end = 0.dp).graphicsLayer { translationX = inset.toPx() }
             .size(MenuWidth, MenuHeight)
     ) {
-        Box(
-            Modifier.fillMaxSize()
-                .videoGlass(drop.at(p))
-                .background(Color(0x33202020).copy(alpha = 0.2f * p.coerceIn(0f, 1f)), drop.at(p))
+        // The pop-ups' glass and tint. Open, it is a plain rounded shape, so the lens bends at its corners
+        LiquidGlassSurface(
+            modifier = Modifier.fillMaxSize()
                 // Taps on the glass stay in the menu
-                .pointerInput(Unit) { detectTapGestures { } }
-        )
+                .pointerInput(Unit) { detectTapGestures { } },
+            shape = if (p > 0.985f && p < 1.015f) RoundedCornerShape(34.dp) else drop.at(p),
+            elevation = 32.dp,
+            tintColor = SafariTheme.colors.popupTint,
+            cornerRadiusDp = 34f,
+            popupBlur = true
+        ) {}
         Column(
             Modifier.fillMaxSize().graphicsLayer { alpha = focus }.blur(((1f - focus) * 8f).dp)
                 .padding(vertical = 14.dp)

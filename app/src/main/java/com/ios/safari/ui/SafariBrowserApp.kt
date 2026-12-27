@@ -450,7 +450,7 @@ fun SafariBrowserApp(
                                     val restored = controller.webViewManager.restoreHistory(
                                         wv, activeTab.id, activeTab.url, activeTab.isDesktopMode
                                     )
-                                    if (!restored || wv.url != activeTab.url) wv.loadUrl(activeTab.url)
+                                    if (restored != activeTab.url) wv.loadUrl(activeTab.url)
                                 }
                                 android.widget.FrameLayout(ctx).also { holder ->
                                     holder.addView(wv, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -1057,7 +1057,12 @@ fun SafariBrowserApp(
                         onOpenDownload = { onOpenDownload(it) },
                         onShareDownload = { onShareDownload(it) },
                         onRetryDownload = { controller.retryDownload(it) },
-                        onCopyLink = { downloadClipboard.setText(androidx.compose.ui.text.AnnotatedString(it.url)) },
+                        onCopyLink = {
+                            downloadClipboard.setText(androidx.compose.ui.text.AnnotatedString(it.url))
+                            controller.showToast("Link Copied")
+                        },
+                        onPauseDownload = { controller.pauseDownload(it) },
+                        onResumeDownload = { controller.resumeDownload(it) },
                         onShowFolder = onShowDownloads,
                         onDeleteDownload = { controller.deleteDownload(it) },
                         onClearAll = { controller.clearDownloads() },
@@ -1194,7 +1199,7 @@ fun SafariBrowserApp(
                         controller.openNewTab(ctxTarget.url, false, true, it)
                     },
                     onDownloadLink = {
-                        val name = android.webkit.URLUtil.guessFileName(ctxTarget.url, null, null)
+                        val name = ""
                         controller.webViewManager.enqueueDownload(ctxTarget.url, name, "application/octet-stream", isPrivate = controller.isPrivateMode)
                         controller.contextMenuTarget = null
                     },
@@ -1212,7 +1217,7 @@ fun SafariBrowserApp(
                     },
                     onDownloadImage = {
                         val imgUrl = ctxTarget.imageUrl ?: ctxTarget.url
-                        val name = android.webkit.URLUtil.guessFileName(imgUrl, null, "image/*")
+                        val name = ""
                         controller.webViewManager.enqueueDownload(imgUrl, name, "image/*", isPrivate = controller.isPrivateMode)
                         controller.contextMenuTarget = null
                     },

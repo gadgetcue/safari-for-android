@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -67,6 +69,8 @@ fun DownloadsSheetContent(
     onShareDownload: (DownloadItem) -> Unit,
     onRetryDownload: (DownloadItem) -> Unit,
     onCopyLink: (DownloadItem) -> Unit,
+    onPauseDownload: (DownloadItem) -> Unit,
+    onResumeDownload: (DownloadItem) -> Unit,
     onShowFolder: () -> Unit,
     onDeleteDownload: (String) -> Unit,
     onClearAll: () -> Unit,
@@ -102,7 +106,15 @@ fun DownloadsSheetContent(
             items(downloads, key = { it.id }) { item ->
                 DownloadRow(
                     item = item,
-                    onTap = { if (item.status == "failed") onRetryDownload(item) else if (!item.isActive) onOpenDownload(item) },
+                    onTap = {
+                        when {
+                            item.status == "failed" -> onRetryDownload(item)
+                            item.status == "paused" && item.systemDownloadId < 0 -> onResumeDownload(item)
+                            !item.isActive -> onOpenDownload(item)
+                        }
+                    },
+                    onPause = { onPauseDownload(item) },
+                    onResume = { onResumeDownload(item) },
                     onShare = { onShareDownload(item) },
                     onRetry = { onRetryDownload(item) },
                     onCopyLink = { onCopyLink(item) },
@@ -152,6 +164,8 @@ private fun DownloadRow(
     onShare: () -> Unit,
     onRetry: () -> Unit,
     onCopyLink: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
     onRemove: () -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -212,20 +226,21 @@ private fun DownloadRow(
                     BrowserUtils.describeDownload(item),
                     style = SafariTypography.caption,
                     color = if (item.status == "failed") colors.destructive else colors.secondaryLabel,
-                    maxLines = 1
+                    maxLines = 2
                 )
             }
             Spacer(Modifier.width(10.dp))
-            val (icon, action) = when {
-                item.isActive -> SafariIcon.Close to onRemove
-                item.status == "failed" -> SafariIcon.Reload to onRetry
-                else -> SafariIcon.Share to onShare
-            }
-            Box(
-                Modifier.size(32.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.12f)).clickable { action() },
-                contentAlignment = Alignment.Center
-            ) {
-                SafariGlyph(icon, colors.accent, size = 15.dp, strokeWidth = 2.1f)
+            // Downloads saved out of the page itself have no address worth copying
+            val linked = item.url.startsWith("http", ignoreCase = true)
+            val canPause = item.status == "downloading" && item.resumable
+            val canResume = item.status == "paused" && item.systemDownloadId < 0
+            if (canPause) RowButton(SafariIcon.Pause, "Pause", onPause)
+            if (canResume) RowButton(SafariIcon.Play, "Resume", onResume)
+            if (linked) RowButton(SafariIcon.Link, "Copy Link", onCopyLink)
+            when {
+                item.isActive -> RowButton(SafariIcon.Close, "Stop", onRemove)
+                item.status == "failed" -> RowButton(SafariIcon.Reload, "Try Again", onRetry)
+                else -> RowButton(SafariIcon.Share, "Share", onShare)
             }
         }
         IosDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -236,8 +251,22 @@ private fun DownloadRow(
                 entry("Open", onTap)
                 entry("Share", onShare)
             }
-            entry("Copy Link", onCopyLink)
+            if (item.status == "downloading" && item.resumable) entry("Pause", onPause)
+            if (item.status == "paused" && item.systemDownloadId < 0) entry("Resume", onResume)
+            if (item.url.startsWith("http", ignoreCase = true)) entry("Copy Link", onCopyLink)
             entry(if (item.isActive) "Stop Download" else "Remove from List", onRemove)
         }
+    }
+}
+
+@Composable
+private fun RowButton(icon: SafariIcon, label: String, action: () -> Unit) {
+    val colors = SafariTheme.colors
+    Box(
+        Modifier.padding(start = 6.dp).size(32.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.12f))
+            .semantics { contentDescription = label }.clickable(onClickLabel = label) { action() },
+        contentAlignment = Alignment.Center
+    ) {
+        SafariGlyph(icon, colors.accent, size = 15.dp, strokeWidth = 2.1f)
     }
 }

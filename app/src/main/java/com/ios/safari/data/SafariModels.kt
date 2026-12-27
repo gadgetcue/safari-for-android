@@ -131,7 +131,11 @@ data class DownloadItem(
     val localPath: String = "",
     val systemDownloadId: Long = -1L,
     val status: String = "completed", // downloading, paused, completed, failed
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val bytesPerSecond: Long = 0L,
+    /** The server takes byte ranges, so the download can be paused. */
+    val resumable: Boolean = false,
+    val error: String = ""
 ) {
     val isActive: Boolean get() = status == "downloading" || status == "paused"
 }

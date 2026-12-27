@@ -72,6 +72,7 @@ class SafariController(
     private val downloadTracker = DownloadTracker(context)
     private val downloadExecutor = Executors.newSingleThreadExecutor()
     private val downloadPoll = Runnable { pollDownloads() }
+    private val downloadListener: () -> Unit = { syncDownloads() }
 
     var persistedState by mutableStateOf(store.load())
         private set
@@ -138,6 +139,9 @@ class SafariController(
 
     init {
         applyAutoClosePolicy()
+        DownloadHub.attach(context)
+        DownloadHub.addListener(downloadListener)
+        syncDownloads()
         tidyDownloads(appStarting = true)
         scheduleDownloadPoll(0L)
         webViewManager.pruneHistory(persistedState.tabs.map { it.id }.toSet())
@@ -1084,13 +1088,15 @@ class SafariController(
     }
 
     fun deleteDownload(id: String) {
-        persistedState.downloads.firstOrNull { it.id == id && it.isActive }
+        persistedState.downloads.firstOrNull { it.id == id && it.isActive && it.systemDownloadId >= 0 }
             ?.let { downloadTracker.cancel(it.systemDownloadId) }
+        DownloadHub.remove(id)
         updateState { state -> state.copy(downloads = state.downloads.filterNot { it.id == id }) }
     }
 
     /** Clears finished downloads. Unfinished ones stay so they can still be followed or cancelled. */
     fun clearDownloads() {
+        persistedState.downloads.filterNot { it.isActive }.forEach { DownloadHub.forget(it.id) }
         updateState { state -> state.copy(downloads = state.downloads.filter { it.isActive }) }
     }
 
@@ -1107,10 +1113,24 @@ class SafariController(
                 else -> false
             }
         }
-        if (kept.size != persistedState.downloads.size) updateState { it.copy(downloads = kept) }
+        if (kept.size != persistedState.downloads.size) {
+            val keptIds = kept.mapTo(HashSet()) { it.id }
+            persistedState.downloads.filterNot { it.id in keptIds }.forEach { DownloadHub.forget(it.id) }
+            updateState { it.copy(downloads = kept) }
+        }
+    }
+
+    fun showToast(message: String) = onToast(message)
+
+    fun pauseDownload(item: DownloadItem) = DownloadHub.pause(item.id)
+
+    fun resumeDownload(item: DownloadItem) {
+        if (!DownloadHub.resume(context, item.id)) retryDownload(item)
     }
 
     fun retryDownload(item: DownloadItem) {
+        // Carries on from the saved part when there is one
+        if (item.systemDownloadId < 0 && DownloadHub.resume(context, item.id)) return
         deleteDownload(item.id)
         webViewManager.enqueueDownload(
             url = item.url,
@@ -1128,7 +1148,7 @@ class SafariController(
     }
 
     private fun pollDownloads() {
-        val ids = persistedState.downloads.filter { it.isActive }.map { it.systemDownloadId }
+        val ids = persistedState.downloads.filter { it.isActive && it.systemDownloadId >= 0 }.map { it.systemDownloadId }
         if (ids.isEmpty() || downloadExecutor.isShutdown) return
         downloadExecutor.execute {
             val snapshots = downloadTracker.query(ids)
@@ -1140,13 +1160,22 @@ class SafariController(
     }
 
     private fun applyDownloadSnapshots(ids: Set<Long>, snapshots: Map<Long, DownloadSnapshot>) {
+        publishDownloads(DownloadTracker.merge(persistedState.downloads, ids, snapshots))
+    }
+
+    private fun syncDownloads() {
+        publishDownloads(DownloadHub.merge(persistedState.downloads, DownloadHub.snapshot()))
+    }
+
+    private fun publishDownloads(after: List<DownloadItem>) {
         val before = persistedState.downloads
-        val after = DownloadTracker.merge(before, ids, snapshots)
         if (after == before) return
         val finished = after.filter { now -> !now.isActive && before.any { it.id == now.id && it.isActive } }
-        updateState(save = finished.isNotEmpty()) { it.copy(downloads = after) }
+        // Progress is not worth a write, a change of state is
+        val moved = after.any { now -> before.any { it.id == now.id && it.status != now.status } }
+        updateState(save = moved) { it.copy(downloads = after) }
         if (finished.isNotEmpty()) tidyDownloads()
-        finished.lastOrNull()?.let {
+        finished.filter { it.status != "paused" }.lastOrNull()?.let {
             onToast(if (it.status == "completed") "Downloaded ${it.fileName}" else "Couldn't download ${it.fileName}")
         }
     }
@@ -1448,6 +1477,9 @@ class SafariController(
         if (item.isActive) {
             recentDownloadCount.intValue += 1
             onToast("Downloading ${item.fileName}")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                onRequestPermissions(listOf(Manifest.permission.POST_NOTIFICATIONS)) {}
+            }
             scheduleDownloadPoll()
         } else if (item.status == "completed") {
             recentDownloadCount.intValue += 1
@@ -1496,6 +1528,7 @@ class SafariController(
         stopSpeaking()
         tts?.shutdown()
         mainHandler.removeCallbacks(downloadPoll)
+        DownloadHub.removeListener(downloadListener)
         downloadExecutor.shutdown()
         webViewManager.destroyAll()
         store.close()

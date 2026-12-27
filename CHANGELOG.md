@@ -2,11 +2,62 @@
 
 ## 0.9.9
 
-**Fixes**
-- Pages no longer flicker while scrolling: the bars switch to a translucent fill while the page moves and the glass returns when it stops
-- Back steps through earlier pages, also after the app was closed, and a tab opened by a link returns to the page that opened it
-- Websites' own bottom bars and player controls are no longer hidden behind the toolbars
-- A new search no longer brings back the previous site, and Go loads what you typed
+This release fixes four problems with everyday browsing.
+
+**Scrolling without flicker**
+- While a page moves, the toolbars stop sampling it and show a translucent fill. The glass returns when the page rests
+- The web view is no longer forced into its own hardware layer
+- In the top layout, the toolbar no longer flips back and forth when the page is resized
+
+**Back goes to the previous page**
+- A tab opened by a link now goes back to the page that opened it, instead of the Start Page
+- Each tab keeps its Back and Forward history after Safari is closed (private tabs are never saved, and Clear History removes it)
+- Sites that change page without reloading now update the Back button and the address
+- Moving between Google and other sites no longer reloads the page you are leaving
+
+**Searches load what you asked for**
+- A page that was still loading can no longer come back over a new search
+- Go searches what you typed. A site you visited before is still offered as Top Hit, to tap
+
+**Site controls stay visible**
+- Pages now end above the toolbars, so a site's own bottom bar, tabs and video player buttons can be tapped
+- Pages also move up for the keyboard
+- The page no longer shows through the glass underneath the toolbars
+
+**Good to know**
+- Tested with automated tests, not yet on a real phone
+
+## 0.9.8
+
+This release replaces the way Safari downloads files. Safari now runs downloads itself instead of handing them to Android's download manager.
+
+**Faster downloads**
+- Large files are split into up to four parts that download at the same time, when the server supports byte ranges
+- Servers without byte ranges get a normal single download, with no setting to change
+- If a server allows fewer connections than Safari asks for, the remaining ones carry on with the rest of the file
+- A dropped connection is retried automatically. After repeated failures a resumable download is paused, not lost
+- If the file changes on the server halfway through, it starts again instead of mixing the old and new versions
+
+**Pause and resume**
+- Pause, resume and cancel from the downloads list or the notification
+- A paused download keeps what it already has, including after Safari is closed
+- Pause appears only when the server supports it
+
+**Progress**
+- Current speed, amount downloaded, total size and estimated time left, in the list and in the notification
+- Safari asks for notification permission on your first download (Android 13 or later)
+
+**Copy Link**
+- A button on each download that has a web address, and in its long-press menu, to copy the source link
+
+**Fixed**
+- Files being saved as `.bin`: the name and extension now come from the server's `Content-Disposition` header, the web address or the file type
+- Files that a page creates itself (`blob:` links) keep the name the page gave them
+
+**Good to know**
+- Downloads need enough free space for two copies of the file for a moment while it is moved to Downloads
+- Android 15 and later limit background downloading to a few hours a day. Downloads that can resume are paused when the limit is reached
+- Tested with automated tests and a simulated Android device, not yet on a real phone
 
 ## 0.9.7
 

@@ -113,14 +113,30 @@ object BrowserUtils {
         return "${df.format(value)} ${units[idx]}"
     }
 
-    fun describeDownload(item: DownloadItem): String {
-        val done = if (item.downloadedBytes > 0L) formatFileSize(item.downloadedBytes) else "0 B"
-        return when (item.status) {
-            "downloading" -> if (item.sizeBytes > 0L) "$done of ${formatFileSize(item.sizeBytes)}" else "$done downloaded"
-            "paused" -> "Waiting • $done"
-            "failed" -> "Failed • Tap to try again"
-            else -> formatFileSize(item.sizeBytes)
+    fun describeDownload(item: DownloadItem): String =
+        describeProgress(item.status, item.downloadedBytes, item.sizeBytes, item.bytesPerSecond, item.error)
+
+    fun describeProgress(status: String, downloaded: Long, total: Long, bytesPerSecond: Long, error: String = ""): String {
+        val done = if (downloaded > 0L) formatFileSize(downloaded) else "0 B"
+        val amount = if (total > 0L) "$done of ${formatFileSize(total)}" else "$done downloaded"
+        return when (status) {
+            "downloading" -> buildList {
+                add(amount)
+                if (bytesPerSecond > 0L) {
+                    add("${formatFileSize(bytesPerSecond)}/s")
+                    if (total > downloaded) add("${formatDuration((total - downloaded + bytesPerSecond - 1) / bytesPerSecond)} left")
+                }
+            }.joinToString(" • ")
+            "paused" -> "${error.ifBlank { "Paused" }} • $amount"
+            "failed" -> if (error.isBlank()) "Failed • Tap to try again" else "$error • Tap to try again"
+            else -> formatFileSize(total)
         }
+    }
+
+    fun formatDuration(seconds: Long): String = when {
+        seconds < 60 -> "$seconds sec"
+        seconds < 3600 -> "${seconds / 60} min" + (seconds % 60).let { if (seconds < 600 && it > 0) " $it sec" else "" }
+        else -> "${seconds / 3600} hr ${seconds % 3600 / 60} min"
     }
 
     fun formatDayBucket(timestamp: Long): String {

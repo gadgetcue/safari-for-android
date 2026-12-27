@@ -59,14 +59,39 @@ object LocalDownload {
     }
 
     /** Reads a blob: address from inside the page that made it and hands it back with a one-time token. */
+    /** Remembers the file name a page gives a blob: link, which the download event leaves out. */
+    val NAME_WATCH_JS = """
+        (function() {
+            if (window.__safariNames) return;
+            var names = window.__safariNames = {};
+            function note(a) {
+                if (a && a.href && a.href.indexOf('blob:') === 0 && a.getAttribute('download')) {
+                    names[a.href] = a.getAttribute('download');
+                }
+            }
+            document.addEventListener('click', function(e) {
+                note(e.target && e.target.closest && e.target.closest('a[download]'));
+            }, true);
+            var click = HTMLAnchorElement.prototype.click;
+            HTMLAnchorElement.prototype.click = function() { note(this); return click.apply(this, arguments); };
+            var dispatch = HTMLAnchorElement.prototype.dispatchEvent;
+            HTMLAnchorElement.prototype.dispatchEvent = function(e) {
+                if (e && e.type === 'click') note(this);
+                return dispatch.apply(this, arguments);
+            };
+        })();
+    """.trimIndent()
+
     fun blobReaderJs(url: String, token: String): String = """
         (function() {
             fetch(${org.json.JSONObject.quote(url)}).then(function(r) { return r.blob(); }).then(function(blob) {
                 if (blob.size > 50 * 1024 * 1024) throw new Error('too large');
                 var reader = new FileReader();
-                reader.onload = function() { window.SafariBridge.saveBlob('$token', reader.result); };
+                var link = document.querySelector('a[download][href="' + ${org.json.JSONObject.quote(url)} + '"]');
+                var name = (window.__safariNames || {})[${org.json.JSONObject.quote(url)}] || (link && link.getAttribute('download')) || '';
+                reader.onload = function() { window.SafariBridge.saveBlob('$token', reader.result, name); };
                 reader.readAsDataURL(blob);
-            }).catch(function() { window.SafariBridge.saveBlob('$token', ''); });
+            }).catch(function() { window.SafariBridge.saveBlob('$token', '', ''); });
         })();
     """.trimIndent()
 }

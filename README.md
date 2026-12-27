@@ -6,11 +6,11 @@ A browser for Android that recreates the look and feel of Safari on iOS 27.3, bu
 
 > **Unofficial project.** It is not made by, endorsed by or affiliated with Apple. "Safari", "iOS" and "iCloud" are trademarks of Apple Inc. The icons and symbols here are drawn for this project.
 
-[**Download Safari 0.9.7 (APK)**](releases/Safari-0.9.7.apk?raw=true) · [Change log](CHANGELOG.md)
+[**Download Safari 0.9.9 (APK)**](releases/Safari-0.9.9.apk?raw=true) · [Change log](CHANGELOG.md)
 
 The package is `com.safari.browser`. It installs as a separate app from earlier builds, so their data does not carry over.
 
-SHA-256: `1c382811bb85114abd0d9a181fcc4817007f11bb9832455c15b26ed3fc240f52`
+SHA-256: `32f2c0f8c7ff0747cd654be166f26440fe87989c4659430c2aa9f78172b8c82b`
 
 ![Light mode](docs/screenshots/mockup-light.png)
 ![Dark mode](docs/screenshots/mockup-dark.png)
@@ -27,7 +27,9 @@ SHA-256: `1c382811bb85114abd0d9a181fcc4817007f11bb9832455c15b26ed3fc240f52`
 - Start Page with Favorites, Recently Viewed, Reading List and wallpapers
 - Passwords: save, fill and suggest strong passwords, encrypted on the device with an Android Keystore key
 - Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists
-- Reader, Listen to Page, Find on Page, page zoom, downloads and video controls
+- Back and Forward history that is still there after the app is closed
+- Downloads over several connections, with pause and resume, speed and time left, and Copy Link
+- Reader, Listen to Page, Find on Page, page zoom and video controls
 - Add to Home Screen web apps, voice search, light and dark mode, alternative app icons
 
 ## Known limits
@@ -46,6 +48,10 @@ gradle assembleDebug
 ```
 
 ## Credits
+
+**[GadgetCue](https://github.com/gadgetcue)** (@gadgetcue): creator of Safari for Android, who leads its design and testing.
+
+Built with these projects:
 
 - [LiquidDroid](https://github.com/NiladriHazra/LiquidDroid) by Niladri Hazra (Apache 2.0)
 - [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) and [Liquid Glass](https://github.com/unzoid/liquid-glass) (MIT), see [notices](THIRD_PARTY_NOTICES.md)

@@ -64,6 +64,10 @@ val LocalBackdrop = compositionLocalOf<Backdrop?> { null }
 /** What lies under the bars and buttons. Only handed to chrome drawn outside that content. */
 val LocalChromeBackdrop = compositionLocalOf<Backdrop?> { null }
 
+// The recording this part of the screen is inside. Nothing may blur it from there: it would draw itself,
+// over and over, until the render thread overflowed and the app closed.
+val LocalEnclosingBackdrop = compositionLocalOf<Backdrop?> { null }
+
 /** Null below Android 12 or when the person turned pop-up blur off. */
 @Composable
 fun rememberBackdrop(enabled: Boolean, popupOpen: Boolean): Backdrop? {
@@ -91,7 +95,8 @@ fun Modifier.backdropSource(backdrop: Backdrop?): Modifier {
 /** Blurs what lies behind this shape, inside its own shape only. Put it after clip(). */
 @Composable
 fun Modifier.backdropBlur(source: Backdrop? = LocalBackdrop.current, lensCornerDp: Float? = null): Modifier {
-    val backdrop = source ?: return this
+    val enclosing = LocalEnclosingBackdrop.current
+    val backdrop = source?.takeIf { it !== enclosing } ?: return this
     val blurred = rememberGraphicsLayer()
     var origin by remember { mutableStateOf(Offset.Zero) }
     return onGloballyPositioned { origin = it.positionOnScreen() }

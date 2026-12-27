@@ -1,5 +1,6 @@
 package com.ios.safari.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.input.pointer.pointerInput
@@ -150,7 +151,8 @@ fun SafariHomeHub(
     modifier: Modifier = Modifier,
     onOpenTab: (String) -> Unit = {},
     onOpenInGroup: (List<String>, String) -> Unit = { _, _ -> },
-    onHideTopic: (String) -> Unit = {}
+    onHideTopic: (String) -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val colors = SafariTheme.colors
     val highContrastWallpaper = !isPrivate && com.ios.safari.ui.components.isDarkWallpaper(config.wallpaperId)
@@ -229,7 +231,8 @@ fun SafariHomeHub(
                         readingList = readingList,
                         onRestoreClosedTab = onRestoreClosedTab,
                         onOpenCustomize = onOpenCustomize,
-                        onOpenTabGroups = onOpenTabGroups
+                        onOpenTabGroups = onOpenTabGroups,
+                        onOpenSettings = onOpenSettings
                     )
                         } else {
                             androidx.activity.compose.BackHandler { topic = null }
@@ -388,7 +391,8 @@ private fun StartPageGridContent(
     onRestoreClosedTab: (ClosedTabItem) -> Unit,
     onOpenCustomize: () -> Unit,
     onOpenTabGroups: () -> Unit,
-    readingList: List<ReadingListItem>
+    readingList: List<ReadingListItem>,
+    onOpenSettings: () -> Unit
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
@@ -735,6 +739,20 @@ private fun StartPageGridContent(
                         .padding(horizontal = 24.dp, vertical = 9.dp)
                 ) {
                     Text("Edit", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
+                }
+            }
+        }
+        // Settings sits last, under Edit
+        item {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (colors.isDark) Color(0xFF262629) else Color(0xFFE5E5EA))
+                        .iosBounceClick { onOpenSettings() }
+                        .padding(horizontal = 24.dp, vertical = 9.dp)
+                ) {
+                    Text("Settings", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
                 }
             }
         }

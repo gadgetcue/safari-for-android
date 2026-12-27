@@ -68,15 +68,15 @@ enum class MenuAction(val id: String, val label: String, val icon: SafariIcon, v
 fun CustomizeMenuSheetContent(favourites: List<String>, onChange: (List<String>) -> Unit, onDone: () -> Unit) {
     val colors = SafariTheme.colors
     val chosen = favourites.mapNotNull { MenuAction.byId(it) }
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-            Text("Customize Menu", style = SafariTypography.headline, color = colors.label, modifier = Modifier.align(Alignment.Center))
+    SheetScaffold(
+        "Customize Menu",
+        button = { at ->
             Box(
-                Modifier.align(Alignment.CenterEnd).size(40.dp).clip(CircleShape).background(colors.accent).iosBounceClick(onClick = onDone),
+                at.size(44.dp).clip(CircleShape).background(colors.accent).iosBounceClick(onClick = onDone),
                 contentAlignment = Alignment.Center
             ) { SafariGlyph(SafariIcon.Check, Color.White, size = 20.dp, strokeWidth = 2.4f) }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    ) {
             MenuCard("Favorites") {
                 if (chosen.isEmpty()) {
                     Text("Add actions to keep them at the top of the menu.", color = colors.secondaryLabel, style = SafariTypography.footnote, modifier = Modifier.padding(16.dp))
@@ -98,7 +98,6 @@ fun CustomizeMenuSheetContent(favourites: List<String>, onChange: (List<String>)
                 }
             }
             Spacer(Modifier.height(24.dp))
-        }
     }
 }
 

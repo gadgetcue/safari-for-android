@@ -1,5 +1,12 @@
 # Change log
 
+## 0.10.1
+
+This release updates the About section in Settings.
+
+- New YouTube and Instagram rows that open GadgetCue's pages in a new tab
+- The Credits row is gone from the app. Credits remain in the README
+
 ## 0.10.0
 
 This release adds Glasmio as a third glass style.

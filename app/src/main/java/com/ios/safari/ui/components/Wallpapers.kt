@@ -75,8 +75,29 @@ fun PhotoWallpaperBackground(id: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** A plain background in any colour the person picks, stored as "color:RRGGBB". */
+object ColorWallpaper {
+    private const val PREFIX = "color:"
+
+    fun isColor(id: String) = rgb(id) != null
+
+    fun id(rgb: Int) = PREFIX + "%06X".format(rgb and 0xFFFFFF)
+
+    fun rgb(id: String): Int? =
+        id.takeIf { it.startsWith(PREFIX) && it.length == PREFIX.length + 6 }?.removePrefix(PREFIX)?.toIntOrNull(16)
+
+    /** Whether white text reads better on it than black. */
+    fun isDark(rgb: Int): Boolean {
+        fun linear(channel: Int): Double {
+            val c = (channel and 0xFF) / 255.0
+            return if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(rgb shr 16) + 0.7152 * linear(rgb shr 8) + 0.0722 * linear(rgb) < 0.28
+    }
+}
+
 /** Wallpapers that need white titles. */
-fun isDarkWallpaper(id: String) = PhotoWallpaper.isPhoto(id) || id in setOf("obsidian", "peaks", "starlight", "tide", "ember")
+fun isDarkWallpaper(id: String) = ColorWallpaper.rgb(id)?.let { ColorWallpaper.isDark(it) } == true || PhotoWallpaper.isPhoto(id) || id in setOf("obsidian", "peaks", "starlight", "tide", "ember")
 
 private fun DrawScope.ridge(base: Float, height: Float, waves: Float, phase: Float, color: Color) {
     val w = size.width

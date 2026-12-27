@@ -1,5 +1,13 @@
 # Change log
 
+## 0.9.9
+
+**Fixes**
+- Pages no longer flicker while scrolling: the bars switch to a translucent fill while the page moves and the glass returns when it stops
+- Back steps through earlier pages, also after the app was closed, and a tab opened by a link returns to the page that opened it
+- Websites' own bottom bars and player controls are no longer hidden behind the toolbars
+- A new search no longer brings back the previous site, and Go loads what you typed
+
 ## 0.9.7
 
 **Liquid Glass**

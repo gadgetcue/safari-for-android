@@ -15,6 +15,10 @@ class SafariWebView(context: Context) : WebView(context) {
 
     private var touchedAt = -10_000L
 
+    /** Called whenever the page is moving under a finger or on its own. */
+    var onMotion: (() -> Unit)? = null
+    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         touchedAt = android.os.SystemClock.uptimeMillis()
         return super.dispatchTouchEvent(event)
@@ -30,6 +34,7 @@ class SafariWebView(context: Context) : WebView(context) {
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
+        onMotion?.invoke()
         // Only the finger brings the scroll bar up, never a page that moves by itself
         if (t != oldt && android.os.SystemClock.uptimeMillis() - touchedAt < 2500) onScrollMetrics?.invoke()
     }
@@ -50,6 +55,8 @@ class SafariWebView(context: Context) : WebView(context) {
                 multiTouch = false
             }
             MotionEvent.ACTION_POINTER_DOWN -> multiTouch = true
+            // A scrolling box inside the page does not move the WebView, so the finger is watched too
+            MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(event.x - downX, event.y - downY) > touchSlop) onMotion?.invoke()
             MotionEvent.ACTION_UP -> {
                 val dy = event.y - downY
                 val threshold = 150f * resources.displayMetrics.density

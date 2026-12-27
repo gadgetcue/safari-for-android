@@ -140,6 +140,7 @@ class SafariController(
         applyAutoClosePolicy()
         tidyDownloads(appStarting = true)
         scheduleDownloadPoll(0L)
+        webViewManager.pruneHistory(persistedState.tabs.map { it.id }.toSet())
     }
 
     @get:JvmName("safariSettings")
@@ -689,8 +690,15 @@ class SafariController(
             return
         }
         val tab = activeTab
+        if (tab.isStartPage) return
         if (!webViewManager.goBack(tab.id)) {
-            if (!tab.isStartPage) {
+            // A tab opened by a link goes back to the page that opened it, as in Safari
+            val opener = tab.openerTabId?.takeIf { id -> persistedState.tabs.any { it.id == id } }
+            if (opener != null) {
+                closeTab(tab.id)
+                showUndoCloseBanner = false
+                selectTab(opener)
+            } else {
                 updateTab(tab.id) { it.copy(url = "", title = "Start Page", themeColorHex = null) }
                 currentSiteThemeColor = null
             }
@@ -1062,6 +1070,7 @@ class SafariController(
         if (clearWebsiteData && cutoffMillis <= 0L) {
             webViewManager.clearAllWebsiteData()
         }
+        webViewManager.clearSavedHistory()
         onToast("History & Data Cleared")
     }
 
@@ -1380,6 +1389,10 @@ class SafariController(
 
     override fun onScrollChanged(tabId: String, scrollY: Int, deltaY: Int) {
         if (tabId != activeTab.id || !settings.compactOnScroll || isEditingAddress || isFindingOnPage) return
+        // The page is resized when the bar changes size, and that scroll must not change it back
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - barChangedAt < 400) return
+        val wasCompacted = isBarCompacted
         if (scrollY <= 12) {
             isBarCompacted = false
             scrollCompactProgress = 0f
@@ -1390,10 +1403,14 @@ class SafariController(
             isBarCompacted = false
             scrollCompactProgress = 0f
         }
+        if (isBarCompacted != wasCompacted) barChangedAt = now
     }
 
-    override fun onOpenNewTab(url: String, isPrivate: Boolean, selectImmediately: Boolean) {
-        openNewTab(url, isPrivate, selectImmediately)
+    private var barChangedAt = 0L
+
+    override fun onOpenNewTab(url: String, isPrivate: Boolean, selectImmediately: Boolean, openerTabId: String) {
+        val tab = openNewTab(url, isPrivate, selectImmediately)
+        updateTab(tab.id) { it.copy(openerTabId = openerTabId) }
     }
 
     override fun onOpenPopup(openerTabId: String, isPrivate: Boolean): String {
@@ -1402,7 +1419,8 @@ class SafariController(
             url = "about:blank",
             title = "",
             isPrivate = isPrivate,
-            groupId = opener?.groupId ?: if (isPrivate) TabItem.PRIVATE_GROUP_ID else persistedState.activeGroupId
+            groupId = opener?.groupId ?: if (isPrivate) TabItem.PRIVATE_GROUP_ID else persistedState.activeGroupId,
+            openerTabId = openerTabId
         )
         updateState { it.copy(tabs = it.tabs + tab, activeTabId = tab.id) }
         showTabOverview = false
@@ -1470,6 +1488,7 @@ class SafariController(
             isPrivateLocked = true
             onExitFullscreen()
         }
+        webViewManager.saveAllHistory()
         store.flush()
     }
 

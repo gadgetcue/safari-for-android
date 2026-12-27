@@ -11,10 +11,12 @@ import android.graphics.Canvas
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.Parcel
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.view.View
@@ -35,7 +37,10 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebStorage
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebSettingsCompat
@@ -51,10 +56,12 @@ import com.ios.safari.data.SslDetails
 import com.ios.safari.util.BrowserUtils
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 data class TabLiveState(
     val progress: Float = 0f,
@@ -82,7 +89,7 @@ interface SafariWebViewCallbacks {
     fun onThemeColorDetected(tabId: String, hexColor: String?)
     fun onTrackerBlocked(tabId: String, pageHost: String, trackerHost: String, category: String)
     fun onScrollChanged(tabId: String, scrollY: Int, deltaY: Int)
-    fun onOpenNewTab(url: String, isPrivate: Boolean, selectImmediately: Boolean)
+    fun onOpenNewTab(url: String, isPrivate: Boolean, selectImmediately: Boolean, openerTabId: String)
     /** A tab for a window the page opens itself; returns its id, and nothing is loaded into it here. */
     fun onOpenPopup(openerTabId: String, isPrivate: Boolean): String
     fun onClosePopup(tabId: String, openerTabId: String)
@@ -127,11 +134,9 @@ class SafariWebViewManager(
     }
 
     fun getOrCreateWebView(tabId: String, isPrivate: Boolean, desktopMode: Boolean): WebView {
-        webViews[tabId]?.let { existing ->
-            // A pop-up keeps the name it started with for as long as it lives
-            if (tabId !in popupOpeners) applySettingsToWebView(existing, isPrivate, desktopMode)
-            return existing
-        }
+        // Settings are not re-applied here: changing the browser name restarts a page that is still loading,
+        // which brought the previous site back over a new search. applyAllSettings() handles real changes.
+        webViews[tabId]?.let { return it }
         val wv = createWebView(tabId, isPrivate, desktopMode)
         webViews[tabId] = wv
         return wv
@@ -141,6 +146,87 @@ class SafariWebViewManager(
     private val popupOpeners = HashMap<String, String>()
 
     fun getExistingWebView(tabId: String): WebView? = webViews[tabId]
+
+    /** True from the first movement of a page until it has been still for a moment. */
+    var pageMoving by mutableStateOf(false)
+        private set
+    private val pageStill = Runnable { pageMoving = false }
+
+    private fun notePageMotion() {
+        pageMoving = true
+        mainHandler.removeCallbacks(pageStill)
+        mainHandler.postDelayed(pageStill, 220L)
+    }
+
+    // --- Back/forward history kept across restarts ---
+
+    private val historyDir get() = File(context.noBackupFilesDir, "tabstate")
+    private val diskWriter = Executors.newSingleThreadExecutor()
+
+    fun saveHistory(tabId: String) {
+        val wv = webViews[tabId] ?: return
+        if (tabId in privateTabIds || tabId in popupOpeners) return
+        val state = Bundle()
+        if (wv.saveState(state) == null) return
+        val parcel = Parcel.obtain()
+        val bytes = try {
+            parcel.writeBundle(state)
+            parcel.marshall()
+        } finally {
+            parcel.recycle()
+        }
+        val dir = historyDir
+        diskWriter.execute {
+            runCatching {
+                dir.mkdirs()
+                File(dir, tabId).writeBytes(bytes)
+            }
+        }
+    }
+
+    fun saveAllHistory() = webViews.keys.toList().forEach { saveHistory(it) }
+
+    /** Gives a new WebView the pages its tab had before. False when there is nothing to restore. */
+    fun restoreHistory(webView: WebView, tabId: String, url: String, desktopMode: Boolean): Boolean {
+        if (tabId in privateTabIds) return false
+        val bytes = runCatching { File(historyDir, tabId).readBytes() }.getOrNull() ?: return false
+        val parcel = Parcel.obtain()
+        return try {
+            parcel.unmarshall(bytes, 0, bytes.size)
+            parcel.setDataPosition(0)
+            val state = parcel.readBundle(javaClass.classLoader) ?: return false
+            tabUrls[tabId] = url
+            applyHostOverrides(webView, url, desktopMode)
+            webView.restoreState(state) != null
+        } catch (_: Exception) {
+            false
+        } finally {
+            parcel.recycle()
+        }
+    }
+
+    /** Drops saved history of tabs that no longer exist. */
+    fun pruneHistory(openTabIds: Set<String>) {
+        val dir = historyDir
+        diskWriter.execute { dir.listFiles()?.filter { it.name !in openTabIds }?.forEach { it.delete() } }
+    }
+
+    /** For Clear History. */
+    fun clearSavedHistory() {
+        webViews.values.forEach { it.clearHistory() }
+        liveStates.keys.toList().forEach { id ->
+            updateLiveState(id) { it.copy(canGoBack = false, canGoForward = false, backHistory = emptyList(), forwardHistory = emptyList()) }
+        }
+        val dir = historyDir
+        diskWriter.execute { dir.deleteRecursively() }
+    }
+
+    /** Changing the name restarts whatever is loading, so that is stopped first. */
+    private fun changeUserAgent(webView: WebView, userAgent: String) {
+        if (webView.settings.userAgentString == userAgent) return
+        webView.stopLoading()
+        webView.settings.userAgentString = userAgent
+    }
 
     private val hasPrivateProfile: Boolean
         get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -190,12 +276,12 @@ class SafariWebViewManager(
         }
         // Opaque theme-matched background prevents Chromium buffer-swap flashing
         webView.setBackgroundColor(if (callbacks.isDarkModeEffective()) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         webView.isVerticalScrollBarEnabled = false // drawn by WebScrollIndicator
         webView.isHorizontalScrollBarEnabled = false
         webView.overScrollMode = View.OVER_SCROLL_ALWAYS
 
         applySettingsToWebView(webView, isPrivate, desktopMode)
+        webView.onMotion = { notePageMotion() }
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
@@ -345,7 +431,7 @@ class SafariWebViewManager(
                         val expected = userAgentFor(uri.toString(), desktop)
                         if (view.settings.userAgentString != expected) {
                             // Changing the name alone would keep the old one for this request
-                            view.settings.userAgentString = expected
+                            changeUserAgent(view, expected)
                             view.loadUrl(uri.toString())
                             return true
                         }
@@ -396,6 +482,18 @@ class SafariWebViewManager(
                 if (tabId !in popupOpeners) applyHostOverrides(view, safeUrl, desktopMode)
             }
 
+            // Sites that change page without loading one only report it here
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                view ?: return
+                syncHistoryStacks(tabId, view)
+                updateLiveState(tabId) { it.copy(canGoBack = view.canGoBack(), canGoForward = view.canGoForward()) }
+                if (!url.isNullOrBlank() && url != "about:blank") {
+                    tabUrls[tabId] = url
+                    callbacks.onPageUrlChanged(tabId, url, isPrivate)
+                }
+                saveHistory(tabId)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 val safeUrl = url ?: view?.url.orEmpty()
                 val title = view?.title?.takeIf { it.isNotBlank() } ?: BrowserUtils.formatDisplayDomain(safeUrl)
@@ -410,6 +508,7 @@ class SafariWebViewManager(
                     )
                 }
                 callbacks.onPageFinished(tabId, safeUrl, title, isPrivate)
+                saveHistory(tabId)
 
                 val host = BrowserUtils.extractHost(safeUrl)
                 val settings = callbacks.getSettings()
@@ -521,7 +620,7 @@ class SafariWebViewManager(
                 if (hit?.type == WebView.HitTestResult.SRC_ANCHOR_TYPE && link != null && link.startsWith("http") &&
                     !Regex("auth|login|signin|sign-in|sso|accounts\\.", RegexOption.IGNORE_CASE).containsMatchIn(link)
                 ) {
-                    callbacks.onOpenNewTab(link, isPrivate, true)
+                    callbacks.onOpenNewTab(link, isPrivate, true, tabId)
                     return true
                 }
                 val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
@@ -678,7 +777,11 @@ class SafariWebViewManager(
         ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         ws.mediaPlaybackRequiresUserGesture = false
         ws.cacheMode = if (isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
-        ws.userAgentString = if (desktopMode || settings.defaultDesktopMode) DESKTOP_USER_AGENT else MOBILE_USER_AGENT
+        // Set only when it differs, and for the page that is open (Google hosts get their own)
+        val desktop = desktopMode || settings.defaultDesktopMode
+        val userAgent = webView.url?.takeIf { it.startsWith("http") }?.let { userAgentFor(it, desktop) }
+            ?: if (desktop) DESKTOP_USER_AGENT else MOBILE_USER_AGENT
+        changeUserAgent(webView, userAgent)
         ws.textZoom = settings.defaultZoomPercent
 
         val dark = callbacks.isDarkModeEffective()
@@ -760,6 +863,8 @@ class SafariWebViewManager(
 
     fun loadUrl(tabId: String, url: String, isPrivate: Boolean, desktopMode: Boolean) {
         val wv = getOrCreateWebView(tabId, isPrivate, desktopMode)
+        // Nothing still loading from the page before may outlive the new request
+        wv.stopLoading()
         tabUrls[tabId] = url
         applyHostOverrides(wv, url, desktopMode)
         wv.loadUrl(url)
@@ -773,27 +878,28 @@ class SafariWebViewManager(
         webViews[tabId]?.stopLoading()
     }
 
-    fun goBack(tabId: String): Boolean {
-        val wv = webViews[tabId] ?: return false
-        return if (wv.canGoBack()) {
-            wv.goBack()
-            true
-        } else false
-    }
+    fun goBack(tabId: String): Boolean = goBy(tabId, -1)
 
-    fun goForward(tabId: String): Boolean {
-        val wv = webViews[tabId] ?: return false
-        return if (wv.canGoForward()) {
-            wv.goForward()
-            true
-        } else false
-    }
+    fun goForward(tabId: String): Boolean = goBy(tabId, 1)
 
     fun goToHistoryIndex(tabId: String, steps: Int) {
-        val wv = webViews[tabId] ?: return
-        if (wv.canGoBackOrForward(steps)) {
-            wv.goBackOrForward(steps)
+        goBy(tabId, steps)
+    }
+
+    private fun goBy(tabId: String, steps: Int): Boolean {
+        val wv = webViews[tabId] ?: return false
+        if (!wv.canGoBackOrForward(steps)) return false
+        // The name has to be right before the move: changing it midway reloads the page being left
+        val list = wv.copyBackForwardList()
+        val target = list.getItemAtIndex(list.currentIndex + steps)?.url
+        if (target != null && tabId !in popupOpeners) {
+            val desktop = callbacks.getDesktopForHost(
+                BrowserUtils.extractHost(target), wv.settings.userAgentString == DESKTOP_USER_AGENT
+            )
+            changeUserAgent(wv, userAgentFor(target, desktop))
         }
+        wv.goBackOrForward(steps)
+        return true
     }
 
     fun setZoom(tabId: String, percent: Int) {

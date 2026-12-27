@@ -9,6 +9,7 @@ import dev.liquiddroid.portable.runeSource
 import com.ios.safari.ui.components.backdropSource
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.offset
 import com.ios.safari.data.TabItem
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
@@ -239,7 +240,6 @@ fun SafariBrowserApp(
                 controller.isDistractionMode -> controller.exitDistractionControl()
                 controller.showTabOverview -> controller.showTabOverview = false
                 controller.readerArticle != null -> controller.exitReaderMode()
-                !activeTab.isStartPage && controller.webViewManager.goBack(activeTab.id) -> Unit
                 !activeTab.isStartPage -> controller.goBack()
                 else -> Unit
             }
@@ -258,6 +258,10 @@ fun SafariBrowserApp(
             else -> 82.dp + navBarBottom
         }
         val webBackdrop = dev.liquiddroid.portable.rememberRuneBackdrop()
+        LaunchedEffect(webBackdrop) {
+            androidx.compose.runtime.snapshotFlow { controller.webViewManager.pageMoving }
+                .collect { webBackdrop.paused = it }
+        }
         // Only the web page is recorded, and every piece of glass sits beside it, never inside:
         // glass drawn into its own source crashes with "Recording currently in progress".
         val glassSource = if (!activeTab.isStartPage && !activeTab.isReaderMode && settings.glassBlurEnabled && android.os.Build.VERSION.SDK_INT >= 31) {
@@ -415,21 +419,25 @@ fun SafariBrowserApp(
             } else {
                 // Keep live WebView mounted edge-to-edge under translucent Safari Liquid Glass chrome
                 // NEVER pass WebView to LocalComposeBlurSourceView (prevents Chromium GPU flashing!)
+                // The page ends above the bars, so a site's own bottom bar or player controls stay tappable
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val imeBottom = with(density) { WindowInsets.ime.getBottom(this).toDp() }
+                val barsBottom = com.ios.safari.ui.components.webBottomInset(layoutMode, controller.isBarCompacted, navBarBottom)
+                val webBottom = if (imeBottom > barsBottom) imeBottom else barsBottom
                 androidx.compose.runtime.key(activeTab.id) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .runeSource(webBackdrop)
-                            .background(colors.background)
+                            .background(pageColor ?: colors.background)
                             .statusBarsPadding()
                             .let { if (isVerticalLayout) it.padding(start = railPad) else it }
+                            .padding(bottom = webBottom)
                     ) {
                         AndroidView(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(
-                                    top = if (isTopLayout && !controller.isBarCompacted) 60.dp else 0.dp
-                                ),
+                                .padding(top = if (isTopLayout && !controller.isBarCompacted) 60.dp else 0.dp),
                             factory = { ctx ->
                                 val wv = controller.webViewManager.getOrCreateWebView(
                                     tabId = activeTab.id,
@@ -439,7 +447,10 @@ fun SafariBrowserApp(
                                 (wv.parent as? ViewGroup)?.removeView(wv)
                                 // about:blank is a window a page opened; loading over it would cut it off from that page
                                 if (wv.url.isNullOrBlank() && activeTab.url.isNotBlank() && activeTab.url != "about:blank") {
-                                    wv.loadUrl(activeTab.url)
+                                    val restored = controller.webViewManager.restoreHistory(
+                                        wv, activeTab.id, activeTab.url, activeTab.isDesktopMode
+                                    )
+                                    if (!restored || wv.url != activeTab.url) wv.loadUrl(activeTab.url)
                                 }
                                 android.widget.FrameLayout(ctx).also { holder ->
                                     holder.addView(wv, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -452,7 +463,7 @@ fun SafariBrowserApp(
                                 webView = web,
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
-                                    .padding(top = if (isTopLayout) 66.dp else 8.dp, bottom = bottomChromePad)
+                                    .padding(top = if (isTopLayout) 66.dp else 8.dp, bottom = 8.dp)
                             )
                         }
                     }
@@ -541,7 +552,8 @@ fun SafariBrowserApp(
                         layoutMode = layoutMode,
                         progress = liveState?.progress ?: 0f,
                         isLoading = liveState?.isLoading ?: false,
-                        canGoBack = liveState?.canGoBack ?: false,
+                        // With no earlier page, Back still leads to the opening tab or the Start Page
+                        canGoBack = !activeTab.isStartPage,
                         canGoForward = liveState?.canGoForward ?: false,
                         isCompacted = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage,
                         blockedOnPageCount = liveState?.trackersBlocked ?: 0,

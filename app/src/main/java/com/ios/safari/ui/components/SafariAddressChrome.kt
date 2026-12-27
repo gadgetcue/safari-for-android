@@ -749,7 +749,8 @@ fun SafariOmniboxOverlay(
 
             val qLower = typed.trim().lowercase()
             val answer = remember(typed) { QuickAnswer.of(typed) }
-            // The best match by address, which Go opens, as Safari's Top Hit does
+            // The best match by address, offered as a row to tap. Go always loads what was typed,
+            // so a new search never turns into a site visited before
             val topHit = remember(qLower, history, bookmarks) {
                 if (qLower.length < 2 || ' ' in qLower) null
                 else (history.map { it.url } + bookmarks.map { it.url })
@@ -765,7 +766,7 @@ fun SafariOmniboxOverlay(
                 if (qLower.length >= 2 && currentUrl.isNotEmpty()) onCountOnPage(qLower) { onPage = it }
             }
             val favorites = remember(bookmarks) { bookmarks.filter { it.isFavorite } }
-            val submitTyped = { onSubmit(topHit?.second ?: query) }
+            val submitTyped = { onSubmit(query) }
             val matchingTabs = remember(query, openTabs) {
                 if (qLower.isEmpty()) emptyList()
                 else openTabs.filter { !it.isStartPage && (it.title.lowercase().contains(qLower) || it.url.lowercase().contains(qLower)) }.take(2)
@@ -1131,4 +1132,13 @@ fun DistractionControlBar(
             )
         }
     }
+}
+
+/** How much of the bottom of the screen the bars cover, which the web page therefore leaves free. */
+fun webBottomInset(layoutMode: String, compacted: Boolean, navBar: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp = when {
+    layoutMode == "top" -> if (compacted) navBar else navBar + 68.dp
+    // The small capsule, which sits over the gesture bar and above three-button navigation
+    compacted -> (if (navBar > 32.dp) navBar + 2.dp else if (navBar < 12.dp) navBar else 12.dp) + 32.dp
+    layoutMode == "bottom" -> navBar + 122.dp
+    else -> navBar + 62.dp
 }

@@ -60,7 +60,9 @@ data class TabItem(
     val isReaderMode: Boolean = false,
     val lastAccessed: Long = System.currentTimeMillis(),
     val createdAt: Long = System.currentTimeMillis(),
-    val themeColorHex: String? = null
+    val themeColorHex: String? = null,
+    /** The tab whose link opened this one; Back returns there once this tab has no earlier page. */
+    val openerTabId: String? = null
 ) {
     val isStartPage: Boolean get() = url.isBlank() || url == START_PAGE_URL
     companion object {

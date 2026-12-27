@@ -507,8 +507,9 @@ fun IosSegmentedControl(
             .background(if (colors.isDark) Color(0xFF2C2C30) else Color(0x1E767680), CircleShape)
             .liquidTabGestures(tabs, onSelected)
     ) {
-        if (items.isNotEmpty()) LiquidTabLens(tabs, resting = if (colors.isDark) Color(0xFF636368) else Color.White)
-        Row(modifier = Modifier.fillMaxSize().padding(3.dp)) {
+        val labels = rememberLensSource()
+        if (items.isNotEmpty()) LiquidTabLens(tabs, resting = if (colors.isDark) Color(0xFF636368) else Color.White, behind = labels)
+        Row(modifier = Modifier.fillMaxSize().lensSource(labels).padding(3.dp)) {
             items.forEachIndexed { idx, label ->
                 Box(
                     modifier = Modifier

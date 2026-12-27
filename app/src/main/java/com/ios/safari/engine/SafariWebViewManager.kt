@@ -1,5 +1,8 @@
 package com.ios.safari.engine
 
+import android.webkit.RenderProcessGoneDetail
+import android.view.ViewGroup
+import android.os.SystemClock
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
@@ -120,6 +123,41 @@ class SafariWebViewManager(
     private val tabUrls = ConcurrentHashMap<String, String>()
     private val tabTrackerCounts = ConcurrentHashMap<String, Int>()
     private val sslErrors = mutableMapOf<String, Boolean>()
+    /** The address each tab is loading or showing as its page, to tell a bad page certificate from a bad image's. */
+    private val mainFrameUrls = ConcurrentHashMap<String, String>()
+
+    /** Counts the times a tab's page had to be rebuilt, so the screen puts the new one on show. */
+    val rendererRestarts = mutableStateMapOf<String, Int>()
+    private val lastRendererLoss = HashMap<String, Long>()
+    private val crashLooping = HashSet<String>()
+
+    /** True once for a tab whose page keeps taking the renderer down, so it is not loaded straight back. */
+    fun takeCrashLoop(tabId: String): Boolean = crashLooping.remove(tabId)
+
+    /**
+     * The process drawing pages crashed, or Android took it back for memory. Its WebViews are dead and
+     * the app is closed with them unless each one is dropped here. The tab loads again when it is shown.
+     */
+    private fun dropDeadWebView(tabId: String, view: WebView) {
+        val current = webViews[tabId] === view
+        if (current) {
+            // Before the view goes, as leaving full screen answers back to it
+            callbacks.onHideFullscreenVideo()
+            webViews.remove(tabId)
+        }
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.destroy()
+        if (!current) return
+        popupOpeners.remove(tabId)
+        youTubeShields.remove(tabId)
+        tabTrackerCounts.remove(tabId)
+        sslErrors.remove(tabId)
+        liveStates.remove(tabId)
+        val now = SystemClock.elapsedRealtime()
+        val before = lastRendererLoss.put(tabId, now)
+        if (before != null && now - before < CRASH_LOOP_MS) crashLooping.add(tabId)
+        rendererRestarts[tabId] = (rendererRestarts[tabId] ?: 0) + 1
+    }
 
     val liveStates = mutableStateMapOf<String, TabLiveState>()
     val thumbnails = mutableStateMapOf<String, Bitmap>()
@@ -129,6 +167,7 @@ class SafariWebViewManager(
 
     companion object {
         private const val PRIVATE_PROFILE = "safari_private"
+        private const val CRASH_LOOP_MS = 30_000L
         const val MOBILE_USER_AGENT =
             "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1"
         const val DESKTOP_USER_AGENT =
@@ -452,11 +491,17 @@ class SafariWebViewManager(
         })
 
         webView.webViewClient = object : WebViewClient() {
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                view?.let { dropDeadWebView(tabId, it) }
+                return true
+            }
+
             override fun shouldInterceptRequest(
                 view: WebView?,
                 request: WebResourceRequest?
             ): WebResourceResponse? {
                 val reqUrl = request?.url?.toString() ?: return null
+                if (request.isForMainFrame) mainFrameUrls[tabId] = reqUrl
                 val settings = callbacks.getSettings()
                 val customBlocks = callbacks.getCustomBlockedDomains()
                 if (!request.isForMainFrame && (settings.contentBlockerEnabled || settings.preventCrossSiteTracking || settings.blockCookieBanners || customBlocks.isNotEmpty())) {
@@ -491,6 +536,8 @@ class SafariWebViewManager(
             ): Boolean {
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase() ?: return false
+                // A redirect is only reported here, not to shouldInterceptRequest
+                if (request.isForMainFrame) mainFrameUrls[tabId] = uri.toString()
                 if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob") {
                     if (tabId !in popupOpeners && scheme.startsWith("http") && request.isForMainFrame && view != null && request.method == "GET" &&
                         callbacks.getSettings().preventCrossSiteTracking && !isAllowlisted(BrowserUtils.extractHost(uri.toString()))
@@ -547,6 +594,7 @@ class SafariWebViewManager(
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 val safeUrl = url.orEmpty()
                 tabUrls[tabId] = safeUrl
+                mainFrameUrls[tabId] = safeUrl
                 forgetBottomBarOnNewSite(tabId, safeUrl)
                 tabTrackerCounts[tabId] = 0
                 sslErrors[tabId] = false
@@ -647,6 +695,13 @@ class SafariWebViewManager(
                 handler: SslErrorHandler?,
                 error: SslError?
             ) {
+                // Something inside the page with a bad certificate is just left out, as Safari does.
+                // Only the page itself is worth asking about.
+                val main = mainFrameUrls[tabId]
+                if (main != null && !BrowserUtils.isSameAddress(error?.url.orEmpty(), main)) {
+                    handler?.cancel()
+                    return
+                }
                 sslErrors[tabId] = true
                 val host = BrowserUtils.extractHost(error?.url.orEmpty())
                 callbacks.onShowJsDialog(
@@ -1238,6 +1293,10 @@ class SafariWebViewManager(
         bottomBarColors.remove(tabId)
         tabTrackerCounts.remove(tabId)
         sslErrors.remove(tabId)
+        mainFrameUrls.remove(tabId)
+        rendererRestarts.remove(tabId)
+        lastRendererLoss.remove(tabId)
+        crashLooping.remove(tabId)
         liveStates.remove(tabId)
         thumbnails.remove(tabId)
         faviconsByTab.remove(tabId)

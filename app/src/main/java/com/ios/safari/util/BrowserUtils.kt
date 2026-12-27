@@ -24,6 +24,11 @@ import java.util.Locale
 
 object BrowserUtils {
 
+    /** Whether two addresses ask a server for the same thing. */
+    fun isSameAddress(a: String, b: String): Boolean =
+        a.substringBefore('#').trimEnd('/').equals(b.substringBefore('#').trimEnd('/'), ignoreCase = true)
+
+
     private val urlPattern = Regex(
         "^(https?://)?([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(:\\d+)?([/?#].*)?$|^localhost(:\\d+)?(/.*)?$|^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/.*)?$"
     )

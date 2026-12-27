@@ -67,6 +67,10 @@ class SafariController(
     private val onToast: (String) -> Unit
 ) : SafariWebViewCallbacks {
 
+    private companion object {
+        const val RECORD_DELAY_MS = 600L
+    }
+
     private val store = SafariStore(context)
     val webViewManager = SafariWebViewManager(context, this)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -1178,6 +1182,8 @@ class SafariController(
     }
 
     fun clearHistory(cutoffMillis: Long, clearWebsiteData: Boolean = true) {
+        // So that records still waiting are cleared along with the rest
+        flushBlockedRecords()
         updateState { state ->
             state.copy(
                 history = SafariStore.filterHistoryAfterRemoval(state.history, cutoffMillis),
@@ -1534,11 +1540,20 @@ class SafariController(
 
     override fun onTrackerBlocked(tabId: String, pageHost: String, trackerHost: String, category: String) {
         if (persistedState.tabs.any { it.id == tabId && it.isPrivate }) return
-        updateState { state ->
-            state.copy(
-                privacyRecords = (state.privacyRecords + PrivacyRecord(pageHost, trackerHost, category)).takeLast(1200)
-            )
-        }
+        // An ad-heavy page blocks hundreds; recording each on its own redraws the whole screen every time
+        if (blockedRecords.isEmpty()) mainHandler.postDelayed(recordBlocked, RECORD_DELAY_MS)
+        blockedRecords.add(PrivacyRecord(pageHost, trackerHost, category))
+    }
+
+    private val blockedRecords = ArrayList<PrivacyRecord>()
+    private val recordBlocked = Runnable { flushBlockedRecords() }
+
+    private fun flushBlockedRecords() {
+        mainHandler.removeCallbacks(recordBlocked)
+        if (blockedRecords.isEmpty()) return
+        val added = blockedRecords.toList()
+        blockedRecords.clear()
+        updateState { state -> state.copy(privacyRecords = (state.privacyRecords + added).takeLast(1200)) }
     }
 
     private var scrollRun = 0
@@ -1646,6 +1661,7 @@ class SafariController(
             onExitFullscreen()
         }
         webViewManager.saveAllHistory()
+        flushBlockedRecords()
         store.flush()
     }
 
@@ -1656,6 +1672,7 @@ class SafariController(
         DownloadHub.removeListener(downloadListener)
         downloadExecutor.shutdown()
         webViewManager.destroyAll()
+        flushBlockedRecords()
         store.close()
     }
 }

@@ -114,17 +114,18 @@ object ContentBlocker {
         "/gtag/js", "/collect?v=", "/beacon.js"
     )
 
+    private val multiPartTlds = setOf(
+        "co.uk", "org.uk", "gov.uk", "ac.uk", "co.in", "net.in", "org.in", "gov.in", "ac.in", "com.au", "net.au", "org.au",
+        "co.jp", "co.kr", "co.nz", "co.za", "co.id", "co.il", "co.th", "com.br", "com.cn", "com.mx", "com.ar", "com.tr",
+        "com.sg", "com.hk", "com.tw", "com.pk", "com.bd", "com.ng", "com.ph", "com.my", "com.vn", "com.sa", "com.eg",
+        "com.ua", "com.co", "github.io"
+    )
+
     fun extractRootDomain(host: String): String {
         val clean = host.lowercase().trim().removePrefix("www.")
         val parts = clean.split('.').filter { it.isNotBlank() }
         if (parts.size <= 2 || parts.all { p -> p.all(Char::isDigit) }) return clean
         val lastTwo = "${parts[parts.size - 2]}.${parts.last()}"
-        val multiPartTlds = setOf(
-            "co.uk", "org.uk", "gov.uk", "ac.uk", "co.in", "net.in", "org.in", "gov.in", "ac.in", "com.au", "net.au", "org.au",
-            "co.jp", "co.kr", "co.nz", "co.za", "co.id", "co.il", "co.th", "com.br", "com.cn", "com.mx", "com.ar", "com.tr",
-            "com.sg", "com.hk", "com.tw", "com.pk", "com.bd", "com.ng", "com.ph", "com.my", "com.vn", "com.sa", "com.eg",
-            "com.ua", "com.co", "github.io"
-        )
         return if (lastTwo in multiPartTlds && parts.size >= 3) {
             "${parts[parts.size - 3]}.$lastTwo"
         } else {

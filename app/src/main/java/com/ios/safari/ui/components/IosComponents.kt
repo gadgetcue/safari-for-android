@@ -897,6 +897,12 @@ fun SafariWallpaperBackground(
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
+    val solid = if (isPrivate) null else ColorWallpaper.rgb(wallpaperId)
+    if (solid != null) {
+        // Exactly the colour picked, in light and dark mode alike
+        Box(modifier.fillMaxSize().background(Color(0xFF000000.toInt() or solid)))
+        return
+    }
     if (!isPrivate && PhotoWallpaper.isPhoto(wallpaperId)) {
         PhotoWallpaperBackground(wallpaperId, modifier)
         return

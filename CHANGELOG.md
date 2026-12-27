@@ -38,6 +38,40 @@ Pull to refresh and the page menu now move like Safari on iPhone.
 - The page rests under the turning spinner until it has loaded, then springs back
 - Letting go early springs the page back without reloading
 
+## 0.14.0
+
+Picture in Picture is now easy to reach, and the video player is rebuilt to look and move like Safari's.
+
+**Picture in Picture**
+- The page menu has a new **Picture in Picture** row: it takes the video on the page straight into a small floating window
+- A video that is playing with sound, full screen or inside the page as on YouTube, now floats by itself when you go to the Home Screen. Turn this off with **Settings > General > Start PiP Automatically**
+- The small window matches the shape of the video
+- Closing the small window pauses the video
+
+**A new video player, matched to Safari on iOS 27.3**
+- New layout: close and Picture in Picture at the top left, a volume slider at the top right, speed above the scrubber
+- Glass buttons light up and stretch when pressed, and play and pause morph into each other
+- Playback Speed pours out of its button as a drop of glass
+- While scrubbing, everything but the scrubber fades away
+- The screen turns to suit the video, so the rotate button is gone
+- Fixed the 10 second rewind and forward icons: the arrowheads now sit on the ends of their circles
+- The Picture in Picture window has skip back, play and skip forward
+
+**Good to know**
+- On Android the window floats over the Home Screen and other apps, not over Safari itself
+- A video embedded from another site can only use Picture in Picture from the full screen player
+- The glass in the player is drawn over the video and does not bend it
+- This release has been built and unit-tested, but not yet tried on a phone
+
+## 0.13.1
+
+**YouTube and similar sites**
+- The site's own bottom bar now follows the toolbar, as in Safari on iOS: it glides down as the toolbar shrinks on scroll and back up when it returns
+- The strip under the site's bar now takes the bar's colour
+
+**Scrolling**
+- A slow scroll now shrinks and expands the toolbar, not only a quick swipe
+
 ## 0.13.0
 
 This release adds Home Screen widgets in the style of iOS.

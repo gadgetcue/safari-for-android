@@ -123,7 +123,8 @@ fun FloatingPageMenuPopover(
     onHideToolbar: () -> Unit,
     onReportIssue: () -> Unit,
     onCustomize: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onPictureInPicture: () -> Unit = {}
 ) {
     val colors = SafariTheme.colors
     // The unfolded submenu, and the row unfolded inside it
@@ -284,6 +285,9 @@ fun FloatingPageMenuPopover(
                                         }
                                     }
                                 }
+                            }
+                            MenuAction.PIP -> if (android.os.Build.VERSION.SDK_INT >= 26 && !tab.isStartPage && !tab.isReaderMode) {
+                                PopoverRow(action.icon, action.label, modifier = d, onClick = run(onPictureInPicture))
                             }
                             MenuAction.PIN -> PopoverRow(action.icon, if (tab.isPinned) "Unpin Tab" else "Pin Tab", modifier = d, onClick = run(onTogglePin))
                             MenuAction.FAVORITE -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onQuickAddBookmark))

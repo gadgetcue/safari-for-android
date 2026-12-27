@@ -1161,3 +1161,9 @@ private fun SuggestionRow(text: String, typed: String, lit: Boolean, onClick: ()
         if (!lit) SafariGlyph(SafariIcon.ArrowDownLeftCircle, colors.tertiaryLabel, size = 19.dp, modifier = Modifier.clickable(onClick = onFill))
     }
 }
+
+/** The same once the toolbar has shrunk on scroll: the small capsule and no more. */
+fun compactBarInset(layoutMode: String, navBar: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp = when {
+    layoutMode == "top" -> navBar
+    else -> (if (navBar > 32.dp) navBar + 2.dp else if (navBar < 12.dp) navBar else 12.dp) + 32.dp
+}

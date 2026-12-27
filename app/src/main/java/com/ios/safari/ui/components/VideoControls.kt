@@ -1,5 +1,34 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import android.content.Context
+import android.media.AudioManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -52,7 +81,10 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 /** What the full screen player is doing, as the page reports it. */
-data class VideoState(val time: Float, val duration: Float, val paused: Boolean, val muted: Boolean, val rate: Float)
+data class VideoState(
+    val time: Float, val duration: Float, val paused: Boolean, val muted: Boolean, val rate: Float,
+    val width: Int = 0, val height: Int = 0
+)
 
 object VideoScripts {
     private const val FIND =
@@ -62,113 +94,242 @@ object VideoScripts {
     /** Null when the video is in a frame from another site, which only its own controls can reach. */
     const val STATE = "(function(){$FIND if(!v)return null;" +
         "if(v.controls){v.controls=false;v.dataset.safariControls='1';}" +
-        "return JSON.stringify({t:v.currentTime,d:isFinite(v.duration)?v.duration:0,p:v.paused,m:v.muted,r:v.playbackRate});})()"
+        "return JSON.stringify({t:v.currentTime,d:isFinite(v.duration)?v.duration:0,p:v.paused,m:v.muted,r:v.playbackRate,w:v.videoWidth,h:v.videoHeight});})()"
 
     const val RESTORE = "(function(){var v=document.querySelector('video[data-safari-controls]');" +
         "if(v){v.controls=true;delete v.dataset.safariControls;}})()"
+
+    /**
+     * Covers the page so that the next tap puts its video full screen: a page only lets a tap do that.
+     * Picks a playing video first, then the largest. Returns false when the page has none of its own.
+     */
+    const val FULLSCREEN_ON_TAP = "(function(){" +
+        "function area(v){var r=v.getBoundingClientRect();return r.width*r.height;}" +
+        "var all=Array.prototype.filter.call(document.querySelectorAll('video'),function(v){return v.readyState>0&&area(v)>0;});" +
+        "all.sort(function(a,b){return (a.paused-b.paused)||(area(b)-area(a));});" +
+        "var v=all[0];if(!v)return false;" +
+        "var o=document.createElement('div');o.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647';" +
+        "['touchstart','touchend','pointerdown','pointerup','mousedown','mouseup'].forEach(function(n){o.addEventListener(n,function(e){e.stopPropagation();});});" +
+        "o.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();o.remove();" +
+        "var ask=v.requestFullscreen||v.webkitRequestFullscreen;var p=ask&&ask.call(v);if(p&&p.catch)p.catch(function(){});" +
+        "var q=v.play();if(q&&q.catch)q.catch(function(){});});" +
+        "document.documentElement.appendChild(o);setTimeout(function(){o.remove();},1500);return true;})()"
+
+    /**
+     * The size of a video that is playing with sound in the page, as "1280x720", or nothing. Such a video
+     * carries on in Picture in Picture when you leave the browser, full screen or not.
+     */
+    const val PLAYING = "(function(){var v=Array.prototype.filter.call(document.querySelectorAll('video'),function(v){" +
+        "return !v.paused&&!v.ended&&!v.muted&&v.readyState>2&&v.videoWidth>0&&v.getBoundingClientRect().width>120;})[0];" +
+        "return v?v.videoWidth+'x'+v.videoHeight:'';})()"
+
+    fun playingSize(result: String?): Pair<Int, Int>? {
+        val match = Regex("(\\d+)x(\\d+)").find(result ?: return null) ?: return null
+        val (width, height) = match.destructured
+        return (width.toIntOrNull() ?: return null) to (height.toIntOrNull() ?: return null)
+    }
+
+    /** Width to height of the Picture in Picture window, in thousandths, within what Android accepts. */
+    fun pipRatio(width: Int, height: Int): Int? =
+        if (width <= 0 || height <= 0) null else (width * 1000L / height).toInt().coerceIn(420, 2380)
 
     fun command(action: String) = "(function(){$FIND if(!v)return;$action})()"
 
     fun parse(result: String?): VideoState? = runCatching {
         val text = org.json.JSONTokener(result ?: return null).nextValue() as? String ?: return null
         val o = JSONObject(text)
-        VideoState(o.getDouble("t").toFloat(), o.getDouble("d").toFloat(), o.getBoolean("p"), o.getBoolean("m"), o.getDouble("r").toFloat())
+        VideoState(o.getDouble("t").toFloat(), o.getDouble("d").toFloat(), o.getBoolean("p"), o.getBoolean("m"), o.getDouble("r").toFloat(), o.optInt("w"), o.optInt("h"))
     }.getOrNull()
 
     fun clock(seconds: Float): String {
         val s = seconds.toInt().coerceAtLeast(0)
         val h = s / 3600
-        val rest = "%02d".format(s % 60)
-        return if (h > 0) "$h:%02d:$rest".format(s / 60 % 60) else "${s / 60}:$rest"
+        val rest = "%02d:%02d".format(s / 60 % 60, s % 60)
+        return if (h > 0) "$h:$rest" else rest
     }
 }
 
-private val Glass = Color(0x66202024)
-private val Speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f)
+// Measured from Safari's player on iOS 27.3, in points
+private val Speeds = listOf(2f, 1.5f, 1.25f, 1f, 0.5f)
+private val Button = 42.dp
+private val SkipButton = 60.dp
+private val PlayButton = 86.dp
+private val BarHeight = 40.dp
+private val MenuWidth = 232.dp
+private val MenuHeight = 230.dp
+private val Lit = Color(0xFFFFF8EA)
+
+/** How far a press has lit and swollen a piece of glass, from 0 to 1. A quick tap still shows in full. */
+@Composable
+private fun pressGlow(source: MutableInteractionSource): Float {
+    val glow = remember { Animatable(0f) }
+    LaunchedEffect(source) {
+        var rising: Job? = null
+        source.interactions.collect {
+            if (it is PressInteraction.Press) {
+                rising = launch { glow.animateTo(1f, tween(80)) }
+            } else if (it is PressInteraction.Release || it is PressInteraction.Cancel) {
+                val up = rising
+                launch {
+                    up?.join()
+                    glow.animateTo(0f, tween(320))
+                }
+            }
+        }
+    }
+    return glow.value
+}
+
+/**
+ * Clear glass over the video: a faint body, a bright rim where light catches the top and bottom edges,
+ * and a warm light that fills it while touched. The video itself can't be sampled, so it isn't bent.
+ */
+private fun Modifier.videoGlass(shape: Shape, glow: Float = 0f): Modifier = this
+    .clip(shape)
+    .background(Color(0x1FFFFFFF))
+    .background(Brush.verticalGradient(0f to Color(0x1AFFFFFF), 0.35f to Color.Transparent, 0.75f to Color(0x0F000000), 1f to Color(0x14FFFFFF)))
+    .background(Lit.copy(alpha = 0.62f * glow))
+    .border(
+        1.dp,
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.55f), 0.3f to Color.White.copy(alpha = 0.12f),
+            0.7f to Color.White.copy(alpha = 0.08f), 1f to Color.White.copy(alpha = 0.42f)
+        ),
+        shape
+    )
 
 @Composable
-private fun RoundButton(size: Dp, onClick: () -> Unit, icon: DrawScope.() -> Unit) {
+private fun GlassButton(size: Dp, onClick: () -> Unit, modifier: Modifier = Modifier, grow: Float = 0.2f, content: @Composable () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val swell by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = 420f), label = "swell")
+    val glow = pressGlow(source)
     Box(
-        Modifier.liquidPress(grow = 1.12f).size(size).clip(CircleShape).background(Glass).clickable(onClick = onClick),
+        modifier
+            .size(size)
+            // It stretches a little wider than tall, as liquid does
+            .graphicsLayer { scaleX = 1f + grow * 1.15f * swell; scaleY = 1f + grow * 0.85f * swell }
+            .videoGlass(CircleShape, glow)
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Canvas(Modifier.size(size * 0.46f), onDraw = icon) }
+    ) { content() }
 }
 
-private fun DrawScope.play() = drawPath(Path().apply {
-    moveTo(size.width * 0.16f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * 0.16f, size.height); close()
-}, Color.White)
+@Composable
+private fun Icon(size: Dp, draw: DrawScope.() -> Unit) = Canvas(Modifier.size(size), onDraw = draw)
+
+private fun DrawScope.play() {
+    val path = Path().apply {
+        moveTo(size.width * 0.2f, size.height * 0.08f)
+        lineTo(size.width * 0.94f, size.height / 2)
+        lineTo(size.width * 0.2f, size.height * 0.92f)
+        close()
+    }
+    drawPath(path, Color.White)
+    // Rounds the corners off
+    drawPath(path, Color.White, style = Stroke(size.width * 0.12f, join = StrokeJoin.Round))
+}
 
 private fun DrawScope.pause() {
-    val bar = Size(size.width * 0.26f, size.height * 0.92f)
-    listOf(0.16f, 0.58f).forEach { drawRoundRect(Color.White, Offset(size.width * it, size.height * 0.04f), bar, CornerRadius(bar.width * 0.3f)) }
+    val bar = Size(size.width * 0.28f, size.height)
+    listOf(0.13f, 0.59f).forEach { drawRoundRect(Color.White, Offset(size.width * it, 0f), bar, CornerRadius(bar.width * 0.22f)) }
 }
 
-/** The circular arrow of the 10 second skips. */
+/** The circular arrow of the 10 second skips: it ends at the top, and the arrowhead carries on from there. */
 private fun DrawScope.skip(forward: Boolean) {
-    val stroke = Stroke(size.width * 0.09f, cap = StrokeCap.Round)
-    drawArc(Color.White, if (forward) -60f else -120f, if (forward) 300f else -300f, false, style = stroke)
-    val tipX = if (forward) size.width * 0.75f else size.width * 0.25f
+    val stroke = Stroke(size.width * 0.095f, cap = StrokeCap.Round)
+    drawArc(Color.White, if (forward) -30f else 210f, if (forward) 300f else -300f, false, style = stroke)
     val way = if (forward) 1f else -1f
+    val base = size.width * (0.5f - way * 0.03f)
     drawPath(Path().apply {
-        moveTo(tipX + way * size.width * 0.16f, size.height * 0.07f)
-        lineTo(tipX - way * size.width * 0.1f, -size.height * 0.1f)
-        lineTo(tipX - way * size.width * 0.1f, size.height * 0.24f)
+        moveTo(base + way * size.width * 0.23f, 0f)
+        lineTo(base, -size.height * 0.16f)
+        lineTo(base, size.height * 0.16f)
         close()
     }, Color.White)
 }
 
 private fun DrawScope.close() {
     val w = size.width * 0.11f
-    drawLine(Color.White, Offset(size.width * 0.15f, size.height * 0.15f), Offset(size.width * 0.85f, size.height * 0.85f), w, StrokeCap.Round)
-    drawLine(Color.White, Offset(size.width * 0.85f, size.height * 0.15f), Offset(size.width * 0.15f, size.height * 0.85f), w, StrokeCap.Round)
+    drawLine(Color.White, Offset(size.width * 0.1f, size.height * 0.1f), Offset(size.width * 0.9f, size.height * 0.9f), w, StrokeCap.Round)
+    drawLine(Color.White, Offset(size.width * 0.9f, size.height * 0.1f), Offset(size.width * 0.1f, size.height * 0.9f), w, StrokeCap.Round)
 }
 
+/** A screen with a small window in its corner and an arrow pointing into it. */
 private fun DrawScope.pip() {
-    drawRoundRect(Color.White, Offset(0f, size.height * 0.12f), Size(size.width, size.height * 0.76f), CornerRadius(size.width * 0.14f), style = Stroke(size.width * 0.09f))
-    drawRoundRect(Color.White, Offset(size.width * 0.48f, size.height * 0.47f), Size(size.width * 0.38f, size.height * 0.28f), CornerRadius(size.width * 0.06f))
+    val w = size.width
+    val line = Stroke(w * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    drawPath(Path().apply {
+        moveTo(w * 0.36f, w * 0.82f)
+        lineTo(w * 0.16f, w * 0.82f)
+        quadraticTo(w * 0.04f, w * 0.82f, w * 0.04f, w * 0.7f)
+        lineTo(w * 0.04f, w * 0.24f)
+        quadraticTo(w * 0.04f, w * 0.12f, w * 0.16f, w * 0.12f)
+        lineTo(w * 0.72f, w * 0.12f)
+        quadraticTo(w * 0.84f, w * 0.12f, w * 0.84f, w * 0.24f)
+        lineTo(w * 0.84f, w * 0.34f)
+    }, Color.White, style = line)
+    drawRoundRect(Color.White, Offset(w * 0.46f, w * 0.48f), Size(w * 0.54f, w * 0.42f), CornerRadius(w * 0.09f))
+    drawLine(Color.White, Offset(w * 0.21f, w * 0.29f), Offset(w * 0.4f, w * 0.48f), line.width, StrokeCap.Round)
+    drawPath(Path().apply { moveTo(w * 0.42f, w * 0.33f); lineTo(w * 0.42f, w * 0.5f); lineTo(w * 0.25f, w * 0.5f) }, Color.White, style = line)
 }
 
-private fun DrawScope.speaker(muted: Boolean) {
+/** The dial on the playback speed button. */
+private fun DrawScope.gauge() {
+    val w = size.width
+    drawCircle(Color.White, w * 0.45f, style = Stroke(w * 0.085f))
+    for (i in 0..6) {
+        val a = Math.toRadians(150.0 + i * 40.0)
+        drawCircle(Color.White, w * 0.035f, Offset(center.x + w * 0.28f * cos(a).toFloat(), center.y + w * 0.28f * sin(a).toFloat()))
+    }
+    drawLine(Color.White, center, Offset(w * 0.33f, w * 0.31f), w * 0.085f, StrokeCap.Round)
+    drawCircle(Color.White, w * 0.08f)
+}
+
+/** A speaker whose three waves light up with the volume. */
+private fun DrawScope.speaker(level: Float) {
+    val w = size.width
+    val h = size.height
     drawPath(Path().apply {
-        moveTo(0f, size.height * 0.34f); lineTo(size.width * 0.22f, size.height * 0.34f); lineTo(size.width * 0.5f, size.height * 0.08f)
-        lineTo(size.width * 0.5f, size.height * 0.92f); lineTo(size.width * 0.22f, size.height * 0.66f); lineTo(0f, size.height * 0.66f); close()
+        moveTo(0f, h * 0.34f); lineTo(w * 0.16f, h * 0.34f); lineTo(w * 0.38f, h * 0.12f)
+        lineTo(w * 0.38f, h * 0.88f); lineTo(w * 0.16f, h * 0.66f); lineTo(0f, h * 0.66f); close()
     }, Color.White)
-    val w = size.width * 0.09f
-    if (muted) {
-        drawLine(Color.White, Offset(size.width * 0.65f, size.height * 0.34f), Offset(size.width, size.height * 0.66f), w, StrokeCap.Round)
-        drawLine(Color.White, Offset(size.width, size.height * 0.34f), Offset(size.width * 0.65f, size.height * 0.66f), w, StrokeCap.Round)
-    } else {
-        listOf(0.2f, 0.4f).forEach {
-            drawArc(Color.White, -45f, 90f, false, Offset(size.width * (0.55f - it), size.height * (0.5f - it)), Size(size.width * it * 2, size.height * it * 2), style = Stroke(w, cap = StrokeCap.Round))
-        }
+    for (i in 0..2) {
+        val r = w * (0.17f + 0.2f * i)
+        drawArc(
+            Color.White.copy(alpha = if (level > i / 3f + 0.001f) 1f else 0.35f), -44f, 88f, false,
+            Offset(w * 0.36f - r, h / 2 - r), Size(r * 2, r * 2), style = Stroke(w * 0.07f, cap = StrokeCap.Round)
+        )
     }
 }
 
-private fun DrawScope.rotate() {
-    val stroke = Stroke(size.width * 0.09f, cap = StrokeCap.Round)
-    drawRoundRect(Color.White, Offset(size.width * 0.3f, size.height * 0.3f), Size(size.width * 0.4f, size.height * 0.4f), CornerRadius(size.width * 0.08f), style = stroke)
-    drawArc(Color.White, 200f, 110f, false, style = stroke)
-    drawArc(Color.White, 20f, 110f, false, style = stroke)
-}
-
-/** Safari's full screen video player: glass buttons, a scrubber, speed and Picture in Picture. */
+/** Safari's full screen video player: glass buttons, volume, a scrubber, speed and Picture in Picture. */
 @Composable
 fun VideoControls(
     evaluate: (String, (String?) -> Unit) -> Unit,
     onClose: () -> Unit,
     onPictureInPicture: () -> Unit,
-    onRotate: () -> Unit
+    onState: (VideoState?) -> Unit = {}
 ) {
+    val audio = LocalContext.current.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    val loudest = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
     var state by remember { mutableStateOf<VideoState?>(null) }
     var shown by remember { mutableStateOf(true) }
     var touched by remember { mutableIntStateOf(0) }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubTo by remember { mutableFloatStateOf(0f) }
     var speeds by remember { mutableStateOf(false) }
+    var turning by remember { mutableStateOf(false) }
+    var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / loudest) }
 
     LaunchedEffect(Unit) {
         while (true) {
-            evaluate(VideoScripts.STATE) { state = VideoScripts.parse(it) }
+            evaluate(VideoScripts.STATE) {
+                state = VideoScripts.parse(it)
+                onState(state)
+            }
+            // The side buttons change it too
+            if (!turning) volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / loudest
             delay(300)
         }
     }
@@ -178,99 +339,277 @@ fun VideoControls(
         touched++
         evaluate(VideoScripts.command(action)) {}
     }
-    LaunchedEffect(shown, touched, video.paused, scrubbing, speeds) {
-        if (shown && !video.paused && !scrubbing && !speeds) {
+    LaunchedEffect(shown, touched, video.paused, scrubbing, speeds, turning) {
+        if (shown && !video.paused && !scrubbing && !speeds && !turning) {
             delay(3200)
             shown = false
         }
     }
+    // While scrubbing only the scrubber stays
+    val others by animateFloatAsState(if (scrubbing) 0f else 1f, tween(150), label = "others")
 
     Box(
         Modifier.fillMaxSize().pointerInput(Unit) {
             // Tap shows or hides; double tap on a side skips
             detectTapGestures(
-                onTap = { shown = !shown; speeds = false },
+                onTap = { if (speeds) speeds = false else shown = !shown },
                 onDoubleTap = { at -> run("v.currentTime+=${if (at.x < size.width / 2) -10 else 10};") }
             )
         }
     ) {
-        AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxSize().background(Color(0x40000000)).safeDrawingPadding().padding(16.dp)) {
-                Row(Modifier.align(Alignment.TopStart), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    RoundButton(46.dp, onClose) { close() }
-                    RoundButton(46.dp, onPictureInPicture) { pip() }
-                    RoundButton(46.dp, onRotate) { rotate() }
-                }
-                Box(Modifier.align(Alignment.TopEnd)) {
-                    RoundButton(46.dp, { run("v.muted=!v.muted;") }) { speaker(video.muted) }
-                }
-                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(34.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(contentAlignment = Alignment.Center) {
-                        RoundButton(58.dp, { run("v.currentTime-=10;") }) { skip(false) }
-                        Text("10", color = Color.White, fontSize = 10.sp)
-                    }
-                    RoundButton(76.dp, { run("if(v.paused)v.play();else v.pause();") }) { if (video.paused) play() else pause() }
-                    Box(contentAlignment = Alignment.Center) {
-                        RoundButton(58.dp, { run("v.currentTime+=10;") }) { skip(true) }
-                        Text("10", color = Color.White, fontSize = 10.sp)
-                    }
-                }
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                    AnimatedVisibility(
-                        speeds,
-                        enter = fadeIn() + scaleIn(spring(dampingRatio = 0.65f), initialScale = 0.5f),
-                        exit = fadeOut() + scaleOut(targetScale = 0.7f)
+        AnimatedVisibility(shown, enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = others }.background(Color(0x66000000)))
+                Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 20.dp)) {
+                    Row(
+                        Modifier.align(Alignment.TopStart).graphicsLayer { alpha = others },
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(Modifier.padding(bottom = 8.dp).clip(CircleShape).background(Glass).padding(4.dp)) {
-                            Speeds.forEach { speed ->
-                                Text(
-                                    "${if (speed % 1f == 0f) speed.toInt() else speed}×",
-                                    color = if (video.rate == speed) Color.Black else Color.White,
-                                    modifier = Modifier.clip(CircleShape)
-                                        .background(if (video.rate == speed) Color.White else Color.Transparent)
-                                        .clickable { run("v.playbackRate=$speed;"); speeds = false }
-                                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
+                        GlassButton(Button, onClose) { Icon(15.dp) { close() } }
+                        GlassButton(Button, onPictureInPicture) { Icon(21.dp) { pip() } }
                     }
-                    Text(
-                        "${if (video.rate % 1f == 0f) video.rate.toInt() else video.rate}×",
-                        color = Color.White,
-                        modifier = Modifier.clip(CircleShape).background(Glass).clickable { speeds = !speeds; touched++ }
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    VolumeBar(
+                        level = if (video.muted) 0f else volume,
+                        modifier = Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = others },
+                        turning = turning,
+                        onTurn = { turning = it },
+                        onChange = { to ->
+                            volume = to
+                            audio.setStreamVolume(AudioManager.STREAM_MUSIC, (to * loudest).roundToInt(), 0)
+                            if (video.muted && to > 0f) run("v.muted=false;")
+                        },
+                        onSpeaker = { run("v.muted=!v.muted;") }
                     )
-                    Spacer(Modifier.height(10.dp))
-                    val length = video.duration.coerceAtLeast(0.01f)
-                    val at = if (scrubbing) scrubTo else video.time
-                    Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(Glass).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        // Dragging moves the video from where it is, and the bar thickens, as on iOS
-                        Canvas(
-                            Modifier.fillMaxWidth().height(24.dp).pointerInput(Unit) {
-                                detectHorizontalDragGestures(
-                                    onDragStart = { scrubbing = true; scrubTo = latest.time },
-                                    onDragEnd = { run("v.currentTime=$scrubTo;"); scrubbing = false },
-                                    onDragCancel = { scrubbing = false }
-                                ) { change, amount ->
-                                    change.consume()
-                                    val total = latest.duration.coerceAtLeast(0.01f)
-                                    scrubTo = (scrubTo + amount / size.width * total).coerceIn(0f, total)
-                                }
-                            }
-                        ) {
-                            val thick = (if (scrubbing) 12.dp else 6.dp).toPx()
-                            val top = Offset(0f, (size.height - thick) / 2)
-                            val round = CornerRadius(thick / 2)
-                            drawRoundRect(Color(0x55FFFFFF), top, Size(size.width, thick), round)
-                            drawRoundRect(Color.White, top, Size(size.width * (at / length).coerceIn(0f, 1f), thick), round)
+                    Row(
+                        Modifier.align(Alignment.Center).graphicsLayer { alpha = others },
+                        horizontalArrangement = Arrangement.spacedBy(62.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SkipControl(false) { run("v.currentTime-=10;") }
+                        GlassButton(PlayButton, { run("if(v.paused)v.play();else v.pause();") }, grow = 0.16f) {
+                            AnimatedContent(
+                                video.paused,
+                                transitionSpec = {
+                                    (fadeIn(tween(130, delayMillis = 90)) + scaleIn(spring(dampingRatio = 0.6f, stiffness = 500f), initialScale = 0.25f)) togetherWith
+                                        (fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.25f))
+                                },
+                                label = "playPause"
+                            ) { paused -> Icon(34.dp) { if (paused) play() else pause() } }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(VideoScripts.clock(at), color = Color.White, fontSize = 12.sp)
-                            Text(if (video.duration > 0f) "-" + VideoScripts.clock(video.duration - at) else "LIVE", color = Color.White, fontSize = 12.sp)
-                        }
+                        SkipControl(true) { run("v.currentTime+=10;") }
                     }
+                    // The menu takes the button's place while it is open
+                    if (!speeds) {
+                        GlassButton(
+                            Button, { speeds = true; touched++ },
+                            Modifier.align(Alignment.BottomEnd).padding(bottom = BarHeight + 12.dp).size(Button)
+                                .graphicsLayer { alpha = others }
+                        ) { Icon(19.dp) { gauge() } }
+                    }
+                    Scrubber(
+                        time = if (scrubbing) scrubTo else video.time,
+                        duration = video.duration,
+                        scrubbing = scrubbing,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        onStart = { scrubbing = true; scrubTo = latest.time },
+                        onMove = { fraction ->
+                            val total = latest.duration.coerceAtLeast(0.01f)
+                            scrubTo = (scrubTo + fraction * total).coerceIn(0f, total)
+                        },
+                        onEnd = { seek ->
+                            if (seek) run("v.currentTime=$scrubTo;")
+                            scrubbing = false
+                        }
+                    )
+                    SpeedMenu(
+                        open = speeds,
+                        rate = video.rate,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = BarHeight + 6.dp),
+                        onPick = { run("v.playbackRate=$it;"); speeds = false }
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SkipControl(forward: Boolean, onClick: () -> Unit) {
+    GlassButton(SkipButton, onClick) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(27.dp) { skip(forward) }
+            Text("10", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun VolumeBar(
+    level: Float,
+    modifier: Modifier,
+    turning: Boolean,
+    onTurn: (Boolean) -> Unit,
+    onChange: (Float) -> Unit,
+    onSpeaker: () -> Unit
+) {
+    val latest by rememberUpdatedState(level)
+    val change by rememberUpdatedState(onChange)
+    val turn by rememberUpdatedState(onTurn)
+    val lift by animateFloatAsState(if (turning) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 420f), label = "volume")
+    Row(
+        modifier
+            .width(189.dp).height(Button)
+            .graphicsLayer { scaleX = 1f + 0.06f * lift; scaleY = 1f + 0.08f * lift }
+            .videoGlass(CircleShape, 0.3f * lift.coerceIn(0f, 1f))
+            .pointerInput(Unit) { detectTapGestures { } }
+            .pointerInput(Unit) {
+                var at = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { at = latest; turn(true) },
+                    onDragEnd = { turn(false) },
+                    onDragCancel = { turn(false) }
+                ) { touch, amount ->
+                    touch.consume()
+                    at = (at + amount / 130.dp.toPx()).coerceIn(0f, 1f)
+                    change(at)
+                }
+            }
+            .padding(start = 13.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Canvas(Modifier.weight(1f).height(8.dp)) { track(level) }
+        Box(
+            Modifier.padding(start = 6.dp).size(30.dp).clickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onSpeaker
+            ),
+            contentAlignment = Alignment.Center
+        ) { Icon(20.dp) { speaker(level) } }
+    }
+}
+
+private fun DrawScope.track(fraction: Float) {
+    val round = CornerRadius(size.height / 2)
+    drawRoundRect(Color(0x55FFFFFF), size = size, cornerRadius = round)
+    clipRect(right = size.width * fraction.coerceIn(0f, 1f)) { drawRoundRect(Color(0xF2FFFFFF), size = size, cornerRadius = round) }
+}
+
+@Composable
+private fun Scrubber(
+    time: Float,
+    duration: Float,
+    scrubbing: Boolean,
+    modifier: Modifier,
+    onStart: () -> Unit,
+    onMove: (Float) -> Unit,
+    onEnd: (seek: Boolean) -> Unit
+) {
+    val start by rememberUpdatedState(onStart)
+    val move by rememberUpdatedState(onMove)
+    val end by rememberUpdatedState(onEnd)
+    val lift by animateFloatAsState(if (scrubbing) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "scrub")
+    val label = Color.White.copy(alpha = if (scrubbing) 1f else 0.6f)
+    Row(
+        modifier
+            .fillMaxWidth().height(BarHeight)
+            .graphicsLayer { scaleX = 1f + 0.012f * lift; scaleY = 1f + 0.05f * lift }
+            .videoGlass(CircleShape, 0.45f * lift.coerceIn(0f, 1f))
+            .pointerInput(Unit) { detectTapGestures { } }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { start() },
+                    onDragEnd = { end(true) },
+                    onDragCancel = { end(false) }
+                ) { touch, amount ->
+                    touch.consume()
+                    move(amount / size.width)
+                }
+            }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(VideoScripts.clock(time), color = label, fontSize = 12.sp)
+        Canvas(Modifier.weight(1f).height(6.dp)) { track(time / duration.coerceAtLeast(0.01f)) }
+        Text(if (duration > 0f) "\u2212" + VideoScripts.clock(duration - time) else "LIVE", color = label, fontSize = 12.sp)
+    }
+}
+
+/**
+ * Playback Speed, poured out of its button as one drop of glass: the drop swells and rounds out into
+ * the menu, still tied to the button by its tail, and runs back the same way.
+ */
+@Composable
+private fun SpeedMenu(open: Boolean, rate: Float, modifier: Modifier, onPick: (Float) -> Unit) {
+    val grown = remember { Animatable(0f) }
+    LaunchedEffect(open) {
+        if (open) grown.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 240f))
+        else grown.animateTo(0f, tween(260))
+    }
+    val p = grown.value
+    if (!open && p < 0.01f) return
+    val focus = ((p - 0.55f) / 0.45f).coerceIn(0f, 1f)
+    // The button sits this far in from the menu's right edge and below its bottom
+    val inset = 6.dp
+    val drop = remember { DropShape() }
+    Box(
+        modifier.padding(end = 0.dp).graphicsLayer { translationX = inset.toPx() }
+            .size(MenuWidth, MenuHeight)
+    ) {
+        Box(
+            Modifier.fillMaxSize()
+                .videoGlass(drop.at(p))
+                .background(Color(0x33202020).copy(alpha = 0.2f * p.coerceIn(0f, 1f)), drop.at(p))
+                // Taps on the glass stay in the menu
+                .pointerInput(Unit) { detectTapGestures { } }
+        )
+        Column(
+            Modifier.fillMaxSize().graphicsLayer { alpha = focus }.blur(((1f - focus) * 8f).dp)
+                .padding(vertical = 14.dp)
+        ) {
+            Text("Playback Speed", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(start = 38.dp, bottom = 6.dp))
+            Speeds.forEach { speed ->
+                Row(
+                    Modifier.fillMaxWidth().height(35.dp).clickable(enabled = open) { onPick(speed) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.width(38.dp), contentAlignment = Alignment.Center) {
+                        if (rate == speed) Text("\u2713", color = Color.White, fontSize = 15.sp)
+                    }
+                    Text("${if (speed % 1f == 0f) speed.toInt() else speed}\u00d7", color = Color.White, fontSize = 16.sp)
+                }
+            }
+        }
+    }
+}
+
+/** The menu's outline part way between its button (0) and the open menu (1). */
+private class DropShape {
+    fun at(p: Float): Shape = GenericShape { size, _ ->
+        val d = size.width / MenuWidth.value
+        val button = 42f * d
+        val buttonCentre = Offset(size.width - 6f * d - button / 2, size.height + 6f * d - button / 2)
+        fun mix(a: Float, b: Float) = a + (b - a) * p
+        val w = mix(button, size.width)
+        val h = mix(button, size.height)
+        val cx = mix(buttonCentre.x, size.width / 2)
+        val cy = mix(buttonCentre.y, size.height / 2)
+        // A round drop at first, squaring off as it fills out
+        val corner = minOf(w, h) / 2 * (1f - p * p).coerceAtLeast(0f) + 34f * d * (p * p).coerceAtMost(1f)
+        val body = Path().apply {
+            addRoundRect(RoundRect(Rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), CornerRadius(corner)))
+        }
+        if (p > 0.05f && p < 0.75f) {
+            // The tail that still reaches the button
+            val r = button * 0.5f * (1f - p)
+            val tail = Path().apply {
+                moveTo(buttonCentre.x - r, buttonCentre.y)
+                quadraticTo(cx - w * 0.2f, cy + h * 0.3f, cx - w * 0.35f, cy)
+                lineTo(cx + w * 0.4f, cy)
+                quadraticTo(cx + w * 0.3f, cy + h * 0.4f, buttonCentre.x + r, buttonCentre.y)
+                close()
+                addOval(Rect(buttonCentre, r))
+            }
+            addPath(Path.combine(PathOperation.Union, body, tail))
+        } else addPath(body)
     }
 }

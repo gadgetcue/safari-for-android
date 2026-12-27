@@ -162,16 +162,44 @@ class SafariWebViewManager(
 
     fun hasBottomBar(tabId: String): Boolean = tabId in bottomBarSites
 
+    private val bottomBarColors = mutableStateMapOf<String, String>()
+
+    /** The colour of the page's own bottom bar, carried on beneath it. */
+    fun bottomBarColor(tabId: String): String? = bottomBarColors[tabId]
+
+    private fun liftBars(tabId: String, view: WebView, onResult: (Boolean) -> Unit = {}) {
+        view.evaluateJavascript(BottomBarScripts.liftBars(barLiftDp, viewWidthDp)) { result ->
+            val color = result?.trim('"').orEmpty()
+            val found = color.startsWith("rgb")
+            if (found && webViews[tabId] === view) bottomBarColors[tabId] = color
+            onResult(found)
+        }
+    }
+
+    private var barLiftDp = 0f
+    private var viewWidthDp = 360
+
+    /**
+     * How far a site's bottom bar has to rise to clear the toolbar as it is now: the difference
+     * between the expanded and the shrunk toolbar, or nothing once it has shrunk.
+     */
+    fun setBarLift(tabId: String, dp: Float, widthDp: Int) {
+        barLiftDp = dp
+        viewWidthDp = widthDp.coerceAtLeast(1)
+        val view = webViews[tabId] ?: return
+        if (tabId in bottomBarSites) liftBars(tabId, view)
+    }
+
     private fun checkBottomBar(tabId: String, view: WebView) {
         // Asked again later, because app-like sites build their bars after loading
         for (delay in longArrayOf(0L, 900L, 2500L)) mainHandler.postDelayed({
-            if (webViews[tabId] !== view || tabId in bottomBarSites || view.height == 0) return@postDelayed
+            if (webViews[tabId] !== view || view.height == 0) return@postDelayed
             val host = BrowserUtils.extractHost(view.url.orEmpty())
             if (host.isBlank()) return@postDelayed
-            view.evaluateJavascript(BottomBarScripts.DETECT) { result ->
-                if (webViews[tabId] !== view || BrowserUtils.extractHost(view.url.orEmpty()) != host) return@evaluateJavascript
-                val found = result == "true"
-                if (found) bottomBarSites[tabId] = host
+            liftBars(tabId, view) { barFound ->
+                if (webViews[tabId] !== view || BrowserUtils.extractHost(view.url.orEmpty()) != host) return@liftBars
+                if (barFound) bottomBarSites[tabId] = host
+                val found = tabId in bottomBarSites
                 view.evaluateJavascript(BottomBarScripts.endSpace(if (found) 0f else barsShare), null)
             }
         }, delay)
@@ -974,6 +1002,17 @@ class SafariWebViewManager(
         webViews[tabId]?.evaluateJavascript(script) { onResult(it) }
     }
 
+    /** A tap in the middle of the page, for things a page only allows after one. */
+    fun tapCentre(tabId: String) {
+        val web = webViews[tabId] ?: return
+        val start = android.os.SystemClock.uptimeMillis()
+        listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP).forEachIndexed { i, action ->
+            val event = android.view.MotionEvent.obtain(start, start + i * 40, action, web.width / 2f, web.height / 2f, 0)
+            web.dispatchTouchEvent(event)
+            event.recycle()
+        }
+    }
+
     fun findNext(tabId: String, forward: Boolean) {
         webViews[tabId]?.findNext(forward)
     }
@@ -1171,6 +1210,7 @@ class SafariWebViewManager(
         }
         tabUrls.remove(tabId)
         bottomBarSites.remove(tabId)
+        bottomBarColors.remove(tabId)
         tabTrackerCounts.remove(tabId)
         sslErrors.remove(tabId)
         liveStates.remove(tabId)

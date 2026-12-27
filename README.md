@@ -6,11 +6,11 @@ A browser for Android that recreates the look and feel of Safari on iOS 27.3, bu
 
 > **Unofficial project.** It is not made by, endorsed by or affiliated with Apple. "Safari", "iOS" and "iCloud" are trademarks of Apple Inc. The icons and symbols here are drawn for this project.
 
-[**Download Safari 0.10.3 (APK)**](releases/Safari-0.10.3.apk?raw=true) · [Change log](CHANGELOG.md)
+[**Download Safari 0.13.1 (APK)**](releases/Safari-0.13.1.apk?raw=true) · [Change log](CHANGELOG.md)
 
 The package is `com.safari.browser`. It installs as a separate app from earlier builds, so their data does not carry over.
 
-SHA-256: `8d8e3cf738750acb4cc758b2c1cf5f443a185879ef641cb85a4755126a616f08`
+SHA-256: `4d2e57761ceb96f02d4c89995e562e64267bbf291c2898a273bde76536c3151d`
 
 ![Light mode](docs/screenshots/mockup-light.png)
 ![Dark mode](docs/screenshots/mockup-dark.png)
@@ -31,7 +31,8 @@ SHA-256: `8d8e3cf738750acb4cc758b2c1cf5f443a185879ef641cb85a4755126a616f08`
 - Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists
 - Back and Forward history that is still there after the app is closed
 - Downloads over several connections, with pause and resume, speed and time left, and Copy Link
-- Reader, Listen to Page, Find on Page, page zoom and video controls
+- Reader, Listen to Page, Find on Page and page zoom
+- A full screen video player styled after Safari, with Picture in Picture that can start by itself
 - A VPN for the browser alone, using a WireGuard file, for example from a free Proton VPN account
 - Add to Home Screen web apps, voice search, light and dark mode, alternative app icons
 

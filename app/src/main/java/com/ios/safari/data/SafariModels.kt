@@ -198,6 +198,8 @@ data class SafariSettings(
     val newTabOpens: String = "start", // "start", "blank", "homepage"
     val homepageUrl: String = "https://www.apple.com",
     val blockPopups: Boolean = true,
+    // A full screen video that is playing carries on in a small window when you leave the browser
+    val autoPictureInPicture: Boolean = true,
     val javaScriptEnabled: Boolean = true,
     val httpsUpgrade: Boolean = true,
     val contentBlockerEnabled: Boolean = true,

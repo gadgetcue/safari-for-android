@@ -1539,15 +1539,21 @@ class SafariController(
         }
     }
 
+    private var scrollRun = 0
+
     override fun onScrollChanged(tabId: String, scrollY: Int, deltaY: Int) {
         if (tabId != activeTab.id || !settings.compactOnScroll || isEditingAddress || isFindingOnPage) return
+        // Distance travelled in one direction, so a slow scroll counts as much as a flick
+        if (deltaY.toLong() * scrollRun < 0) scrollRun = 0
+        scrollRun += deltaY
+        val density = context.resources.displayMetrics.density
         if (scrollY <= 12) {
             isBarCompacted = false
             scrollCompactProgress = 0f
-        } else if (deltaY > 18 && scrollY > 90) {
+        } else if (scrollRun > 40 * density && scrollY > 90) {
             isBarCompacted = true
             scrollCompactProgress = 1f
-        } else if (deltaY < -14) {
+        } else if (scrollRun < -24 * density) {
             isBarCompacted = false
             scrollCompactProgress = 0f
         }

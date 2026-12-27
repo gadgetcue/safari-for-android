@@ -104,7 +104,7 @@ import org.json.JSONObject
 /** What the full screen player is doing, as the page reports it. */
 data class VideoState(
     val time: Float, val duration: Float, val paused: Boolean, val muted: Boolean, val rate: Float,
-    val width: Int = 0, val height: Int = 0
+    val width: Int = 0, val height: Int = 0, val boost: Float = 1f, val noBoost: Boolean = false
 )
 
 object VideoScripts {
@@ -115,7 +115,7 @@ object VideoScripts {
     /** Null when the video is in a frame from another site, which only its own controls can reach. */
     const val STATE = "(function(){$FIND if(!v)return null;" +
         "if(v.controls){v.controls=false;v.dataset.safariControls='1';}" +
-        "return JSON.stringify({t:v.currentTime,d:isFinite(v.duration)?v.duration:0,p:v.paused,m:v.muted,r:v.playbackRate,w:v.videoWidth,h:v.videoHeight});})()"
+        "return JSON.stringify({t:v.currentTime,d:isFinite(v.duration)?v.duration:0,p:v.paused,m:v.muted,r:v.playbackRate,w:v.videoWidth,h:v.videoHeight,g:v.__safariGain?v.__safariGain.gain.value:1,x:!!v.__safariNoBoost});})()"
 
     const val RESTORE = "(function(){var v=document.querySelector('video[data-safari-controls]');" +
         "if(v){v.controls=true;delete v.dataset.safariControls;}})()"
@@ -154,12 +154,31 @@ object VideoScripts {
     fun pipRatio(width: Int, height: Int): Int? =
         if (width <= 0 || height <= 0) null else (width * 1000L / height).toInt().coerceIn(420, 2380)
 
+    /**
+     * Louder than full, by [gain] (1 is as recorded), as VLC does: the sound goes through the page's own
+     * audio graph with a limiter. Taking a video into that graph cannot be undone and silences one that
+     * the page may not read, so only a stream the page built itself or a file of its own site is taken,
+     * and only once the graph is running.
+     */
+    fun boost(gain: Float) = command(
+        "v.__safariWant=$gain;if(v.__safariGain){v.__safariGain.gain.value=$gain;return;}" +
+            "if($gain<=1)return;" +
+            "var own=false;try{own=v.currentSrc.indexOf('blob:')===0||new URL(v.currentSrc,location.href).origin===location.origin;}catch(e){}" +
+            "if(!own||v.mediaKeys||!window.AudioContext){v.__safariNoBoost=true;return;}" +
+            "var c=window.__safariAudio||(window.__safariAudio=new AudioContext());" +
+            "c.resume().then(function(){if(v.__safariGain||c.state!=='running')return;" +
+            "var g=c.createGain(),l=c.createDynamicsCompressor();" +
+            "l.threshold.value=-3;l.knee.value=0;l.ratio.value=20;l.attack.value=0.003;l.release.value=0.25;" +
+            "c.createMediaElementSource(v).connect(g);g.connect(l);l.connect(c.destination);" +
+            "g.gain.value=v.__safariWant;v.__safariGain=g;});"
+    )
+
     fun command(action: String) = "(function(){$FIND if(!v)return;$action})()"
 
     fun parse(result: String?): VideoState? = runCatching {
         val text = org.json.JSONTokener(result ?: return null).nextValue() as? String ?: return null
         val o = JSONObject(text)
-        VideoState(o.getDouble("t").toFloat(), o.getDouble("d").toFloat(), o.getBoolean("p"), o.getBoolean("m"), o.getDouble("r").toFloat(), o.optInt("w"), o.optInt("h"))
+        VideoState(o.getDouble("t").toFloat(), o.getDouble("d").toFloat(), o.getBoolean("p"), o.getBoolean("m"), o.getDouble("r").toFloat(), o.optInt("w"), o.optInt("h"), o.optDouble("g", 1.0).toFloat(), o.optBoolean("x"))
     }.getOrNull()
 
     fun clock(seconds: Float): String {
@@ -178,6 +197,7 @@ private val PlayButton = 86.dp
 private val BarHeight = 40.dp
 private val MenuWidth = 232.dp
 private val MenuHeight = 230.dp
+private val Boosted = Color(0xFFFF9F0A)
 private val Lit = Color(0xFFFFF8EA)
 
 /** How far a press has lit and swollen a piece of glass, from 0 to 1. A quick tap still shows in full. */
@@ -419,6 +439,9 @@ fun VideoControls(
     }
     val video = state ?: return
     val latest by rememberUpdatedState(video)
+    LaunchedEffect(volume < 1f && video.boost > 1f) {
+        if (volume < 1f && latest.boost > 1f) evaluate(VideoScripts.boost(1f)) {}
+    }
     fun run(action: String) {
         touched++
         evaluate(VideoScripts.command(action)) {}
@@ -454,13 +477,21 @@ fun VideoControls(
                         GlassButton(Button, onCast) { Icon(21.dp) { airplay() } }
                     }
                     VolumeBar(
-                        level = if (video.muted) 0f else volume,
+                        // Past full, the rest is the video's own boost
+                        level = if (video.muted) 0f else if (volume >= 1f) video.boost else volume,
                         modifier = Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = others },
                         turning = turning,
+                        most = if (video.noBoost) 1f else 2f,
                         onTurn = { turning = it },
                         onChange = { to ->
-                            volume = to
-                            audio.setStreamVolume(AudioManager.STREAM_MUSIC, (to * loudest).roundToInt(), 0)
+                            volume = to.coerceAtMost(1f)
+                            audio.setStreamVolume(AudioManager.STREAM_MUSIC, (volume * loudest).roundToInt(), 0)
+                            val boost = to.coerceAtLeast(1f)
+                            if (boost != latest.boost) {
+                                state = latest.copy(boost = boost)
+                                evaluate(VideoScripts.boost(boost)) {}
+                                touched++
+                            }
                             if (video.muted && to > 0f) run("v.muted=false;")
                         },
                         onSpeaker = { run("v.muted=!v.muted;") }
@@ -534,11 +565,13 @@ private fun VolumeBar(
     level: Float,
     modifier: Modifier,
     turning: Boolean,
+    most: Float,
     onTurn: (Boolean) -> Unit,
     onChange: (Float) -> Unit,
     onSpeaker: () -> Unit
 ) {
     val latest by rememberUpdatedState(level)
+    val top by rememberUpdatedState(most)
     val change by rememberUpdatedState(onChange)
     val turn by rememberUpdatedState(onTurn)
     val lift by animateFloatAsState(if (turning) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 420f), label = "volume")
@@ -555,7 +588,7 @@ private fun VolumeBar(
                     onDragCancel = { turn(false) }
                 ) { touch, amount ->
                     touch.consume()
-                    at = (at + amount / 130.dp.toPx()).coerceIn(0f, 1f)
+                    at = (at + amount / 130.dp.toPx()).coerceIn(0f, top)
                     change(at)
                 }
             },
@@ -566,7 +599,12 @@ private fun VolumeBar(
             .padding(start = 13.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Canvas(Modifier.weight(1f).height(8.dp)) { track(level) }
+        // A full bar is 100%, as on iOS; past it the bar fills again in orange, as VLC marks its boost
+        Canvas(Modifier.weight(1f).height(8.dp)) {
+            track(level.coerceAtMost(1f))
+            if (level > 1.005f) drawRoundRect(Boosted, size = Size(size.width * (level - 1f).coerceAtMost(1f), size.height), cornerRadius = CornerRadius(size.height / 2))
+        }
+        if (level > 1.005f) Text("${(level * 100).roundToInt()}%", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
         Box(
             Modifier.padding(start = 6.dp).size(30.dp).clickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onSpeaker

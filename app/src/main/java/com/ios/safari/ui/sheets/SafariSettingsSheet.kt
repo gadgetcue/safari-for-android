@@ -311,6 +311,12 @@ fun SafariSettingsSheetContent(
                         trailing = { IosToggleSwitch(settings.preventCrossSiteTracking, { v -> onUpdateSettings { it.copy(preventCrossSiteTracking = v) } }) }
                     )
                     IosDivider()
+                    IosRow(
+                        title = "Fix Sign-In and Captchas",
+                        subtitle = "Identify as Android Chrome and allow third-party cookies",
+                        trailing = { IosToggleSwitch(settings.fixSignIn, { v -> onUpdateSettings { it.copy(fixSignIn = v) } }) }
+                    )
+                    IosDivider()
                     // Custom Blocked Domain input
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                         Text("Add Custom Blocked Domain", style = SafariTypography.caption, color = colors.secondaryLabel)

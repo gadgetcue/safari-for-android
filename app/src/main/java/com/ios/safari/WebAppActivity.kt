@@ -95,7 +95,10 @@ class WebAppActivity : ComponentActivity() {
                 web, com.ios.safari.engine.ShieldScripts.YOUTUBE_JS, setOf("https://youtube.com", "https://*.youtube.com")
             )
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, settings.fixSignIn && !settings.blockAllCookies)
+        if (settings.fixSignIn) {
+            web.settings.userAgentString = web.settings.userAgentString.replace("; wv", "").replace(Regex(" Version/\\d+\\.\\d+"), "")
+        }
         paintBars(frame, null)
         web.webViewClient = object : WebViewClient() {
             private var page = start.host.orEmpty()

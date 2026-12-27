@@ -862,7 +862,7 @@ class SafariWebViewManager(
         // Set only when it differs, and for the page that is open (Google hosts get their own)
         val desktop = desktopMode || settings.defaultDesktopMode
         val userAgent = webView.url?.takeIf { it.startsWith("http") }?.let { userAgentFor(it, desktop) }
-            ?: if (desktop) DESKTOP_USER_AGENT else MOBILE_USER_AGENT
+            ?: userAgentFor("", desktop)
         changeUserAgent(webView, userAgent)
         ws.textZoom = settings.defaultZoomPercent
 
@@ -871,7 +871,7 @@ class SafariWebViewManager(
 
         val cookieMgr = cookieManagerFor(isPrivate)
         cookieMgr.setAcceptCookie(!settings.blockAllCookies)
-        cookieMgr.setAcceptThirdPartyCookies(webView, !settings.preventCrossSiteTracking && !settings.blockAllCookies)
+        cookieMgr.setAcceptThirdPartyCookies(webView, (!settings.preventCrossSiteTracking || settings.fixSignIn) && !settings.blockAllCookies)
 
     }
 
@@ -915,7 +915,8 @@ class SafariWebViewManager(
      */
     internal fun userAgentFor(url: String, desktop: Boolean): String {
         if (desktop) return DESKTOP_USER_AGENT
-        if (!BrowserUtils.isGoogleHost(BrowserUtils.extractHost(url))) return MOBILE_USER_AGENT
+        val asChrome = callbacks.getSettings().fixSignIn || BrowserUtils.isGoogleHost(BrowserUtils.extractHost(url))
+        if (!asChrome) return MOBILE_USER_AGENT
         val own = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
         return own?.replace("; wv", "")?.replace(Regex(" Version/\\d+\\.\\d+"), "") ?: MOBILE_USER_AGENT
     }

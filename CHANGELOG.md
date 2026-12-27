@@ -4,6 +4,10 @@
 
 - A Settings button on the Start Page, beside the top switcher.
 - Recently Viewed on the Start Page now shows the sites you visited, taken from history, so pages stay there after their tab is closed. Switching the section off and on brings back hidden topics.
+
+**Settings**
+- Settings are regrouped in the order Safari uses: Search, General, Tabs, Appearance & Liquid Glass, App Icon, Widgets, Privacy & Security, VPN, Content Blockers, Settings for Websites, Advanced and About
+
 - Fixed a crash when making a new tab group from a tab card in the tab overview.
 
 Pull to refresh and the page menu now move like Safari on iPhone.

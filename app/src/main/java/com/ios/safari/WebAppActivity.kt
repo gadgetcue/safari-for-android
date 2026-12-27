@@ -1,5 +1,7 @@
 package com.ios.safari
 
+import android.webkit.RenderProcessGoneDetail
+import android.view.ViewGroup
 import android.app.ActivityManager
 import android.content.Intent
 import android.graphics.Bitmap
@@ -99,6 +101,16 @@ class WebAppActivity : ComponentActivity() {
         paintBars(frame, null)
         web.webViewClient = object : WebViewClient() {
             private var page = start.host.orEmpty()
+
+            // Without this a crashed or reclaimed renderer closes the whole app, Safari's tabs included
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                (view?.parent as? ViewGroup)?.removeView(view)
+                view?.destroy()
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastRendererLoss < 30_000L) finish() else recreate()
+                lastRendererLoss = now
+                return true
+            }
 
             override fun onPageCommitVisible(view: WebView?, url: String?) = matchBars(frame)
 
@@ -277,6 +289,9 @@ class WebAppActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_NAME = "web_app_name"
+
+        /** When the renderer last went, kept across the restart it causes. */
+        private var lastRendererLoss = -60_000L
 
         // The colour at the top edge of the page: a solid header if there is one, else the
         // theme-color the site declares, else the page's background

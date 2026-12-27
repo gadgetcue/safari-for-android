@@ -475,7 +475,7 @@ fun SafariBrowserApp(
                 val webBottom = if (imeBottom > ownBar) imeBottom else ownBar
                 val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
                 androidx.compose.runtime.SideEffect { controller.webViewManager.barsShare = barsBottom / screenHeight }
-                androidx.compose.runtime.key(activeTab.id) {
+                androidx.compose.runtime.key(activeTab.id, controller.webViewManager.rendererRestarts[activeTab.id] ?: 0) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -522,7 +522,13 @@ fun SafariBrowserApp(
                                 )
                                 (wv.parent as? ViewGroup)?.removeView(wv)
                                 // about:blank is a window a page opened; loading over it would cut it off from that page
-                                if (wv.url.isNullOrBlank() && activeTab.url.isNotBlank() && activeTab.url != "about:blank") {
+                                if (controller.webViewManager.takeCrashLoop(activeTab.id)) {
+                                    wv.loadDataWithBaseURL(
+                                        activeTab.url,
+                                        "<meta name='viewport' content='width=device-width'><p style='font:16px sans-serif;text-align:center;margin-top:40vh'>A problem repeatedly occurred with this page.</p>",
+                                        "text/html", "utf-8", activeTab.url
+                                    )
+                                } else if (wv.url.isNullOrBlank() && activeTab.url.isNotBlank() && activeTab.url != "about:blank") {
                                     val restored = controller.webViewManager.restoreHistory(
                                         wv, activeTab.id, activeTab.url, activeTab.isDesktopMode
                                     )

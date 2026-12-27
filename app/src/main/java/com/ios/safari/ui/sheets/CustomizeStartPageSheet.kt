@@ -9,6 +9,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -109,6 +112,15 @@ fun CustomizeStartPageSheetContent(
         if (id != null) onUpdate { it.copy(wallpaperId = id) }
     }
     val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.cardBackground)
+    var gallery by rememberSaveable { mutableStateOf(false) }
+    if (gallery) {
+        OnlineWallpaperGallery(
+            selected = config.wallpaperId,
+            onPick = { id -> onUpdate { it.copy(wallpaperId = id) } },
+            onBack = { gallery = false }
+        )
+        return
+    }
 
     SheetScaffold(
         "Customize Start Page",
@@ -140,6 +152,7 @@ fun CustomizeStartPageSheetContent(
                 IosRow("Background Image", trailing = {
                     IosToggleSwitch(hasImage, { on -> onUpdate { it.copy(wallpaperId = if (on) "ocean" else "none") } })
                 })
+                IosRow("Online Wallpapers", value = "50", showChevron = true, onClick = { gallery = true })
                 AnimatedVisibility(hasImage, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     // The "+" tile for your own photo comes first
                     // Then a colour of your own

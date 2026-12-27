@@ -26,10 +26,11 @@ SHA-256: `a1f2a5657f3d19938c04e3bed50dab4d5aa43101e33f042e93020548e473a2e6`
 - Page menu with submenus that you can customise, and long-press menus for tabs and the address bar
 - Tab overview, Tab Groups and Private Browsing with a biometric lock
 - Pull to refresh, and a share sheet with Send As (PDF or Web Archive)
-- Start Page with Favorites, Recently Viewed, Reading List, wallpapers and any solid colour
+- Start Page with Favorites, Recently Viewed, Reading List, wallpapers and any solid colour, plus 50 original online wallpapers downloaded on demand
 - Home Screen widgets for Search, Favorites, Reading List and the Privacy Report
 - Passwords: save, fill and suggest strong passwords, encrypted on the device with an Android Keystore key
 - Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists
+- Promoted posts removed on Reddit, X and other social sites
 - Back and Forward history that is still there after the app is closed
 - Downloads over several connections, with pause and resume, speed and time left, and Copy Link
 - Reader, Listen to Page, Find on Page and page zoom

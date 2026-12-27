@@ -1,5 +1,6 @@
 package com.ios.safari.ui.components
 
+import com.ios.safari.engine.OnlineWallpapers
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.addOutline
@@ -920,6 +921,14 @@ fun SafariWallpaperBackground(
     }
     if (!isPrivate && PhotoWallpaper.isPhoto(wallpaperId)) {
         PhotoWallpaperBackground(wallpaperId, modifier)
+        return
+    }
+    if (!isPrivate && OnlineWallpapers.isOnline(wallpaperId)) {
+        Box(modifier.fillMaxSize()) {
+            OnlineWallpaperBackground(wallpaperId)
+            // As on the drawn wallpapers, a light one is dimmed in dark mode
+            if (colors.isDark && !isDarkWallpaper(wallpaperId)) Box(Modifier.fillMaxSize().background(Color(0x99000000)))
+        }
         return
     }
     Canvas(modifier = modifier.fillMaxSize()) {

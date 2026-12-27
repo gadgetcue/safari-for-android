@@ -381,10 +381,12 @@ fun TabOverviewScreen(
                         if (heading.isNotEmpty()) item(key = "topic-$heading", span = { GridItemSpan(maxLineSpan) }) {
                             Text(heading, style = SafariTypography.headline, color = if (page == 0) Color.White else colors.label, modifier = Modifier.animateItem().padding(start = 4.dp))
                         }
-                        items(list, key = { it.id }) { tab ->
+                        // A tab on its own is shown large and centred, as Safari does
+                        val alone = sections.sumOf { it.second.size } == 1
+                        items(list, key = { it.id }, span = { GridItemSpan(if (alone) maxLineSpan else 1) }) { tab ->
                             val host = BrowserUtils.extractHost(tab.url)
                             // Cards slide into the gap a closed tab leaves
-                            Box(Modifier.animateItem(fadeOutSpec = tween(110), placementSpec = spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold))) {
+                            Box(Modifier.animateItem(fadeOutSpec = tween(110), placementSpec = spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold)).then(if (alone) Modifier.padding(horizontal = 64.dp) else Modifier)) {
                                 TabOverviewCard(
                                     tab = tab,
                                     isActive = tab.id == activeTabId,
@@ -1047,6 +1049,7 @@ private fun TabOverviewCard(
     startPage: @Composable () -> Unit
 ) {
     val colors = SafariTheme.colors
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var dragX by remember { mutableFloatStateOf(0f) }
     var showMenu by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
@@ -1152,6 +1155,7 @@ private fun TabOverviewCard(
                     IosDivider()
                     MenuRow("New Tab Group", SafariIcon.PlusSquare, onClick = pick(onNewGroup))
                 } else {
+                    if (!tab.isStartPage) MenuRow("Copy Link", SafariIcon.Link, onClick = pick { clipboard.setText(androidx.compose.ui.text.AnnotatedString(tab.url)) })
                     if (!tab.isStartPage) MenuRow(if (tab.isPinned) "Unpin Tab" else "Pin Tab", SafariIcon.Pin, onClick = pick(onTogglePin))
                     MenuRow("Duplicate Tab", SafariIcon.PlusSquare, onClick = pick(onDuplicate))
                     MenuRow("Select Tabs", SafariIcon.CheckCircle, onClick = pick(onSelectTabs))

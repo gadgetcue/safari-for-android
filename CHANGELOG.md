@@ -23,6 +23,10 @@ Pull to refresh and the page menu now move like Safari on iPhone.
 - Hold a Recently Viewed card to open its pages in another tab group or hide it
 - Suggestions look like Safari's: what you typed first, then one list of bookmarks, history and open tabs
 
+**Tab overview**
+- A single tab is shown large and centred
+- Copy Link in a tab's menu
+
 **Voice search**
 - One failure no longer stops Safari trying its own voice screen ever after
 - On a phone with no speech service it now says so, and takes you to the Google app in the Play Store

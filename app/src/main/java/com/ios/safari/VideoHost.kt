@@ -26,6 +26,10 @@ import com.ios.safari.data.SafariSettings
 import com.ios.safari.ui.components.VideoControls
 import com.ios.safari.ui.components.VideoPlayer
 import com.ios.safari.ui.components.VideoScripts
+import com.ios.safari.ui.components.CastPanel
+import com.ios.safari.engine.CastMedia
+import com.ios.safari.engine.TvCast
+import com.ios.safari.engine.TvDevice
 import com.ios.safari.ui.components.VideoState
 
 private const val ACTION_PIP = "com.ios.safari.PIP"
@@ -80,7 +84,7 @@ class VideoHost(
                         evaluate = evaluate,
                         onClose = { exit() },
                         onPictureInPicture = { float() },
-                        onCast = { cast() },
+                        castList = { place -> CastPanel(tvCast, place, onPick = { sendToTv(it) }, onMirror = { cast() }) },
                         onState = { onVideoState(it) }
                     )
                 }
@@ -178,6 +182,23 @@ class VideoHost(
     }
 
     private var casting = false
+    private val tvCast by lazy { TvCast(activity.applicationContext) }
+
+    /** Gives the TV the video to play by itself, from where it is now, and pauses it here once it has it. */
+    private fun sendToTv(device: TvDevice) {
+        val startAt = videoState?.time ?: 0f
+        evaluate(VideoScripts.SOURCE) { result ->
+            val media = runCatching {
+                val json = org.json.JSONObject(org.json.JSONTokener(result).nextValue() as String)
+                CastMedia.of(json.getString("page"), json.getString("src"), startAt)
+            }.getOrNull()
+            if (media == null) {
+                tvCast.problem = "This video can’t be sent by itself. Use Screen Mirroring."
+            } else {
+                tvCast.send(device, media) { evaluate(VideoScripts.command("v.pause();")) {} }
+            }
+        }
+    }
     private var playAfterCasting = false
 
     /** Opens Android's own list of TVs and displays to send the screen to. */

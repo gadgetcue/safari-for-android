@@ -388,7 +388,7 @@ fun SafariSettingsSheetContent(
                     )
                     IosDivider()
                     IosRow(
-                        title = "Require Biometric Lock for Private",
+                        title = "Lock Private Browsing",
                         subtitle = "Fingerprint / Face Unlock",
                         trailing = { IosToggleSwitch(settings.requireBiometricForPrivate, { v -> onUpdateSettings { it.copy(requireBiometricForPrivate = v) } }) }
                     )
@@ -523,7 +523,7 @@ fun SafariSettingsSheetContent(
                     IosRow(
                         title = "Adaptive Dark Mode",
                         subtitle = "Auto-darken light-only websites",
-                        trailing = { IosToggleSwitch(settings.adaptiveDarkMode, { v -> onUpdateSettings { it.copy(adaptiveDarkMode = v) } }, activeColor = Color(0xFF5E5CE6)) }
+                        trailing = { IosToggleSwitch(settings.adaptiveDarkMode, { v -> onUpdateSettings { it.copy(adaptiveDarkMode = v) } }) }
                     )
                 }
             }

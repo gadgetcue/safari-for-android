@@ -1,5 +1,28 @@
 package com.ios.safari.ui.sheets
 
+import kotlinx.coroutines.delay
+import com.ios.safari.ui.theme.popupTint
+import com.ios.safari.ui.components.LocalBackdrop
+import com.ios.safari.ui.components.LiquidGlassSurface
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.Animatable
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
@@ -160,12 +183,100 @@ fun ShareSheetContent(
         return
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    val list = rememberLazyListState()
+    var headerHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val headerDp = with(density) { headerHeight.toDp() }
+    // How far each row has gone under the header, as a blur on that row
+    fun Modifier.under(index: Int) = graphicsLayer {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+            // Offsets are counted from the end of the top padding, which is the header
+            val hidden = if (item == null) 0f else (-item.offset).toFloat().coerceIn(0f, 60.dp.toPx())
+            renderEffect = if (hidden > 1f) BlurEffect(hidden / 4f, hidden / 4f, TileMode.Decal) else null
+        }
+    }
+
+    // View Less puts the list back at its top
+    LaunchedEffect(expanded) { if (!expanded) list.scrollToItem(0) }
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = list,
+            userScrollEnabled = expanded,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerDp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+        item { Box(Modifier.under(0)) { IosDivider(startIndent = 0.dp) } }
         item {
+            LazyRow(Modifier.under(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(apps) { app ->
+                    Cell(app.label, onClick = { send(app.component) }) {
+                        Image(app.icon, null, Modifier.size(58.dp).clip(RoundedCornerShape(14.dp)))
+                    }
+                }
+                item {
+                    Cell("More", onClick = { send(null) }) {
+                        Box(
+                            Modifier.size(58.dp).clip(RoundedCornerShape(14.dp)).background(colors.pillBackground),
+                            contentAlignment = Alignment.Center
+                        ) { SafariGlyph(SafariIcon.EllipsisCircle, colors.secondaryLabel, size = 26.dp) }
+                    }
+                }
+            }
+        }
+        item { Box(Modifier.under(2)) { IosDivider(startIndent = 0.dp) } }
+        item {
+            Row(Modifier.fillMaxWidth().under(3), horizontalArrangement = Arrangement.SpaceBetween) {
+                RoundAction(SafariIcon.Copy, "Copy") { onCopyLink() }
+                RoundAction(SafariIcon.BookmarkRibbon, "Add to Bookmarks") { onDismiss(); onAddBookmark() }
+                RoundAction(SafariIcon.Glasses, "Add to Reading List") { onDismiss(); onAddReadingList() }
+                RoundAction(
+                    if (expanded) SafariIcon.ChevronUp else SafariIcon.ChevronDown,
+                    if (expanded) "View Less" else "View More"
+                ) { onExpand(!expanded) }
+            }
+        }
+        if (expanded) {
+            item {
+                IosInsetGroup(Modifier.under(4)) {
+                    Action("Add Bookmark to...", SafariIcon.Book, onAddBookmarkTo)
+                    IosDivider()
+                    Action("Add to Favorites", SafariIcon.Star) { onDismiss(); onAddFavorite() }
+                    IosDivider()
+                    Action("Find on Page", SafariIcon.FindDoc) { onDismiss(); onFindOnPage() }
+                    IosDivider()
+                    Action("Add to Home Screen", SafariIcon.PlusSquare, onAddToHomeScreen)
+                }
+            }
+            item {
+                IosInsetGroup(Modifier.under(5)) {
+                    Action("Print", SafariIcon.Print) { onDismiss(); onPrint() }
+                    IosDivider()
+                    Action("Create QR Code", SafariIcon.QrCode, onCreateQrCode)
+                    IosDivider()
+                    Action("Open in Another Browser", SafariIcon.ExternalLink) { onDismiss(); onOpenExternal() }
+                    IosDivider()
+                    Action(
+                        if (tab.isDesktopMode) "Request Mobile Website" else "Request Desktop Website",
+                        SafariIcon.Desktop
+                    ) { onDismiss(); onToggleDesktop() }
+                }
+            }
+        }
+    }
+        // Only fades in once something is under it
+        val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
+        val veil by animateFloatAsState(if (scrolled) 1f else 0f, label = "shareHeader")
+        val paper = colors.groupedBackground
+        Box(
+            Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }
+                .drawBehind {
+                    drawRect(Brush.verticalGradient(0f to paper.copy(alpha = 0.95f * veil), 0.65f to paper.copy(alpha = 0.8f * veil), 1f to Color.Transparent))
+                }
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)
+        ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 SiteMonogramAvatar(title = tab.title, url = tab.url, size = 56.dp, cornerRadius = 13.dp, favicon = favicon)
                 Spacer(Modifier.width(12.dp))
@@ -184,63 +295,6 @@ fun ShareSheetContent(
                     }
                 }
                 CloseButton(onDismiss)
-            }
-        }
-        item { IosDivider(startIndent = 0.dp) }
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(apps) { app ->
-                    Cell(app.label, onClick = { send(app.component) }) {
-                        Image(app.icon, null, Modifier.size(58.dp).clip(RoundedCornerShape(14.dp)))
-                    }
-                }
-                item {
-                    Cell("More", onClick = { send(null) }) {
-                        Box(
-                            Modifier.size(58.dp).clip(RoundedCornerShape(14.dp)).background(colors.pillBackground),
-                            contentAlignment = Alignment.Center
-                        ) { SafariGlyph(SafariIcon.EllipsisCircle, colors.secondaryLabel, size = 26.dp) }
-                    }
-                }
-            }
-        }
-        item { IosDivider(startIndent = 0.dp) }
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                RoundAction(SafariIcon.Copy, "Copy") { onCopyLink() }
-                RoundAction(SafariIcon.BookmarkRibbon, "Add to Bookmarks") { onDismiss(); onAddBookmark() }
-                RoundAction(SafariIcon.Glasses, "Add to Reading List") { onDismiss(); onAddReadingList() }
-                RoundAction(
-                    if (expanded) SafariIcon.ChevronUp else SafariIcon.ChevronDown,
-                    if (expanded) "View Less" else "View More"
-                ) { onExpand(!expanded) }
-            }
-        }
-        if (expanded) {
-            item {
-                IosInsetGroup {
-                    Action("Add Bookmark to...", SafariIcon.Book, onAddBookmarkTo)
-                    IosDivider()
-                    Action("Add to Favorites", SafariIcon.Star) { onDismiss(); onAddFavorite() }
-                    IosDivider()
-                    Action("Find on Page", SafariIcon.FindDoc) { onDismiss(); onFindOnPage() }
-                    IosDivider()
-                    Action("Add to Home Screen", SafariIcon.PlusSquare, onAddToHomeScreen)
-                }
-            }
-            item {
-                IosInsetGroup {
-                    Action("Print", SafariIcon.Print) { onDismiss(); onPrint() }
-                    IosDivider()
-                    Action("Create QR Code", SafariIcon.QrCode, onCreateQrCode)
-                    IosDivider()
-                    Action("Open in Another Browser", SafariIcon.ExternalLink) { onDismiss(); onOpenExternal() }
-                    IosDivider()
-                    Action(
-                        if (tab.isDesktopMode) "Request Mobile Website" else "Request Desktop Website",
-                        SafariIcon.Desktop
-                    ) { onDismiss(); onToggleDesktop() }
-                }
             }
         }
     }
@@ -280,5 +334,99 @@ private fun RoundAction(icon: SafariIcon, label: String, onClick: () -> Unit) {
             Modifier.size(58.dp).clip(CircleShape).background(colors.pillBackground),
             contentAlignment = Alignment.Center
         ) { SafariGlyph(icon, colors.label, size = 24.dp) }
+    }
+}
+
+/**
+ * Where the share sheet lives: a floating glass card that grows out of the address bar, and the
+ * solid full sheet it stretches into with "View More".
+ */
+@Composable
+fun ShareOverlay(
+    visible: Boolean,
+    expanded: Boolean,
+    onExpand: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val colors = SafariTheme.colors
+    // 0 is gone, 1 is there. The card waits for the page menu to pour back first
+    val shown = remember { Animatable(0f) }
+    var present by remember { mutableStateOf(false) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            present = true
+            delay(170)
+            shown.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 420f))
+        } else {
+            shown.animateTo(0f, tween(170, easing = FastOutLinearInEasing))
+            present = false
+        }
+    }
+    if (!present) return
+    val full by animateFloatAsState(if (expanded) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 340f), label = "shareFull")
+    var pulled by remember { mutableFloatStateOf(0f) }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val card = 372.dp + navBar
+        val gap = lerp(8.dp, 0.dp, full.coerceIn(0f, 1f))
+        val height = lerp(card, maxHeight - statusBar - 4.dp, full)
+        val corner = 38.dp
+        val shape = RoundedCornerShape(
+            topStart = corner, topEnd = corner,
+            bottomStart = lerp(corner, 0.dp, full.coerceIn(0f, 1f)), bottomEnd = lerp(corner, 0.dp, full.coerceIn(0f, 1f))
+        )
+        // Only the full sheet dims the page; the card leaves it as it is
+        Box(
+            Modifier.fillMaxSize()
+                .background(colors.scrim.copy(alpha = colors.scrim.alpha * full.coerceIn(0f, 1f)))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+        )
+        LiquidGlassSurface(
+            shape = shape,
+            elevation = 0.dp,
+            cornerRadiusDp = 38f,
+            popupBlur = true,
+            enableLiveBlur = LocalBackdrop.current == null,
+            tintColor = colors.popupTint,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = gap, end = gap, bottom = gap)
+                .fillMaxWidth()
+                .height(height)
+                .graphicsLayer {
+                    val t = shown.value
+                    val scale = 0.22f + 0.78f * t
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = (t * 2.2f).coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                    translationY = pulled
+                }
+                // Pull up for the whole list, down to close
+                .pointerInput(expanded) {
+                    var total = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragEnd = {
+                            if (total < -60.dp.toPx() && !expanded) onExpand(true)
+                            else if (total > 90.dp.toPx()) { if (expanded) onExpand(false) else onDismiss() }
+                            pulled = 0f
+                        },
+                        onDragCancel = { pulled = 0f },
+                        onVerticalDrag = { _, delta ->
+                            total += delta
+                            pulled = total.coerceAtLeast(0f)
+                        }
+                    )
+                }
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+        ) {
+            Box(Modifier.fillMaxSize().background(colors.groupedBackground.copy(alpha = full.coerceIn(0f, 1f)))) {
+                CompositionLocalProvider(LocalBackdrop provides null) { content() }
+            }
+        }
     }
 }

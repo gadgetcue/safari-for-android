@@ -229,6 +229,19 @@ fun TabOverviewScreen(
     val zoom = remember { Animatable(0f) } // 0 is the card, 1 is the whole screen
     var zoomTab by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    // The card being held: it lifts over a dimmed overview while its menu is open
+    var holding by remember { mutableStateOf<String?>(null) }
+    var liftedId by remember { mutableStateOf<String?>(null) }
+    val lift = remember { Animatable(0f) }
+    LaunchedEffect(holding) {
+        if (holding != null) {
+            liftedId = holding
+            lift.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 620f))
+        } else {
+            lift.animateTo(0f, spring(dampingRatio = 1f, stiffness = 700f))
+            liftedId = null
+        }
+    }
     val zoomSpring = spring<Float>(dampingRatio = 0.84f, stiffness = 260f)
 
     fun isStart(id: String?) = allTabs.firstOrNull { it.id == id }?.isStartPage == true
@@ -381,10 +394,12 @@ fun TabOverviewScreen(
                         if (heading.isNotEmpty()) item(key = "topic-$heading", span = { GridItemSpan(maxLineSpan) }) {
                             Text(heading, style = SafariTypography.headline, color = if (page == 0) Color.White else colors.label, modifier = Modifier.animateItem().padding(start = 4.dp))
                         }
-                        items(list, key = { it.id }) { tab ->
+                        // A tab on its own is shown large and centred, as Safari does
+                        val alone = sections.sumOf { it.second.size } == 1
+                        items(list, key = { it.id }, span = { GridItemSpan(if (alone) maxLineSpan else 1) }) { tab ->
                             val host = BrowserUtils.extractHost(tab.url)
                             // Cards slide into the gap a closed tab leaves
-                            Box(Modifier.animateItem(fadeOutSpec = tween(110), placementSpec = spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold))) {
+                            Box(Modifier.animateItem(fadeOutSpec = tween(110), placementSpec = spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold)).then(if (alone) Modifier.padding(horizontal = 64.dp) else Modifier)) {
                                 TabOverviewCard(
                                     tab = tab,
                                     isActive = tab.id == activeTabId,
@@ -396,7 +411,8 @@ fun TabOverviewScreen(
                                         if (selecting) picked = if (tab.id in picked) picked - tab.id else picked + tab.id
                                         else expand(tab.id) { onSelectTab(tab.id) }
                                     },
-                                    zooming = zoomTab == tab.id,
+                                    zooming = zoomTab == tab.id || liftedId == tab.id,
+                                    onHeld = { held -> if (held) holding = tab.id else if (holding == tab.id) holding = null },
                                     onBounds = { cardBounds[tab.id] = it },
                                     onClose = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onCloseTab(tab.id) },
                                     onTogglePin = { onTogglePin(tab.id) },
@@ -725,6 +741,39 @@ fun TabOverviewScreen(
             }
             }
 
+            val raised = liftedId?.takeIf { screen.width > 0f }
+            val raisedAt = raised?.let { cardBounds[it] }
+            if (raised != null && raisedAt != null) {
+                val density = LocalDensity.current
+                val at = raisedAt.translate(-screen.left, -screen.top)
+                val p = lift.value
+                val picture = thumbnails[raised]
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f * p.coerceIn(0f, 1f))))
+                val flying = Modifier
+                    .offset { IntOffset(at.left.roundToInt(), at.top.roundToInt()) }
+                    .size(with(density) { at.width.toDp() }, with(density) { at.height.toDp() })
+                    .graphicsLayer {
+                        // It swells by a tenth and leans in from the screen's edge
+                        scaleX = 1f + 0.095f * p
+                        scaleY = 1f + 0.095f * p
+                        translationX = (if (at.center.x > screen.width / 2f) -13f else 13f).dp.toPx() * p
+                    }
+                    .shadow((22 * p.coerceIn(0f, 1f)).dp, RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.cardBackground)
+                if (isStart(raised)) {
+                    Box(flying) { MiniStartPage(wallpaperId, isPrivateMode, favoritesTitle, startFavorites, startRecents, faviconsByHost) }
+                } else if (picture != null && !picture.isRecycled) {
+                    Image(picture.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = flying)
+                } else {
+                    Box(flying, contentAlignment = Alignment.Center) {
+                        allTabs.firstOrNull { it.id == raised }?.let {
+                            SiteMonogramAvatar(title = it.title, url = it.url, size = 48.dp, favicon = faviconsByTab[it.id])
+                        }
+                    }
+                }
+            }
+
             val zooming = zoomTab
             val picture = zooming?.let { thumbnails[it] }
             val card = zooming?.let { if (it == NEW_TAB) nextSlot(cardBounds.values, screen) ?: plusBounds else cardBounds[it] }
@@ -1044,11 +1093,15 @@ private fun TabOverviewCard(
     canCloseOthers: Boolean,
     onCloseOthers: () -> Unit,
     onAskAssistant: () -> Unit,
+    onHeld: (Boolean) -> Unit,
     startPage: @Composable () -> Unit
 ) {
     val colors = SafariTheme.colors
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var dragX by remember { mutableFloatStateOf(0f) }
     var showMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(showMenu) { onHeld(showMenu) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (showMenu) onHeld(false) } }
     var moving by remember { mutableStateOf(false) }
     val animX by animateFloatAsState(dragX, SafariMotion.snappySpring, label = "tabCardDrag")
     val cardAlpha = (1f - (abs(animX) / 480f)).coerceIn(0.2f, 1f)
@@ -1138,7 +1191,7 @@ private fun TabOverviewCard(
                 )
             }
         }
-        IosDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+        IosDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, growFrom = 0.3f) {
             fun pick(action: () -> Unit): () -> Unit = { showMenu = false; action() }
             Column(Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 420f))) {
                 if (moving) {
@@ -1152,6 +1205,7 @@ private fun TabOverviewCard(
                     IosDivider()
                     MenuRow("New Tab Group", SafariIcon.PlusSquare, onClick = pick(onNewGroup))
                 } else {
+                    if (!tab.isStartPage) MenuRow("Copy Link", SafariIcon.Link, onClick = pick { clipboard.setText(androidx.compose.ui.text.AnnotatedString(tab.url)) })
                     if (!tab.isStartPage) MenuRow(if (tab.isPinned) "Unpin Tab" else "Pin Tab", SafariIcon.Pin, onClick = pick(onTogglePin))
                     MenuRow("Duplicate Tab", SafariIcon.PlusSquare, onClick = pick(onDuplicate))
                     MenuRow("Select Tabs", SafariIcon.CheckCircle, onClick = pick(onSelectTabs))

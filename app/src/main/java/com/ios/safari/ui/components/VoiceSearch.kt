@@ -99,7 +99,7 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
                     onFallback()
                 } else {
                     missing = true
-                    problem = "This phone has no speech service. Tap to get the Google app"
+                    problem = "This phone has no speech service. Tap to get Speech Services by Google"
                 }
             }
         }
@@ -202,7 +202,7 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
                             context.startActivity(
                                 Intent(
                                     Intent.ACTION_VIEW,
-                                    android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.googlequicksearchbox")
+                                    android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.tts")
                                 ).setPackage("com.android.vending").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
                         }

@@ -747,14 +747,12 @@ private fun StartPageGridContent(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
                         .clip(CircleShape)
                         .background(if (colors.isDark) Color(0xFF262629) else Color(0xFFE5E5EA))
                         .iosBounceClick { onOpenSettings() }
-                        .semantics { contentDescription = "Settings" },
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = 24.dp, vertical = 9.dp)
                 ) {
-                    SafariGlyph(SafariIcon.Gear, colors.label, size = 21.dp)
+                    Text("Settings", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
                 }
             }
         }

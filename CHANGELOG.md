@@ -6,6 +6,8 @@
 - No outlines on tab cards, the selected tab, sheets, alerts or pop-up menus.
 - The page menu now grows out of the address bar with motion measured from the iPhone recording.
 - A Settings button at the bottom of the Start Page, under Edit.
+- Customize Menu and Customize Start Page scroll under a blurred title bar.
+- Holding a tab lifts it less, one tab on its own has no Close rows, and the overview opens without a bounce, as measured from the iPhone recording.
 - Recently Viewed on the Start Page now shows the sites you visited, taken from history, so pages stay there after their tab is closed. Switching the section off and on brings back hidden topics.
 - Fixed a crash when making a new tab group from a tab card in the tab overview.
 

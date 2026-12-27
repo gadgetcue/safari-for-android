@@ -1008,14 +1008,50 @@ fun SafariBrowserApp(
             // The share sheet opens as a short card and grows with "View More"
             var shareExpanded by remember { mutableStateOf(false) }
             if (sheet != SafariSheet.SHARE) shareExpanded = false
-            val shareHeight by androidx.compose.animation.core.animateFloatAsState(
-                if (shareExpanded) 0.93f else 0.52f, SafariMotion.iosSpring(0.86f, 380f), label = "shareHeight"
-            )
+            com.ios.safari.ui.sheets.ShareOverlay(
+                visible = sheet == SafariSheet.SHARE,
+                expanded = shareExpanded,
+                onExpand = { shareExpanded = it },
+                onDismiss = { controller.activeSheet = SafariSheet.NONE }
+            ) {
+                    ShareSheetContent(
+                        tab = activeTab,
+                        favicon = controller.webViewManager.faviconsByTab[activeTab.id],
+                        onCopyLink = {
+                            clipboard.setText(AnnotatedString(activeTab.url))
+                            controller.activeSheet = SafariSheet.NONE
+                        },
+                        onAddReadingList = { controller.addToReadingList() },
+                        onAddBookmark = {
+                            controller.addOrUpdateBookmark(activeTab.title, activeTab.url, BookmarkItem.ROOT_FOLDER_ID, false)
+                        },
+                        onFindOnPage = { controller.startFindOnPage() },
+                        onCreateQrCode = { controller.activeSheet = SafariSheet.QR_CODE },
+                        onPrint = { controller.printCurrentPage() },
+                        onAddToHomeScreen = {
+                    controller.activeSheet = SafariSheet.NONE
+                    if (!activeTab.isStartPage) addingToHome = activeTab.title to activeTab.url
+                },
+                        onOpenExternal = { onOpenExternal(activeTab.url) },
+                        expanded = shareExpanded,
+                        onExpand = { shareExpanded = it },
+                        export = { format, file, done -> controller.exportPage(format == com.ios.safari.ui.sheets.SendAs.PDF, file, done) },
+                        onError = { controller.showToast(it) },
+                        onAddBookmarkTo = {
+                            controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
+                            controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                        },
+                        onAddFavorite = {
+                            controller.addOrUpdateBookmark(activeTab.title, activeTab.url, BookmarkItem.FAVORITES_FOLDER_ID, true)
+                        },
+                        onToggleDesktop = { controller.toggleDesktopSite() },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+            }
             IosBottomSheetOverlay(
-                visible = sheet != SafariSheet.NONE && sheet != SafariSheet.PAGE_MENU,
+                visible = sheet != SafariSheet.NONE && sheet != SafariSheet.PAGE_MENU && sheet != SafariSheet.SHARE,
                 onDismiss = { controller.activeSheet = SafariSheet.NONE },
                 heightFraction = when (sheet) {
-                    SafariSheet.SHARE -> shareHeight
                     SafariSheet.READER_OPTIONS, SafariSheet.CLEAR_HISTORY, SafariSheet.SSL_INFO -> 0.68f
                     SafariSheet.TAB_GROUPS, SafariSheet.QR_CODE -> 0.64f
                     else -> 0.88f
@@ -1051,39 +1087,7 @@ fun SafariBrowserApp(
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }
                     )
 
-                    SafariSheet.SHARE -> ShareSheetContent(
-                        tab = activeTab,
-                        favicon = controller.webViewManager.faviconsByTab[activeTab.id],
-                        onCopyLink = {
-                            clipboard.setText(AnnotatedString(activeTab.url))
-                            controller.activeSheet = SafariSheet.NONE
-                        },
-                        onAddReadingList = { controller.addToReadingList() },
-                        onAddBookmark = {
-                            controller.addOrUpdateBookmark(activeTab.title, activeTab.url, BookmarkItem.ROOT_FOLDER_ID, false)
-                        },
-                        onFindOnPage = { controller.startFindOnPage() },
-                        onCreateQrCode = { controller.activeSheet = SafariSheet.QR_CODE },
-                        onPrint = { controller.printCurrentPage() },
-                        onAddToHomeScreen = {
-                    controller.activeSheet = SafariSheet.NONE
-                    if (!activeTab.isStartPage) addingToHome = activeTab.title to activeTab.url
-                },
-                        onOpenExternal = { onOpenExternal(activeTab.url) },
-                        expanded = shareExpanded,
-                        onExpand = { shareExpanded = it },
-                        export = { format, file, done -> controller.exportPage(format == com.ios.safari.ui.sheets.SendAs.PDF, file, done) },
-                        onError = { controller.showToast(it) },
-                        onAddBookmarkTo = {
-                            controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
-                            controller.activeSheet = SafariSheet.ADD_BOOKMARK
-                        },
-                        onAddFavorite = {
-                            controller.addOrUpdateBookmark(activeTab.title, activeTab.url, BookmarkItem.FAVORITES_FOLDER_ID, true)
-                        },
-                        onToggleDesktop = { controller.toggleDesktopSite() },
-                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
-                    )
+                    SafariSheet.SHARE -> Unit
 
                     SafariSheet.BOOKMARKS -> BookmarksSheetContent(
                         initialSegment = controller.bookmarksInitialSegment,

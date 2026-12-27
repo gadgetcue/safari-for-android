@@ -1,5 +1,16 @@
 # Change log
 
+## 0.11.0
+
+This release makes pull to refresh work and look like Safari on iPhone.
+
+**Pull to refresh**
+- Pull down at the top of a page and the page follows your finger with a rubber band
+- A spinner fills in above it, one spoke at a time
+- When it is full the phone ticks and the page reloads, without waiting for you to let go
+- The page rests under the turning spinner until it has loaded, then springs back
+- Letting go early springs the page back without reloading
+
 ## 0.10.0
 
 This release adds Glasmio as a third glass style.

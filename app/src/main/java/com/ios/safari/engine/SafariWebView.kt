@@ -2,11 +2,10 @@ package com.ios.safari.engine
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.webkit.WebView
 
-/** A WebView that reports its scroll size and reloads when pulled down past the top. */
+/** A WebView that reports its scroll size and can be pulled down past the top to reload. */
 @SuppressLint("ViewConstructor")
 class SafariWebView(context: Context) : WebView(context) {
 
@@ -29,6 +28,11 @@ class SafariWebView(context: Context) : WebView(context) {
     private var overScrolledTop = false
     private var multiTouch = false
 
+    val pull = PullToRefresh(this) { reload() }
+    private var pulling = false
+    private var pullStartY = 0f
+    private var lastRawY = 0f
+
     val scrollRangeY: Int get() = computeVerticalScrollRange()
     val scrollExtentY: Int get() = computeVerticalScrollExtent()
 
@@ -45,27 +49,68 @@ class SafariWebView(context: Context) : WebView(context) {
         if (clampedY && scrollY <= 0) overScrolledTop = true
     }
 
+    override fun onDetachedFromWindow() {
+        endPull()
+        pull.reset()
+        super.onDetachedFromWindow()
+    }
+
+    // Raw positions, because the view itself moves under the finger while it is pulled
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = event.x
-                downY = event.y
+                downX = event.rawX
+                downY = event.rawY
+                lastRawY = event.rawY
                 overScrolledTop = false
                 multiTouch = false
             }
             MotionEvent.ACTION_POINTER_DOWN -> multiTouch = true
-            // A scrolling box inside the page does not move the WebView, so the finger is watched too
-            MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(event.x - downX, event.y - downY) > touchSlop) onMotion?.invoke()
-            MotionEvent.ACTION_UP -> {
-                val dy = event.y - downY
-                val threshold = 150f * resources.displayMetrics.density
-                if (!multiTouch && overScrolledTop && scrollY == 0 && dy > threshold && dy > 2 * kotlin.math.abs(event.x - downX)) {
-                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    reload()
+            MotionEvent.ACTION_MOVE -> {
+                // A scrolling box inside the page does not move the WebView, so the finger is watched too
+                if (kotlin.math.hypot(event.rawX - downX, event.rawY - downY) > touchSlop) onMotion?.invoke()
+                val dy = event.rawY - downY
+                // A page still springing back or reloading can be caught and pulled again
+                if (!pulling && !multiTouch && (overScrolledTop || pull.offset > 0f) && scrollY == 0 && event.rawY > lastRawY &&
+                    dy > touchSlop && dy > 2 * kotlin.math.abs(event.rawX - downX)
+                ) {
+                    // The page gives up the gesture, so it neither scrolls nor takes it as a tap
+                    val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.onTouchEvent(cancel)
+                    cancel.recycle()
+                    startPull(lastRawY)
+                } else if (!pulling && !multiTouch && dy < -touchSlop && pull.refreshing) {
+                    // Scrolling on while it reloads puts the spinner away; taps meanwhile reach the page
+                    pull.dismiss()
+                }
+                lastRawY = event.rawY
+                if (pulling) {
+                    if (!multiTouch) pull.drag(event.rawY - pullStartY)
+                    return true
                 }
             }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (pulling) {
+                endPull()
+                return true
+            }
         }
+        if (pulling) return true
         return super.onTouchEvent(event)
+    }
+
+    private fun startPull(fromRawY: Float) {
+        pulling = true
+        pullStartY = fromRawY - pull.grab()
+        // Android's own edge stretch would double the movement
+        overScrollMode = OVER_SCROLL_NEVER
+        parent?.requestDisallowInterceptTouchEvent(true)
+    }
+
+    private fun endPull() {
+        if (!pulling) return
+        pulling = false
+        overScrollMode = OVER_SCROLL_ALWAYS
+        pull.letGo()
     }
 }

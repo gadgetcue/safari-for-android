@@ -510,6 +510,7 @@ class SafariWebViewManager(
                         canGoForward = view?.canGoForward() ?: false
                     )
                 }
+                (view as? SafariWebView)?.pull?.loadFinished()
                 callbacks.onPageFinished(tabId, safeUrl, title, isPrivate)
                 saveHistory(tabId)
 
@@ -591,6 +592,8 @@ class SafariWebViewManager(
                         isLoading = newProgress in 1..99
                     )
                 }
+                // A stopped load reports no finished page, only this
+                if (newProgress >= 100) (view as? SafariWebView)?.pull?.loadFinished()
             }
 
             override fun onReceivedTitle(view: WebView?, title: String?) {

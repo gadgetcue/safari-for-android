@@ -435,6 +435,16 @@ fun SafariBrowserApp(
                             .let { if (isVerticalLayout) it.padding(start = railPad) else it }
                             .padding(bottom = webBottom)
                     ) {
+                        // Drawn first, so the page slides down off it as it is pulled
+                        (controller.webViewManager.getExistingWebView(activeTab.id) as? com.ios.safari.engine.SafariWebView)?.let { web ->
+                            com.ios.safari.ui.components.PullSpinner(
+                                pull = web.pull,
+                                onDark = (pageColor ?: colors.background).luminance() < 0.5f,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = if (isTopLayout && !controller.isBarCompacted) 60.dp else 0.dp)
+                            )
+                        }
                         AndroidView(
                             modifier = Modifier
                                 .fillMaxSize()

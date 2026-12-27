@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ios.safari.ui.components.backdropBlur
 import com.ios.safari.ui.components.backdropSource
@@ -25,7 +26,8 @@ import com.ios.safari.ui.components.rememberBackdrop
 import com.ios.safari.ui.theme.SafariTheme
 import com.ios.safari.ui.theme.SafariTypography
 
-private val HEADER = 56.dp
+// Measured from Safari: 68pt from the sheet's top edge, grabber strip included
+private val HEADER = 68.dp
 
 /** A sheet as Safari draws it: the list runs under the title bar and shows through it, blurred. */
 @Composable
@@ -34,24 +36,40 @@ internal fun SheetScaffold(
     button: @Composable BoxScope.(Modifier) -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = SafariTheme.colors
-    val behind = rememberBackdrop(true, true)
     val scroll = rememberScrollState()
-    Box(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize().backdropSource(behind).background(colors.groupedBackground)
-                .verticalScroll(scroll).padding(horizontal = 16.dp)
-        ) {
-            Spacer(Modifier.height(HEADER))
+    SheetFrame(title, button, scrolled = scroll.value > 0) { behind, top ->
+        Column(behind.verticalScroll(scroll).padding(horizontal = 16.dp)) {
+            Spacer(Modifier.height(top))
             content()
         }
+    }
+}
+
+/**
+ * The title bar over a list of any kind. The list takes the modifier it is handed, which lets the
+ * bar see it, and starts [top] down so its first row clears the bar. The sheet must be shown with
+ * its drag strip over the content, so rows run up to the sheet's own edge.
+ */
+@Composable
+internal fun SheetFrame(
+    title: String,
+    button: @Composable BoxScope.(Modifier) -> Unit,
+    scrolled: Boolean,
+    list: @Composable (behind: Modifier, top: Dp) -> Unit
+) {
+    val colors = SafariTheme.colors
+    val behind = rememberBackdrop(true, true)
+    Box(Modifier.fillMaxSize()) {
+        list(Modifier.fillMaxSize().backdropSource(behind).background(colors.groupedBackground), HEADER)
         // Clipped, or the blurred copy of the whole list spills down over the rows
         Box(Modifier.fillMaxWidth().height(HEADER).clipToBounds().backdropBlur(behind)) {
             // Thinner when the blur is there to show through it
-            Box(Modifier.matchParentSize().background(colors.groupedBackground.copy(alpha = if (behind != null) 0.72f else 1f)))
-            Text(title, style = SafariTypography.headline, color = colors.label, modifier = Modifier.align(Alignment.Center))
-            button(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))
-            if (scroll.value > 0) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = colors.separator)
+            Box(Modifier.matchParentSize().background(colors.groupedBackground.copy(alpha = if (behind != null) 0.78f else 1f)))
+            Box(Modifier.matchParentSize().padding(top = 8.dp)) {
+                Text(title, style = SafariTypography.headline, color = colors.label, modifier = Modifier.align(Alignment.Center))
+                button(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))
+            }
+            if (scrolled) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = colors.separator)
         }
     }
 }

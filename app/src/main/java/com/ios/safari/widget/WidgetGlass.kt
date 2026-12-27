@@ -39,6 +39,18 @@ object WidgetWallpaper {
 
     fun exists(context: Context) = file(context).exists()
 
+    fun picture(context: Context) = file(context)
+
+    /** Where each widget sits, for a backup. */
+    fun spots(context: Context): Map<String, String> =
+        prefs(context).all.mapNotNull { (key, value) -> (value as? String)?.let { key to it } }.toMap()
+
+    fun restore(context: Context, frosted: Boolean, spots: Map<String, String>) {
+        val edit = prefs(context).edit().clear().putBoolean("frosted", frosted)
+        spots.forEach { (widget, spot) -> edit.putString(widget, spot) }
+        edit.commit()
+    }
+
     fun load(context: Context): Bitmap? = file(context).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
 
     /** Keeps a small copy of the chosen picture. False when it cannot be read. */

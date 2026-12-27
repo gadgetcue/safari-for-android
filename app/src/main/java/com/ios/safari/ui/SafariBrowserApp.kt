@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.draw.drawBehind
 import dev.liquiddroid.portable.runeSource
 import androidx.compose.foundation.layout.offset
 import com.ios.safari.data.TabItem
@@ -454,6 +455,21 @@ fun SafariBrowserApp(
                             .fillMaxSize()
                             .then(if (glassSource != null) Modifier.runeSource(webBackdrop) else Modifier)
                             .background(pageColor ?: colors.background)
+                            .then(
+                                // Under a site's own bar the screen carries on in that bar's colour
+                                BrowserUtils.parseHexColor(controller.webViewManager.bottomBarColor(activeTab.id))
+                                    ?.takeIf { appPage }
+                                    ?.let { strip ->
+                                        Modifier.drawBehind {
+                                            val height = webBottom.toPx()
+                                            drawRect(
+                                                strip,
+                                                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - height),
+                                                size = androidx.compose.ui.geometry.Size(size.width, height)
+                                            )
+                                        }
+                                    } ?: Modifier
+                            )
                             .statusBarsPadding()
                             .let { if (isVerticalLayout) it.padding(start = railPad) else it }
                             .padding(bottom = webBottom)

@@ -4,8 +4,8 @@ package com.ios.safari.engine
 object BottomBarScripts {
     /**
      * Finds bars fixed or sticky on the bottom edge (at least half the page wide, not most of its
-     * height) and lifts them by [dp], gliding as Safari's toolbar does. "true" when the page has
-     * one. Moving the site's bar this way means the web view itself is never resized.
+     * height) and lifts them by [dp], gliding as Safari's toolbar does. Answers with the bar's
+     * colour, for the strip beneath it, or nothing when the page has no such bar. Moving the site's bar this way means the web view itself is never resized.
      * [viewWidthDp] converts dp to the page's own pixels, which differ on zoomed-out pages.
      */
     fun liftBars(dp: Float, viewWidthDp: Int): String = """
@@ -34,7 +34,17 @@ object BottomBarScripts {
             }
             e.style.setProperty('translate', '0 ' + (-px) + 'px', 'important');
           });
-          return lifted.length > 0;
+          if (!lifted.length) return '';
+          function solid(e){
+            var c = e && getComputedStyle(e).backgroundColor, n = c && c.match(/[\d.]+/g);
+            return n && (n.length < 4 || +n[3] >= 0.5) ? c : '';
+          }
+          var queue = [lifted[0]], color = '';
+          for (var k = 0; k < queue.length && k < 40 && !color; k++) {
+            color = solid(queue[k]);
+            queue.push.apply(queue, queue[k].children);
+          }
+          return color || solid(document.body) || solid(document.documentElement) || 'rgb(255, 255, 255)';
         })()
     """.trimIndent()
 

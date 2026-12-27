@@ -226,7 +226,10 @@ fun LiquidGlassSurface(
         } else {
             Box(Modifier.matchParentSize().background(base.copy(alpha = if (chrome != null && tintColor == null) {
                 base.alpha.coerceIn(0.25f, 0.6f)
-            } else if (seeThrough) base.alpha.coerceIn(0.5f, 0.82f) else (base.alpha + 0.3f).coerceAtMost(0.96f))))
+            } else if (seeThrough) base.alpha.coerceIn(0.5f, 0.82f) else if (bars && enableLiveBlur && LocalOverWebPage.current) {
+                // Over a web page there is no blur, so the fill lets it show while keeping labels readable
+                if (frosted) 0.9f else 0.8f
+            } else (base.alpha + 0.3f).coerceAtMost(0.96f))))
             if (!bars) Box(Modifier.matchParentSize().border(0.85.dp, Brush.linearGradient(listOf(colors.glassInnerHighlight, colors.glassBorder, rimBottom)), shape))
         }
         if (bars) {

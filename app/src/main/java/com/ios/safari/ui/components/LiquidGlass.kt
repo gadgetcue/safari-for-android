@@ -27,6 +27,9 @@ import kotlin.math.sign
  */
 val LocalGlassSource = staticCompositionLocalOf<RuneBackdrop?> { null }
 
+/** True where the bars float over a live web page, which shows through them. */
+val LocalOverWebPage = staticCompositionLocalOf { false }
+
 /** Resistance that grows with distance, so a pull never travels further than [limit]. */
 fun rubberBand(distance: Float, limit: Float): Float =
     if (limit <= 0f) 0f else distance.sign * limit * (1f - 1f / (abs(distance) * 0.55f / limit + 1f))

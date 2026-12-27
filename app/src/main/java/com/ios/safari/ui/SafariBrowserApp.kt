@@ -5,13 +5,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.CompositionLocalProvider
 import com.ios.safari.ui.components.backdropBlur
 import com.ios.safari.ui.components.liquidPopup
-import dev.liquiddroid.portable.runeSource
 import com.ios.safari.ui.components.backdropSource
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
+import dev.liquiddroid.portable.runeSource
 import androidx.compose.foundation.layout.offset
 import com.ios.safari.data.TabItem
 import androidx.compose.ui.layout.onSizeChanged
@@ -262,16 +262,13 @@ fun SafariBrowserApp(
             "top" -> 72.dp + navBarBottom
             else -> 82.dp + navBarBottom
         }
+
         val webBackdrop = dev.liquiddroid.portable.rememberRuneBackdrop()
-        LaunchedEffect(webBackdrop) {
-            androidx.compose.runtime.snapshotFlow { controller.webViewManager.pageMoving }
-                .collect { webBackdrop.paused = it }
-        }
         // Only the web page is recorded, and every piece of glass sits beside it, never inside:
         // glass drawn into its own source crashes with "Recording currently in progress".
-        val glassSource = if (!activeTab.isStartPage && !activeTab.isReaderMode && settings.glassBlurEnabled && android.os.Build.VERSION.SDK_INT >= 31) {
-            webBackdrop
-        } else null
+        val glassSource = if (!activeTab.isStartPage && !activeTab.isReaderMode && settings.glassBlurEnabled &&
+            android.os.Build.VERSION.SDK_INT >= 31
+        ) webBackdrop else null
 
         val popupOpen = controller.activeSheet != SafariSheet.NONE || controller.contextMenuTarget != null ||
             controller.jsDialog != null || com.ios.safari.ui.components.OpenMenus.count.intValue > 0
@@ -283,6 +280,7 @@ fun SafariBrowserApp(
         androidx.compose.runtime.CompositionLocalProvider(
             com.ios.safari.ui.components.LocalBackdrop provides backdrop,
             com.ios.safari.ui.components.LocalGlassSource provides glassSource,
+            com.ios.safari.ui.components.LocalOverWebPage provides (!activeTab.isStartPage && !activeTab.isReaderMode),
             com.ios.safari.ui.components.LocalFrostedGlass provides (settings.glassStyle == "frosted"),
             com.ios.safari.ui.components.LocalGlasmioGlass provides (settings.glassStyle == "glasmio")
         ) {
@@ -425,16 +423,20 @@ fun SafariBrowserApp(
             } else {
                 // Keep live WebView mounted edge-to-edge under translucent Safari Liquid Glass chrome
                 // NEVER pass WebView to LocalComposeBlurSourceView (prevents Chromium GPU flashing!)
-                // The page ends above the bars, so a site's own bottom bar or player controls stay tappable
+                // Pages run full screen under the bars. One with its own bottom bar (YouTube and the like) ends
+                // above them. Neither changes size while scrolling: resizing a WebView mid-scroll flashes it.
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 val imeBottom = with(density) { WindowInsets.ime.getBottom(this).toDp() }
-                val barsBottom = com.ios.safari.ui.components.webBottomInset(layoutMode, controller.isBarCompacted, navBarBottom)
-                val webBottom = if (imeBottom > barsBottom) imeBottom else barsBottom
+                val barsBottom = com.ios.safari.ui.components.webBottomInset(layoutMode, navBarBottom)
+                val ownBar = if (controller.webViewManager.hasBottomBar(activeTab.id)) barsBottom else 0.dp
+                val webBottom = if (imeBottom > ownBar) imeBottom else ownBar
+                val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+                androidx.compose.runtime.SideEffect { controller.webViewManager.barsShare = barsBottom / screenHeight }
                 androidx.compose.runtime.key(activeTab.id) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .runeSource(webBackdrop)
+                            .then(if (glassSource != null) Modifier.runeSource(webBackdrop) else Modifier)
                             .background(pageColor ?: colors.background)
                             .statusBarsPadding()
                             .let { if (isVerticalLayout) it.padding(start = railPad) else it }
@@ -443,7 +445,7 @@ fun SafariBrowserApp(
                         AndroidView(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(top = if (isTopLayout && !controller.isBarCompacted) 60.dp else 0.dp),
+                                .padding(top = if (isTopLayout) 60.dp else 0.dp),
                             factory = { ctx ->
                                 val wv = controller.webViewManager.getOrCreateWebView(
                                     tabId = activeTab.id,
@@ -1086,6 +1088,7 @@ fun SafariBrowserApp(
                         onRemoveCustomBlockedDomain = { controller.removeCustomBlockedDomain(it) },
                         onOpenCustomizeStart = { controller.activeSheet = SafariSheet.CUSTOMIZE_START },
                         onOpenPasswords = { controller.openPasswords() },
+                        onOpenLink = { url -> controller.activeSheet = SafariSheet.NONE; controller.openNewTab(url, controller.isPrivateMode, true) },
                         onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
                         onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }
@@ -1196,7 +1199,10 @@ fun SafariBrowserApp(
                 SafariContextMenuOverlay(
                     target = ctxTarget,
                     onOpen = { controller.contextMenuTarget = null; controller.openUrlInActiveTab(ctxTarget.url) },
-                    onOpenNewTab = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, controller.isPrivateMode, true) },
+                    onOpenNewTab = {
+                        controller.contextMenuTarget = null
+                        controller.onOpenNewTab(ctxTarget.url, controller.isPrivateMode, true, activeTab.id)
+                    },
                     onOpenBackground = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, controller.isPrivateMode, false) },
                     onOpenPrivate = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, true, true) },
                     groups = if (controller.isPrivateMode) emptyList() else state.tabGroups.filter { it.id != TabItem.DEFAULT_GROUP_ID },

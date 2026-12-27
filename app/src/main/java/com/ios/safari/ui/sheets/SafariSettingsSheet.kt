@@ -60,6 +60,7 @@ fun SafariSettingsSheetContent(
     onRemoveCustomBlockedDomain: (String) -> Unit = {},
     onOpenCustomizeStart: () -> Unit,
     onOpenPasswords: () -> Unit = {},
+    onOpenLink: (String) -> Unit = {},
     onOpenClearHistory: () -> Unit,
     onOpenPrivacyReport: () -> Unit,
     onDismiss: () -> Unit
@@ -541,8 +542,21 @@ fun SafariSettingsSheetContent(
                     IosRow(title = "Made by GadgetCue", subtitle = "Version ${BuildConfig.VERSION_NAME}")
                     IosDivider()
                     IosRow(
-                        title = "Credits",
-                        subtitle = "Liquid-Glass-Android (QWEA0), EasyList, EasyPrivacy, uBlock Origin filters, Brave lists, ZXing, Anthropic Java SDK, AndroidX"
+                        title = "YouTube",
+                        subtitle = "@gadgetcue",
+                        leadingIcon = SafariIcon.Play,
+                        leadingIconBg = Color(0xFFFF0000),
+                        showChevron = true,
+                        onClick = { onOpenLink("https://www.youtube.com/@gadgetcue") }
+                    )
+                    IosDivider(startIndent = 56.dp)
+                    IosRow(
+                        title = "Instagram",
+                        subtitle = "@gadgetcue",
+                        leadingIcon = SafariIcon.Camera,
+                        leadingIconBg = Color(0xFFE1306C),
+                        showChevron = true,
+                        onClick = { onOpenLink("https://www.instagram.com/gadgetcue/") }
                     )
                 }
             }

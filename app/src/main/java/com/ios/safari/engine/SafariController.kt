@@ -1486,10 +1486,6 @@ class SafariController(
 
     override fun onScrollChanged(tabId: String, scrollY: Int, deltaY: Int) {
         if (tabId != activeTab.id || !settings.compactOnScroll || isEditingAddress || isFindingOnPage) return
-        // The page is resized when the bar changes size, and that scroll must not change it back
-        val now = android.os.SystemClock.uptimeMillis()
-        if (now - barChangedAt < 400) return
-        val wasCompacted = isBarCompacted
         if (scrollY <= 12) {
             isBarCompacted = false
             scrollCompactProgress = 0f
@@ -1500,10 +1496,7 @@ class SafariController(
             isBarCompacted = false
             scrollCompactProgress = 0f
         }
-        if (isBarCompacted != wasCompacted) barChangedAt = now
     }
-
-    private var barChangedAt = 0L
 
     override fun onOpenNewTab(url: String, isPrivate: Boolean, selectImmediately: Boolean, openerTabId: String) {
         val tab = openNewTab(url, isPrivate, selectImmediately)

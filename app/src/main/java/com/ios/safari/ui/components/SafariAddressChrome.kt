@@ -1134,11 +1134,12 @@ fun DistractionControlBar(
     }
 }
 
-/** How much of the bottom of the screen the bars cover, which the web page therefore leaves free. */
-fun webBottomInset(layoutMode: String, compacted: Boolean, navBar: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp = when {
-    layoutMode == "top" -> if (compacted) navBar else navBar + 68.dp
-    // The small capsule, which sits over the gesture bar and above three-button navigation
-    compacted -> (if (navBar > 32.dp) navBar + 2.dp else if (navBar < 12.dp) navBar else 12.dp) + 32.dp
-    layoutMode == "bottom" -> navBar + 122.dp
-    else -> navBar + 62.dp
+/**
+ * How much of the bottom of the screen the expanded bars cover, which the web page leaves free. It
+ * does not follow the bar shrinking on scroll, so the page is never resized while it moves.
+ */
+fun webBottomInset(layoutMode: String, navBar: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp = navBar + when (layoutMode) {
+    "top" -> 68.dp
+    "bottom" -> 122.dp
+    else -> 62.dp
 }

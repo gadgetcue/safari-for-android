@@ -378,6 +378,12 @@ fun SafariSettingsSheetContent(
                     )
                     IosDivider()
                     IosRow(
+                        title = "Fix Sign-In and Captchas",
+                        subtitle = "Identify as Android Chrome and allow third-party cookies",
+                        trailing = { IosToggleSwitch(settings.fixSignIn, { v -> onUpdateSettings { it.copy(fixSignIn = v) } }) }
+                    )
+                    IosDivider()
+                    IosRow(
                         title = "Block All Cookies",
                         trailing = { IosToggleSwitch(settings.blockAllCookies, { v -> onUpdateSettings { it.copy(blockAllCookies = v) } }) }
                     )

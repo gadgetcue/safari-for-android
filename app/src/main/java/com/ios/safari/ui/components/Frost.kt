@@ -1,5 +1,9 @@
 package com.ios.safari.ui.components
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -130,11 +134,14 @@ object MenuGrow {
 fun Modifier.liquidPopup(from: Float = 0.9f, anchor: Offset? = null): Modifier {
     val across = remember { Animatable(from) }
     val along = remember { Animatable(from) }
+    var place by remember { mutableStateOf<Pair<Offset, IntSize>?>(null) }
     LaunchedEffect(Unit) {
+        // A popup's window takes a few frames to appear; growing before then is never seen
+        snapshotFlow { place }.filterNotNull().first()
+        withFrameNanos { }
         launch { across.animateTo(1f, spring(MenuGrow.across.damping, MenuGrow.across.stiffness)) }
         along.animateTo(1f, spring(MenuGrow.along.damping, MenuGrow.along.stiffness))
     }
-    var place by remember { mutableStateOf<Pair<Offset, IntSize>?>(null) }
     return this
         .onGloballyPositioned { place = it.positionOnScreen() to it.size }
         .graphicsLayer {

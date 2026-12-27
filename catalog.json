@@ -1,0 +1,354 @@
+{
+ "wallpapers": [
+  {
+   "id": "golden-hour",
+   "name": "Golden Hour",
+   "category": "Flow",
+   "dark": false,
+   "bytes": 64816
+  },
+  {
+   "id": "pacific",
+   "name": "Pacific",
+   "category": "Flow",
+   "dark": false,
+   "bytes": 56928
+  },
+  {
+   "id": "orchid",
+   "name": "Orchid",
+   "category": "Flow",
+   "dark": false,
+   "bytes": 65102
+  },
+  {
+   "id": "fern",
+   "name": "Fern",
+   "category": "Flow",
+   "dark": false,
+   "bytes": 61878
+  },
+  {
+   "id": "ruby",
+   "name": "Ruby",
+   "category": "Flow",
+   "dark": false,
+   "bytes": 70836
+  },
+  {
+   "id": "glacier",
+   "name": "Glacier",
+   "category": "Flow",
+   "dark": false,
+   "bytes": 45620
+  },
+  {
+   "id": "citrus",
+   "name": "Citrus",
+   "category": "Flow",
+   "dark": false,
+   "bytes": 63260
+  },
+  {
+   "id": "graphite",
+   "name": "Graphite",
+   "category": "Flow",
+   "dark": true,
+   "bytes": 46710
+  },
+  {
+   "id": "lagoon",
+   "name": "Lagoon",
+   "category": "Flow",
+   "dark": false,
+   "bytes": 58624
+  },
+  {
+   "id": "rosewater",
+   "name": "Rosewater",
+   "category": "Flow",
+   "dark": false,
+   "bytes": 50966
+  },
+  {
+   "id": "morning-ridge",
+   "name": "Morning Ridge",
+   "category": "Landscapes",
+   "dark": false,
+   "bytes": 40200
+  },
+  {
+   "id": "alpine-dusk",
+   "name": "Alpine Dusk",
+   "category": "Landscapes",
+   "dark": true,
+   "bytes": 52810
+  },
+  {
+   "id": "misty-pines",
+   "name": "Misty Pines",
+   "category": "Landscapes",
+   "dark": false,
+   "bytes": 32454
+  },
+  {
+   "id": "red-desert",
+   "name": "Red Desert",
+   "category": "Landscapes",
+   "dark": false,
+   "bytes": 39822
+  },
+  {
+   "id": "still-bay",
+   "name": "Still Bay",
+   "category": "Landscapes",
+   "dark": false,
+   "bytes": 66594
+  },
+  {
+   "id": "blue-harbour",
+   "name": "Blue Harbour",
+   "category": "Landscapes",
+   "dark": false,
+   "bytes": 59448
+  },
+  {
+   "id": "snow-line",
+   "name": "Snow Line",
+   "category": "Landscapes",
+   "dark": false,
+   "bytes": 37350
+  },
+  {
+   "id": "olive-hills",
+   "name": "Olive Hills",
+   "category": "Landscapes",
+   "dark": false,
+   "bytes": 30838
+  },
+  {
+   "id": "ember-coast",
+   "name": "Ember Coast",
+   "category": "Landscapes",
+   "dark": true,
+   "bytes": 73862
+  },
+  {
+   "id": "lilac-valley",
+   "name": "Lilac Valley",
+   "category": "Landscapes",
+   "dark": false,
+   "bytes": 37318
+  },
+  {
+   "id": "green-aurora",
+   "name": "Green Aurora",
+   "category": "Night Sky",
+   "dark": true,
+   "bytes": 80844
+  },
+  {
+   "id": "violet-aurora",
+   "name": "Violet Aurora",
+   "category": "Night Sky",
+   "dark": true,
+   "bytes": 79738
+  },
+  {
+   "id": "rose-aurora",
+   "name": "Rose Aurora",
+   "category": "Night Sky",
+   "dark": true,
+   "bytes": 78482
+  },
+  {
+   "id": "full-moon",
+   "name": "Full Moon",
+   "category": "Night Sky",
+   "dark": true,
+   "bytes": 44272
+  },
+  {
+   "id": "harvest-moon",
+   "name": "Harvest Moon",
+   "category": "Night Sky",
+   "dark": true,
+   "bytes": 41772
+  },
+  {
+   "id": "milky-way",
+   "name": "Milky Way",
+   "category": "Night Sky",
+   "dark": true,
+   "bytes": 93872
+  },
+  {
+   "id": "deep-field",
+   "name": "Deep Field",
+   "category": "Night Sky",
+   "dark": true,
+   "bytes": 81618
+  },
+  {
+   "id": "crimson-nebula",
+   "name": "Crimson Nebula",
+   "category": "Night Sky",
+   "dark": true,
+   "bytes": 71454
+  },
+  {
+   "id": "quiet-peaks",
+   "name": "Quiet Peaks",
+   "category": "Night Sky",
+   "dark": true,
+   "bytes": 43062
+  },
+  {
+   "id": "polar-night",
+   "name": "Polar Night",
+   "category": "Night Sky",
+   "dark": true,
+   "bytes": 64942
+  },
+  {
+   "id": "bubbles",
+   "name": "Bubbles",
+   "category": "Glass",
+   "dark": false,
+   "bytes": 65856
+  },
+  {
+   "id": "pills",
+   "name": "Pills",
+   "category": "Glass",
+   "dark": false,
+   "bytes": 94332
+  },
+  {
+   "id": "panes",
+   "name": "Panes",
+   "category": "Glass",
+   "dark": false,
+   "bytes": 70218
+  },
+  {
+   "id": "lens",
+   "name": "Lens",
+   "category": "Glass",
+   "dark": true,
+   "bytes": 45730
+  },
+  {
+   "id": "frost",
+   "name": "Frost",
+   "category": "Glass",
+   "dark": false,
+   "bytes": 58032
+  },
+  {
+   "id": "ribbons",
+   "name": "Ribbons",
+   "category": "Glass",
+   "dark": true,
+   "bytes": 105334
+  },
+  {
+   "id": "orbit",
+   "name": "Orbit",
+   "category": "Glass",
+   "dark": true,
+   "bytes": 58894
+  },
+  {
+   "id": "mosaic",
+   "name": "Mosaic",
+   "category": "Glass",
+   "dark": false,
+   "bytes": 68616
+  },
+  {
+   "id": "tide-glass",
+   "name": "Tide Glass",
+   "category": "Glass",
+   "dark": true,
+   "bytes": 54164
+  },
+  {
+   "id": "smoke-glass",
+   "name": "Smoke Glass",
+   "category": "Glass",
+   "dark": true,
+   "bytes": 42764
+  },
+  {
+   "id": "peach-sky",
+   "name": "Peach Sky",
+   "category": "Colour",
+   "dark": false,
+   "bytes": 36618
+  },
+  {
+   "id": "mint-air",
+   "name": "Mint Air",
+   "category": "Colour",
+   "dark": false,
+   "bytes": 33884
+  },
+  {
+   "id": "lavender-mist",
+   "name": "Lavender Mist",
+   "category": "Colour",
+   "dark": false,
+   "bytes": 33994
+  },
+  {
+   "id": "sunburst",
+   "name": "Sunburst",
+   "category": "Colour",
+   "dark": false,
+   "bytes": 50250
+  },
+  {
+   "id": "electric",
+   "name": "Electric",
+   "category": "Colour",
+   "dark": true,
+   "bytes": 54348
+  },
+  {
+   "id": "deep-sea",
+   "name": "Deep Sea",
+   "category": "Colour",
+   "dark": true,
+   "bytes": 42918
+  },
+  {
+   "id": "berry",
+   "name": "Berry",
+   "category": "Colour",
+   "dark": true,
+   "bytes": 44330
+  },
+  {
+   "id": "forest-floor",
+   "name": "Forest Floor",
+   "category": "Colour",
+   "dark": true,
+   "bytes": 42696
+  },
+  {
+   "id": "midnight-ink",
+   "name": "Midnight Ink",
+   "category": "Colour",
+   "dark": true,
+   "bytes": 38460
+  },
+  {
+   "id": "candy",
+   "name": "Candy",
+   "category": "Colour",
+   "dark": false,
+   "bytes": 40948
+  }
+ ]
+}

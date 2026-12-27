@@ -104,6 +104,9 @@ class MainActivity : FragmentActivity() {
         )
         super.onCreate(savedInstanceState)
 
+        // Before any page loads, so none goes out ahead of the VPN
+        com.ios.safari.engine.Vpn.restore(this)
+
         controller = SafariController(
             context = this,
             onPickFile = { callback, acceptTypes -> launchFilePicker(callback, acceptTypes) },
@@ -118,6 +121,10 @@ class MainActivity : FragmentActivity() {
         // The same intent is handed back when Android rebuilds the app, which opened the link again
         val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!replayed) handleIncomingIntent(intent)
+        // Pages that were held back while the VPN started load now
+        var held = true
+        com.ios.safari.engine.Vpn.whenReady { if (!held && !controller.activeTab.isStartPage) controller.reloadOrStop() }
+        held = false
 
         setContent {
             SafariBrowserApp(

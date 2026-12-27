@@ -11,6 +11,13 @@ the projects below. All are under the MIT License.
 - [Glass HQ liquid-glass](https://github.com/Glass-HQ/liquid-glass) (menu springs)
 - Glisse (the bezel bend, as used by Liquid Glass UI)
 
+## WireGuard
+
+The VPN uses `com.wireguard.android:tunnel` from
+[WireGuard for Android](https://git.zx2c4.com/wireguard-android), Copyright WireGuard LLC, Apache License 2.0
+([licenses/LiquidDroid-LICENSE](licenses/LiquidDroid-LICENSE) has the licence text). Its `wireguard-go`
+engine is MIT licensed. WireGuard is a registered trademark of Jason A. Donenfeld.
+
 ## LiquidDroid
 
 The page capture behind the toolbars (`app/src/main/java/dev/liquiddroid/portable/RuneBackdrop.kt`)

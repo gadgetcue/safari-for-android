@@ -111,6 +111,8 @@ fun SafariSettingsSheetContent(
                 }
             }
 
+            item { VpnSettingsGroup(onOpenLink) }
+
             // === iOS 27.3 + ColorOS 17 Liquid Glass Controls ===
             item {
                 IosInsetGroup(

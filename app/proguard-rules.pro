@@ -15,6 +15,10 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
+# WireGuard calls into its native library by name
+-keep class com.wireguard.** { *; }
+-dontwarn com.wireguard.**
+
 # Keep WebView JavaScript interfaces
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;

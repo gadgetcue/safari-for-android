@@ -2,12 +2,35 @@
 
 ## 0.9.8
 
-**Downloads**
-- Large files download over up to four connections when the server takes byte ranges, and over one when it does not
-- Pause and resume, from the list or the notification
-- Speed, amount downloaded and time left in the list and the notification
-- A Copy Link button on every entry that has a web address
-- Files keep their real name and extension instead of being saved as .bin
+This release replaces the way Safari downloads files. Safari now runs downloads itself instead of handing them to Android's download manager.
+
+**Faster downloads**
+- Large files are split into up to four parts that download at the same time, when the server supports byte ranges
+- Servers without byte ranges get a normal single download, with no setting to change
+- If a server allows fewer connections than Safari asks for, the remaining ones carry on with the rest of the file
+- A dropped connection is retried automatically. After repeated failures a resumable download is paused, not lost
+- If the file changes on the server halfway through, it starts again instead of mixing the old and new versions
+
+**Pause and resume**
+- Pause, resume and cancel from the downloads list or the notification
+- A paused download keeps what it already has, including after Safari is closed
+- Pause appears only when the server supports it
+
+**Progress**
+- Current speed, amount downloaded, total size and estimated time left, in the list and in the notification
+- Safari asks for notification permission on your first download (Android 13 or later)
+
+**Copy Link**
+- A button on each download that has a web address, and in its long-press menu, to copy the source link
+
+**Fixed**
+- Files being saved as `.bin`: the name and extension now come from the server's `Content-Disposition` header, the web address or the file type
+- Files that a page creates itself (`blob:` links) keep the name the page gave them
+
+**Good to know**
+- Downloads need enough free space for two copies of the file for a moment while it is moved to Downloads
+- Android 15 and later limit background downloading to a few hours a day. Downloads that can resume are paused when the limit is reached
+- Tested with automated tests and a simulated Android device, not yet on a real phone
 
 ## 0.9.7
 

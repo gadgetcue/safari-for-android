@@ -10,7 +10,7 @@ A browser for Android that recreates the look and feel of Safari on iOS 27.3, bu
 
 The package is `com.safari.browser`. It installs as a separate app from earlier builds, so their data does not carry over.
 
-SHA-256: `1c382811bb85114abd0d9a181fcc4817007f11bb9832455c15b26ed3fc240f52`
+SHA-256: `518c848d18c4fc39982c768b0b2de3f8c712706e63b2a59b8d02d9f361779e0d`
 
 ![Light mode](docs/screenshots/mockup-light.png)
 ![Dark mode](docs/screenshots/mockup-dark.png)
@@ -27,7 +27,8 @@ SHA-256: `1c382811bb85114abd0d9a181fcc4817007f11bb9832455c15b26ed3fc240f52`
 - Start Page with Favorites, Recently Viewed, Reading List and wallpapers
 - Passwords: save, fill and suggest strong passwords, encrypted on the device with an Android Keystore key
 - Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists
-- Reader, Listen to Page, Find on Page, page zoom, downloads and video controls
+- Downloads over several connections, with pause and resume, speed and time left, and Copy Link
+- Reader, Listen to Page, Find on Page, page zoom and video controls
 - Add to Home Screen web apps, voice search, light and dark mode, alternative app icons
 
 ## Known limits
@@ -46,6 +47,10 @@ gradle assembleDebug
 ```
 
 ## Credits
+
+**[GadgetCue](https://github.com/gadgetcue)** (@gadgetcue): creator of Safari for Android, who leads its design and testing.
+
+Built with these projects:
 
 - [LiquidDroid](https://github.com/NiladriHazra/LiquidDroid) by Niladri Hazra (Apache 2.0)
 - [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) and [Liquid Glass](https://github.com/unzoid/liquid-glass) (MIT), see [notices](THIRD_PARTY_NOTICES.md)

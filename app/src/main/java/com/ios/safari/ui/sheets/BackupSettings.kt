@@ -135,9 +135,7 @@ fun BackupSettingsGroup(
 
     IosInsetGroup(
         header = "Backup & Restore",
-        footer = "A backup has your settings, tabs, bookmarks, Reading List, history, web apps, extensions and " +
-            "wallpapers. With a password it also has saved passwords and the VPN file. Website sign-ins and " +
-            "downloaded files are not included."
+        footer = "Site sign-ins and downloads are left out."
     ) {
         IosRow(title = "Back Up", showChevron = !backingUp, onClick = {
             val show = !backingUp
@@ -182,8 +180,7 @@ fun BackupSettingsGroup(
             )
             IosDivider()
             Text(
-                "Restoring replaces the settings, tabs, bookmarks, lists and history on this phone, then " +
-                    "reopens Safari. Passwords are added to the ones already here.",
+                "Replaces this phone's data and reopens.",
                 style = SafariTypography.footnote,
                 color = colors.secondaryLabel,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
@@ -212,7 +209,7 @@ fun BackupSettingsGroup(
         IosInsetGroup(
             modifier = Modifier.padding(top = 20.dp),
             header = "Web Apps to Add Back",
-            footer = "Android asks you to confirm each Home Screen icon."
+            footer = "Android asks you to confirm each icon."
         ) {
             webApps.forEachIndexed { index, app: BackupWebApp ->
                 if (index > 0) IosDivider()

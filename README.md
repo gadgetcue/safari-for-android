@@ -10,7 +10,7 @@ A browser for Android that recreates the look and feel of Safari on iOS 27.3, bu
 
 The package is `com.safari.browser`. It installs as a separate app from earlier builds, so their data does not carry over.
 
-SHA-256: `1e1bd70733670e469a6e1a399eb3db6687f728910d012c3ddc4ba7bd9bf07ce3`
+SHA-256: `a1f2a5657f3d19938c04e3bed50dab4d5aa43101e33f042e93020548e473a2e6`
 
 ![Light mode](docs/screenshots/mockup-light.png)
 ![Dark mode](docs/screenshots/mockup-dark.png)

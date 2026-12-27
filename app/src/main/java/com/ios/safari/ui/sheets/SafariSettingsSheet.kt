@@ -198,7 +198,7 @@ fun SafariSettingsSheetContent(
                         IosDivider()
                         IosRow(
                             title = "Start PiP Automatically",
-                            subtitle = "Keeps a full screen video playing when you leave Safari",
+                            subtitle = "Video floats when you leave",
                             trailing = { IosToggleSwitch(settings.autoPictureInPicture, { v -> onUpdateSettings { it.copy(autoPictureInPicture = v) } }) }
                         )
                     }
@@ -209,7 +209,7 @@ fun SafariSettingsSheetContent(
             item {
                 IosInsetGroup(
                     header = "Tabs",
-                    footer = "Compact floats Back, Address Pill, and All Tabs as separate Liquid Glass bubbles. Vertical stacks tabs on the left edge."
+                    footer = "Choose where the bar and tabs sit."
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp),
@@ -289,7 +289,7 @@ fun SafariSettingsSheetContent(
             item {
                 IosInsetGroup(
                     header = "Appearance & Liquid Glass",
-                    footer = "Slide left for ultra-clear Liquid Glass refraction, or right for frosted legibility."
+                    footer = "Left is clearer, right is more frosted."
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text("Appearance", style = SafariTypography.body, color = colors.label)
@@ -346,20 +346,20 @@ fun SafariSettingsSheetContent(
                     IosDivider()
                     IosRow(
                         title = "Blur Inside Pop-ups",
-                        subtitle = "Menus and alerts. Android 12 and later",
+                        subtitle = "Menus, alerts. Android 12+",
                         trailing = { IosToggleSwitch(settings.frostedPopups, { v -> onUpdateSettings { it.copy(frostedPopups = v) } }) }
                     )
                     IosDivider()
                     IosRow(
                         title = "Real-Time Glass Blur",
-                        subtitle = "Blur behind bars and buttons. Android 12 and later",
+                        subtitle = "Bars, buttons. Android 12+",
                         trailing = { IosToggleSwitch(settings.glassBlurEnabled, { v -> onUpdateSettings { it.copy(glassBlurEnabled = v) } }) }
                     )
                 }
             }
 
             item {
-                IosInsetGroup(header = "App Icon", footer = "Your Home Screen may take a few seconds to update.") {
+                IosInsetGroup(header = "App Icon", footer = "Home Screen may take a moment.") {
                     AppIconPicker()
                 }
             }
@@ -376,7 +376,7 @@ fun SafariSettingsSheetContent(
                     IosDivider()
                     IosRow(
                         title = "Fix Sign-In and Captchas",
-                        subtitle = "Identify as Android Chrome and allow third-party cookies",
+                        subtitle = "Act as Chrome, allow cookies",
                         trailing = { IosToggleSwitch(settings.fixSignIn, { v -> onUpdateSettings { it.copy(fixSignIn = v) } }) }
                     )
                     IosDivider()
@@ -416,7 +416,7 @@ fun SafariSettingsSheetContent(
             item {
                 IosInsetGroup(
                     header = "Content Blockers",
-                    footer = "Blocks 200+ ad networks, trackers, pop-unders, crypto-miners, and hides leftover ad banners cleanly."
+                    footer = "Blocks ads, trackers and crypto-miners."
                 ) {
                     IosRow(
                         title = "Block Ads & Pop-ups",
@@ -425,13 +425,13 @@ fun SafariSettingsSheetContent(
                     IosDivider()
                     IosRow(
                         title = "Cosmetic Ad Hiding",
-                        subtitle = "Collapse empty ad slots & sponsored widgets",
+                        subtitle = "Collapse empty ad slots",
                         trailing = { IosToggleSwitch(settings.cosmeticAdBlockEnabled, { v -> onUpdateSettings { it.copy(cosmeticAdBlockEnabled = v) } }) }
                     )
                     IosDivider()
                     IosRow(
                         title = "Block Cookie Banners",
-                        subtitle = "Hide common GDPR / consent pop-ups",
+                        subtitle = "Hide consent pop-ups",
                         trailing = { IosToggleSwitch(settings.blockCookieBanners, { v -> onUpdateSettings { it.copy(blockCookieBanners = v) } }) }
                     )
                     IosDivider()
@@ -525,7 +525,7 @@ fun SafariSettingsSheetContent(
                     IosDivider()
                     IosRow(
                         title = "Adaptive Dark Mode",
-                        subtitle = "Auto-darken light-only websites",
+                        subtitle = "Darken light websites",
                         trailing = { IosToggleSwitch(settings.adaptiveDarkMode, { v -> onUpdateSettings { it.copy(adaptiveDarkMode = v) } }) }
                     )
                 }
@@ -546,7 +546,7 @@ fun SafariSettingsSheetContent(
             item {
                 IosInsetGroup(
                     header = "About",
-                    footer = "An unofficial project, not made by or affiliated with Apple. Safari is a trademark of Apple Inc."
+                    footer = "Unofficial. Not affiliated with Apple."
                 ) {
                     IosRow(title = "Made by GadgetCue", subtitle = "Version ${BuildConfig.VERSION_NAME}")
                     IosDivider()

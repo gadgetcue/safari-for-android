@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">Safari</string>
+    <string name="widget_search_name">Search</string>
+    <string name="widget_search_description">Search, new tab, Private Browsing and more</string>
+    <string name="widget_favorites_name">Favorites</string>
+    <string name="widget_favorites_description">Open your favourite sites</string>
+    <string name="widget_reading_name">Reading List</string>
+    <string name="widget_reading_description">Pages saved to read later</string>
+    <string name="widget_privacy_name">Privacy Report</string>
+    <string name="widget_privacy_description">Trackers Safari has blocked</string>
 </resources>

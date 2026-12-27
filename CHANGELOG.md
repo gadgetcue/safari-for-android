@@ -1,8 +1,8 @@
 # Change log
 
-## 0.11.0
+## 0.15.0
 
-This release makes pull to refresh work and look like Safari on iPhone.
+Pull to refresh and the page menu now move like Safari on iPhone.
 
 **Reload button**
 - The circle now runs into the arrowhead instead of stopping short of it
@@ -21,6 +21,43 @@ This release makes pull to refresh work and look like Safari on iPhone.
 - When it is full the phone ticks and the page reloads, without waiting for you to let go
 - The page rests under the turning spinner until it has loaded, then springs back
 - Letting go early springs the page back without reloading
+
+## 0.13.0
+
+This release adds Home Screen widgets in the style of iOS.
+
+**Widgets**
+- **Search**: a search field with voice search, plus New Tab, Private, Reading List and Bookmarks. It shrinks to a small square or a single bar
+- **Favorites**: your favourite sites as tiles, from 2 by 1 up to 4 by 4 as you resize it
+- **Reading List**: your saved pages, as many as fit
+- **Privacy Report**: how many trackers were blocked in the last 7 days
+- All four follow light and dark mode
+
+To add one, touch and hold the Home Screen, choose Widgets and pick Safari.
+
+**Good to know**
+- Widgets update when you leave the browser
+- A Favorites tile shows a letter until the Start Page has loaded that site's icon
+- The widgets have been checked in rendered screenshots and tests, but not yet on a phone
+
+## 0.12.0
+
+This release adds a VPN to the browser.
+
+**VPN**
+- Settings has a new VPN group: add a WireGuard file, then turn the VPN on and off with one switch
+- A free [Proton VPN](https://protonvpn.com) account can make such a file. Any other WireGuard file for all web traffic works too
+- Only this browser goes through the VPN. Other apps are not affected
+- "Connected" shows only after the server has answered
+- If the VPN was left on, pages wait for it when the browser opens
+- The file is kept encrypted on the phone and is left out of backups
+
+**Good to know**
+- The VPN has been built and unit-tested, but not yet tried against a real server on a phone
+- Proton is a separate company with its own account, limits and terms. This project is not affiliated with it
+- Android allows one VPN at a time, so turning this on disconnects another VPN
+- Background checks, such as Notify Me, do not use the VPN while the browser is closed
+- The download is bigger because it includes WireGuard. The VPN is for ARM phones only
 
 ## 0.10.3
 

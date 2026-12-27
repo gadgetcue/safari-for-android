@@ -32,6 +32,7 @@ import androidx.fragment.app.FragmentActivity
 import com.ios.safari.data.DownloadItem
 import com.ios.safari.engine.SafariController
 import com.ios.safari.ui.SafariBrowserApp
+import com.ios.safari.widget.SafariWidgets
 import java.io.File
 
 class MainActivity : FragmentActivity() {
@@ -104,6 +105,9 @@ class MainActivity : FragmentActivity() {
         )
         super.onCreate(savedInstanceState)
 
+        // Before any page loads, so none goes out ahead of the VPN
+        com.ios.safari.engine.Vpn.restore(this)
+
         controller = SafariController(
             context = this,
             onPickFile = { callback, acceptTypes -> launchFilePicker(callback, acceptTypes) },
@@ -118,6 +122,10 @@ class MainActivity : FragmentActivity() {
         // The same intent is handed back when Android rebuilds the app, which opened the link again
         val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!replayed) handleIncomingIntent(intent)
+        // Pages that were held back while the VPN started load now
+        var held = true
+        com.ios.safari.engine.Vpn.whenReady { if (!held && !controller.activeTab.isStartPage) controller.reloadOrStop() }
+        held = false
 
         setContent {
             SafariBrowserApp(
@@ -156,6 +164,9 @@ class MainActivity : FragmentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
+            SafariWidgets.ACTION_OPEN -> {
+                SafariWidgets.read(intent)?.let { (action, url) -> controller.openFromWidget(action, url) }
+            }
             com.ios.safari.engine.DownloadService.ACTION_SHOW -> {
                 controller.activeSheet = com.ios.safari.engine.SafariSheet.DOWNLOADS
             }
@@ -405,7 +416,11 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) controller.onAppBackgrounded()
+        if (!isChangingConfigurations) {
+            controller.onAppBackgrounded()
+            // The Home Screen is about to show, so bring its widgets up to date
+            SafariWidgets.refresh(this)
+        }
     }
 
     override fun onDestroy() {

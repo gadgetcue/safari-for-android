@@ -15,9 +15,12 @@ object TouchIcons {
 
     fun get(host: String): Bitmap? = icons[host]
 
+    fun file(context: Context, host: String) =
+        File(File(context.filesDir, "touch_icons"), host.replace(Regex("[^A-Za-z0-9.-]"), "_") + ".png")
+
     suspend fun load(context: Context, host: String, url: String) {
         if (host.isBlank() || !asked.add(host)) return
-        val file = File(File(context.filesDir, "touch_icons"), host.replace(Regex("[^A-Za-z0-9.-]"), "_") + ".png")
+        val file = file(context, host)
         val bitmap = withContext(Dispatchers.IO) { if (file.exists()) BitmapFactory.decodeFile(file.path) else null }
             ?: WebAppIcon.fetch(url)?.takeIf { it.width >= 96 }?.also { fetched ->
                 withContext(Dispatchers.IO) {

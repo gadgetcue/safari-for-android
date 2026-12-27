@@ -1,19 +1,12 @@
 package com.ios.safari.data
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.security.KeyStore
 import java.security.SecureRandom
 import java.util.UUID
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 @Serializable
 data class SavedPassword(
@@ -59,45 +52,15 @@ object PasswordRules {
 
 /** Passwords in one file, sealed with a key that never leaves the phone's Keystore. */
 class PasswordVault(context: Context) {
-    private val file = File(context.filesDir, "passwords.bin")
+    private val sealed = SealedFile(File(context.filesDir, "passwords.bin"), "safari_passwords")
     private val json = Json { ignoreUnknownKeys = true }
-
-    private fun key(): SecretKey {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(
-                KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
-                    .build()
-            )
-        }.generateKey()
-    }
 
     /** Null means the file is there but cannot be opened; it must then not be written over. */
     fun read(): VaultContents? {
-        if (!file.exists()) return VaultContents()
-        return runCatching {
-            val bytes = file.readBytes()
-            val cipher = Cipher.getInstance(MODE)
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-            json.decodeFromString<VaultContents>(cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString())
-        }.getOrNull()
+        if (!sealed.exists) return VaultContents()
+        val text = sealed.read() ?: return null
+        return runCatching { json.decodeFromString<VaultContents>(text) }.getOrNull()
     }
 
-    fun write(contents: VaultContents): Boolean = runCatching {
-        val cipher = Cipher.getInstance(MODE)
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        val sealed = cipher.iv + cipher.doFinal(json.encodeToString(contents).encodeToByteArray())
-        val next = File(file.path + ".tmp")
-        next.writeBytes(sealed)
-        check(next.renameTo(file))
-    }.isSuccess
-
-    private companion object {
-        const val ALIAS = "safari_passwords"
-        const val MODE = "AES/GCM/NoPadding"
-    }
+    fun write(contents: VaultContents): Boolean = sealed.write(json.encodeToString(contents))
 }

@@ -29,7 +29,7 @@ Pull to refresh and the page menu now move like Safari on iPhone.
 
 **Voice search**
 - One failure no longer stops Safari trying its own voice screen ever after
-- On a phone with no speech service it now says so, and takes you to the Google app in the Play Store
+- On a phone with no speech service it now says so, and takes you to Speech Recognition and Synthesis by Google in the Play Store
 
 **Pull to refresh**
 - Pull down at the top of a page and the page follows your finger with a rubber band

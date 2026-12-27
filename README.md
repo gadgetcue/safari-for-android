@@ -30,6 +30,7 @@ SHA-256: `1e1bd70733670e469a6e1a399eb3db6687f728910d012c3ddc4ba7bd9bf07ce3`
 - Home Screen widgets for Search, Favorites, Reading List and the Privacy Report
 - Passwords: save, fill and suggest strong passwords, encrypted on the device with an Android Keystore key
 - Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists
+- Promoted posts removed on Reddit, X and other social sites
 - Back and Forward history that is still there after the app is closed
 - Downloads over several connections, with pause and resume, speed and time left, and Copy Link
 - Reader, Listen to Page, Find on Page and page zoom

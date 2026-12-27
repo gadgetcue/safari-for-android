@@ -1,5 +1,12 @@
 # Change log
 
+## 0.17.0
+
+**Social media ads**
+- Promoted posts are removed on Reddit, X, Instagram, Facebook, Threads, TikTok and Pinterest before the page shows them, and sponsored posts are hidden on LinkedIn
+- Reddit's and X's own ad and pixel servers are blocked
+- It follows the Content Blockers switch and the per-website Shield, and turning the blocker off or on now reaches open tabs on their next load
+
 ## 0.15.0
 
 Screens and motion brought closer to Safari on iPhone, a new video player round, and a batch of fixes.

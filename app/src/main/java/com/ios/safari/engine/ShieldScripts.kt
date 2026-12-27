@@ -39,6 +39,19 @@ object ShieldScripts {
     })();
     """
 
+    /**
+     * Sites whose ads arrive alongside the posts. assets/social_shield.js runs on these,
+     * unless the person turned the shield off for that site.
+     */
+    val SOCIAL_SITES = listOf(
+        "reddit.com", "x.com", "twitter.com", "facebook.com", "instagram.com",
+        "threads.com", "threads.net", "linkedin.com", "tiktok.com", "pinterest.com"
+    )
+
+    /** Which pages get the social ad script, in the form WebView matches them. */
+    fun socialOrigins(isAllowlisted: (String) -> Boolean): Set<String> =
+        SOCIAL_SITES.filterNot(isAllowlisted).flatMap { listOf("https://$it", "https://*.$it") }.toSet()
+
     private val trackingParameters = setOf(
         "fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "yclid", "twclid", "ttclid",
         "igshid", "mc_eid", "mkt_tok", "_hsenc", "_hsmi", "oly_enc_id", "oly_anon_id", "vero_id"

@@ -117,6 +117,8 @@ class SafariWebViewManager(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val webViews = mutableMapOf<String, WebView>()
     private val youTubeShields = HashMap<String, androidx.webkit.ScriptHandler>()
+    private val socialShields = HashMap<String, Pair<Set<String>, androidx.webkit.ScriptHandler>>()
+    private val socialScript by lazy { context.assets.open("social_shield.js").bufferedReader().use { it.readText() } }
     private val privateTabIds = mutableSetOf<String>()
     private var privateProfilePrepared = false
     // Read by WebView's network threads as well as the main thread
@@ -150,6 +152,7 @@ class SafariWebViewManager(
         if (!current) return
         popupOpeners.remove(tabId)
         youTubeShields.remove(tabId)
+        socialShields.remove(tabId)
         tabTrackerCounts.remove(tabId)
         sslErrors.remove(tabId)
         liveStates.remove(tabId)
@@ -373,8 +376,25 @@ class SafariWebViewManager(
         }
     }
 
-    /** Applies a change to the per-website shield list to every open tab. */
-    fun syncShieldScripts() = webViews.forEach { (tabId, webView) -> syncYouTubeShield(tabId, webView) }
+    /** Keeps the social ad script on every social site whose shield is on. */
+    private fun syncSocialShield(tabId: String, webView: WebView) {
+        if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val wanted = if (callbacks.getSettings().contentBlockerEnabled) ShieldScripts.socialOrigins(::isAllowlisted) else emptySet()
+        val added = socialShields[tabId]
+        if (added?.first.orEmpty() == wanted) return
+        added?.second?.remove()
+        if (wanted.isEmpty()) {
+            socialShields.remove(tabId)
+        } else {
+            socialShields[tabId] = wanted to androidx.webkit.WebViewCompat.addDocumentStartJavaScript(webView, socialScript, wanted)
+        }
+    }
+
+    /** Applies a change to the blocker's settings or the per-website shield list to every open tab. */
+    fun syncShieldScripts() = webViews.forEach { (tabId, webView) ->
+        syncYouTubeShield(tabId, webView)
+        syncSocialShield(tabId, webView)
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(tabId: String, isPrivate: Boolean, desktopMode: Boolean): WebView {
@@ -717,6 +737,7 @@ class SafariWebViewManager(
         }
 
         syncYouTubeShield(tabId, webView)
+        syncSocialShield(tabId, webView)
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -1283,6 +1304,7 @@ class SafariWebViewManager(
     fun destroyTabWebView(tabId: String) {
         popupOpeners.remove(tabId)
         youTubeShields.remove(tabId)
+        socialShields.remove(tabId)
         webViews.remove(tabId)?.let { wv ->
             wv.stopLoading()
             wv.removeAllViews()

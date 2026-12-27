@@ -7,6 +7,9 @@
 - The blur stays on while you scroll, instead of switching to a plain fill
 - The page is no longer resized when the toolbar shrinks or expands
 
+**Back**
+- A link opened with Open in New Tab now goes back to the page it came from
+
 **Full screen pages**
 - Web pages run full screen underneath the toolbars, as in Safari on iOS, so the glass has the page behind it
 - Only app-like pages with their own bottom bar, such as YouTube, end above the toolbars so their controls stay tappable

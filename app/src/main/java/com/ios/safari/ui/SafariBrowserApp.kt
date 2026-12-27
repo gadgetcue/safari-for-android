@@ -1192,7 +1192,10 @@ fun SafariBrowserApp(
                 SafariContextMenuOverlay(
                     target = ctxTarget,
                     onOpen = { controller.contextMenuTarget = null; controller.openUrlInActiveTab(ctxTarget.url) },
-                    onOpenNewTab = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, controller.isPrivateMode, true) },
+                    onOpenNewTab = {
+                        controller.contextMenuTarget = null
+                        controller.onOpenNewTab(ctxTarget.url, controller.isPrivateMode, true, activeTab.id)
+                    },
                     onOpenBackground = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, controller.isPrivateMode, false) },
                     onOpenPrivate = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, true, true) },
                     groups = if (controller.isPrivateMode) emptyList() else state.tabGroups.filter { it.id != TabItem.DEFAULT_GROUP_ID },

@@ -263,9 +263,9 @@ fun SafariBrowserApp(
         val webBackdrop = dev.liquiddroid.portable.rememberRuneBackdrop()
         LaunchedEffect(webBackdrop) {
             androidx.compose.runtime.snapshotFlow { controller.webViewManager.pageMoving }
-                .collect { webBackdrop.paused = it }
+                .collect { webBackdrop.paused = it && com.ios.safari.util.GlassTest.mode == "pause" }
         }
-        val glassSource = if (settings.glassStyle == "glasmio" && !activeTab.isStartPage && !activeTab.isReaderMode &&
+        val glassSource = if (com.ios.safari.util.GlassTest.mode != "off" && !activeTab.isStartPage && !activeTab.isReaderMode &&
             settings.glassBlurEnabled && android.os.Build.VERSION.SDK_INT >= 31
         ) webBackdrop else null
 

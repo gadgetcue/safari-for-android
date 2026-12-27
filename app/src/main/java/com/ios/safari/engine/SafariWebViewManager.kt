@@ -317,6 +317,7 @@ class SafariWebViewManager(
 
         applySettingsToWebView(webView, isPrivate, desktopMode)
         webView.onMotion = { notePageMotion() }
+        if (com.ios.safari.util.GlassTest.mode == "layer") webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)

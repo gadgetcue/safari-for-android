@@ -100,6 +100,7 @@ class MainActivity : FragmentActivity() {
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
+        intent?.getStringExtra("glassTest")?.let { com.ios.safari.util.GlassTest.mode = it }
 
         controller = SafariController(
             context = this,

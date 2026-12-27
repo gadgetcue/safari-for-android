@@ -559,7 +559,9 @@ fun SafariBrowserApp(
             if (!controller.isEditingAddress && !controller.showTabOverview) {
                 val barShown by androidx.compose.animation.core.animateFloatAsState(
                     if (controller.activeSheet == SafariSheet.PAGE_MENU) 0f else 1f,
-                    androidx.compose.animation.core.tween(160),
+                    // Gone as the drop leaves it, back as the drop merges into it again
+                    if (controller.activeSheet == SafariSheet.PAGE_MENU) androidx.compose.animation.core.tween(50)
+                    else androidx.compose.animation.core.tween(110, delayMillis = 170),
                     label = "barUnderMenu"
                 )
                 val chromeBar = @Composable {

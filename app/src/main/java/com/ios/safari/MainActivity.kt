@@ -200,7 +200,7 @@ class MainActivity : FragmentActivity() {
         try {
             voiceSearchLauncher.launch(intent)
         } catch (_: Exception) {
-            toastMessage.value = "Voice search unavailable"
+            toastMessage.value = "Voice search needs a speech service, such as the Google app"
         }
     }
 

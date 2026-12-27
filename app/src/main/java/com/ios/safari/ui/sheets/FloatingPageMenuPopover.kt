@@ -132,7 +132,6 @@ fun FloatingPageMenuPopover(
     val origin = TransformOrigin(0.5f, if (fromTop) 0f else 1f)
     val shape = RoundedCornerShape(34.dp)
     val context = androidx.compose.ui.platform.LocalContext.current
-    val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
     // Siri's place is taken by whichever assistant the phone uses
     val askAssistant: () -> Unit = {
         runCatching {
@@ -158,20 +157,28 @@ fun FloatingPageMenuPopover(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(70)),
-        exit = fadeOut(tween(90, delayMillis = 170))
+        enter = fadeIn(tween(30)),
+        exit = fadeOut(tween(70, delayMillis = CLOSE_MS - 70))
     ) {
-        // The menu pours out of the address bar: it widens quickly and its height follows with a bounce
-        val width by transition.animateFloat(
-            transitionSpec = { SafariMotion.iosSpring(MenuGrow.across.damping, MenuGrow.across.stiffness) }, label = "menuWidth"
-        ) { if (it == EnterExitState.Visible) 1f else START_WIDTH }
-        val height by transition.animateFloat(
-            transitionSpec = { SafariMotion.iosSpring(MenuGrow.along.damping, MenuGrow.along.stiffness) }, label = "menuHeight"
-        ) { if (it == EnterExitState.Visible) 1f else START_HEIGHT }
+        // A drop leaves the address bar, lifts, and spreads into the menu. The springs are fitted to
+        // Safari's own, measured frame by frame: height leads, width follows and lands harder.
+        val widthGrown by transition.animateFloat(
+            transitionSpec = {
+                if (targetState == EnterExitState.Visible) springTween(400, 820f, 0.76f, delay = 40)
+                else springTween(CLOSE_MS, 320f, 1f)
+            }, label = "menuWidth"
+        ) { if (it == EnterExitState.Visible) 1f else 0f }
+        val heightGrown by transition.animateFloat(
+            transitionSpec = {
+                if (targetState == EnterExitState.Visible) springTween(450, 280f, 0.7f) else springTween(CLOSE_MS, 320f, 1f)
+            }, label = "menuHeight"
+        ) { if (it == EnterExitState.Visible) 1f else 0f }
+        val width = START_WIDTH + (1f - START_WIDTH) * widthGrown
+        val height = START_HEIGHT + (1f - START_HEIGHT) * heightGrown
         // The rows come into focus just after the glass has grown, and leave before it shrinks
         val focus by transition.animateFloat(
             transitionSpec = {
-                if (targetState == EnterExitState.Visible) tween(150, delayMillis = 90) else tween(90)
+                if (targetState == EnterExitState.Visible) tween(90, delayMillis = 110) else tween(60)
             }, label = "menuFocus"
         ) { if (it == EnterExitState.Visible) 1f else 0f }
         Box(
@@ -194,12 +201,15 @@ fun FloatingPageMenuPopover(
                         scaleX = width
                         scaleY = height
                         transformOrigin = origin
-                        // It leaves from the page menu button, at the left of the address bar
-                        val grown = ((width - START_WIDTH) / (1f - START_WIDTH)).coerceIn(0f, 1f)
-                        translationX = -(screenWidth.toPx() / 2f - 56.dp.toPx()) * (1f - grown)
-                        if (grown < 0.999f) {
+                        // It starts left of centre, by the page menu button, and lifts clear on the way
+                        val lift = kotlin.math.sin(Math.PI.toFloat() * heightGrown.coerceIn(0f, 1f))
+                        translationX = -62.dp.toPx() * (1f - widthGrown.coerceIn(0f, 1f))
+                        translationY = (if (fromTop) 1f else -1f) * 55.dp.toPx() * lift
+                        if (heightGrown < 0.995f || widthGrown < 0.995f) {
                             clip = true
-                            this.shape = DropletShape(width, height, ((height - START_HEIGHT) / (1f - START_HEIGHT)).coerceIn(0f, 1f), 34.dp.toPx())
+                            this.shape = DropletShape(
+                                width, height, heightGrown.coerceIn(0f, 1f), 34.dp.toPx(), if (fromTop) 0f else 22.dp.toPx()
+                            )
                         }
                     }
                     .width(250.dp)
@@ -354,12 +364,30 @@ fun FloatingPageMenuPopover(
 
 private const val START_WIDTH = 0.4f
 private const val START_HEIGHT = 0.09f
+private const val CLOSE_MS = 290
+
+/** A damped spring from 0 to 1 as an easing, so it can also be given a delay. */
+private fun springTween(millis: Int, stiffness: Float, damping: Float, delay: Int = 0) =
+    tween<Float>(millis, delay, androidx.compose.animation.core.Easing { fraction ->
+        if (fraction >= 1f) 1f else {
+            val t = fraction * millis / 1000f
+            val w = kotlin.math.sqrt(stiffness)
+            if (damping < 1f) {
+                val wd = w * kotlin.math.sqrt(1f - damping * damping)
+                1f - kotlin.math.exp(-damping * w * t) *
+                    (kotlin.math.cos(wd * t) + damping * w / wd * kotlin.math.sin(wd * t))
+            } else {
+                1f - kotlin.math.exp(-w * t) * (1f + w * t)
+            }
+        }
+    })
 
 /**
- * The menu's outline while it grows: a round drop at first, settling into the card's corners.
- * The layer is scaled by [sx] and [sy], so the radii are divided by them to stay round on screen.
+ * The menu's outline while it grows: a round drop with a tail back to the bar, settling into the
+ * card's corners. The layer is scaled by [sx] and [sy], so lengths are divided by them to hold
+ * their shape on screen.
  */
-private class DropletShape(val sx: Float, val sy: Float, val grown: Float, val cardRadius: Float) :
+private class DropletShape(val sx: Float, val sy: Float, val grown: Float, val cardRadius: Float, val tail: Float) :
     androidx.compose.ui.graphics.Shape {
     override fun createOutline(
         size: androidx.compose.ui.geometry.Size,
@@ -368,12 +396,23 @@ private class DropletShape(val sx: Float, val sy: Float, val grown: Float, val c
     ): androidx.compose.ui.graphics.Outline {
         val round = minOf(size.width * sx, size.height * sy) / 2f
         val radius = round + (cardRadius - round) * grown
-        return androidx.compose.ui.graphics.Outline.Rounded(
+        val length = tail * (1f - grown) / sy
+        val bottom = size.height - length
+        val path = androidx.compose.ui.graphics.Path()
+        path.addRoundRect(
             androidx.compose.ui.geometry.RoundRect(
-                0f, 0f, size.width, size.height,
-                androidx.compose.ui.geometry.CornerRadius(radius / sx, radius / sy)
+                0f, 0f, size.width, bottom,
+                androidx.compose.ui.geometry.CornerRadius(radius / sx, minOf(radius / sy, bottom / 2f))
             )
         )
+        if (length > 0f) {
+            val w = size.width
+            path.moveTo(w * 0.3f, bottom - length)
+            path.cubicTo(w * 0.5f, bottom, w * 0.58f, bottom, w * 0.66f, size.height)
+            path.cubicTo(w * 0.7f, bottom, w * 0.75f, bottom - length * 0.5f, w * 0.85f, bottom - length)
+            path.close()
+        }
+        return androidx.compose.ui.graphics.Outline.Generic(path)
     }
 }
 

@@ -60,13 +60,6 @@ import com.ios.safari.ui.theme.SafariTypography
 @Composable
 fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    // On a phone where no speech service will work for the app, go straight to its own voice screen
-    val prefs = remember { context.getSharedPreferences("voice", android.content.Context.MODE_PRIVATE) }
-    val systemOnly = remember { prefs.getBoolean("systemOnly", false) }
-    if (systemOnly) {
-        LaunchedEffect(Unit) { onDismiss(); onFallback() }
-        return
-    }
     val colors = SafariTheme.colors
     var allowed by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -83,6 +76,8 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
             .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
             .sortedByDescending { "google" in it.packageName }
     }
+    // Some phones have neither a usable speech service nor a voice screen of their own
+    var missing by remember { mutableStateOf(false) }
 
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) allowed = true else problem = "Allow the microphone to search by voice"
@@ -98,14 +93,20 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
             if (service < services.lastIndex) service++
             else {
                 android.util.Log.w("SafariVoice", "No speech service worked, last error $code")
-                prefs.edit().putBoolean("systemOnly", true).apply()
-                onDismiss()
-                onFallback()
+                val screen = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(context.packageManager)
+                if (screen != null) {
+                    onDismiss()
+                    onFallback()
+                } else {
+                    missing = true
+                    problem = "This phone has no speech service. Tap to get the Google app"
+                }
             }
         }
         if (allowed) {
             words = ""
             problem = null
+            missing = false
             recognizer = runCatching {
                 val chosen = services[service]
                 if (chosen == null) SpeechRecognizer.createSpeechRecognizer(context)
@@ -196,7 +197,17 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
                     color = if (words.isBlank() || problem != null) colors.secondaryLabel else colors.label,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).clickable(enabled = missing) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.googlequicksearchbox")
+                                ).setPackage("com.android.vending").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                        onDismiss()
+                    }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                     listOf(0.6f, 1f, 0.75f, 0.45f).forEach { weight ->

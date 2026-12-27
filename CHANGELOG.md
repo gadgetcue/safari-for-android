@@ -8,7 +8,12 @@ This release makes pull to refresh work and look like Safari on iPhone.
 - The circle now runs into the arrowhead instead of stopping short of it
 
 **Page menu**
-- The menu now grows out of the address bar as a round drop, and the page is no longer dimmed behind it
+- The menu now leaves the address bar as a round drop, lifts and spreads with springs matched to Safari's frame by frame, and pours back the same way
+- The page is no longer dimmed behind it
+
+**Voice search**
+- One failure no longer stops Safari trying its own voice screen ever after
+- On a phone with no speech service it now says so, and takes you to the Google app in the Play Store
 
 **Pull to refresh**
 - Pull down at the top of a page and the page follows your finger with a rubber band

@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.ios.safari.engine.Vpn
 import com.ios.safari.engine.VpnStatus
@@ -13,7 +12,6 @@ import com.ios.safari.ui.components.IosDivider
 import com.ios.safari.ui.components.IosInsetGroup
 import com.ios.safari.ui.components.IosRow
 import com.ios.safari.ui.components.IosToggleSwitch
-import com.ios.safari.ui.icons.SafariIcon
 import com.ios.safari.ui.theme.SafariTheme
 import androidx.compose.ui.unit.dp
 
@@ -58,16 +56,12 @@ fun VpnSettingsGroup(onOpenLink: (String) -> Unit) {
         if (server == null) {
             IosRow(
                 title = "Add WireGuard File",
-                leadingIcon = SafariIcon.LockShield,
-                leadingIconBg = Color(0xFF6D4AFF),
                 showChevron = true,
                 onClick = { pickFile.launch(arrayOf("*/*")) }
             )
-            IosDivider(startIndent = 56.dp)
+            IosDivider()
             IosRow(
                 title = "How to Get a Free File",
-                leadingIcon = SafariIcon.Globe,
-                leadingIconBg = SafariTheme.colors.accent,
                 showChevron = true,
                 onClick = { onOpenLink("https://protonvpn.com/support/wireguard-configurations") }
             )
@@ -80,8 +74,6 @@ fun VpnSettingsGroup(onOpenLink: (String) -> Unit) {
                     VpnStatus.ON -> "Connected to $server"
                     VpnStatus.NO_REPLY -> "No reply from the server. Pages won't load until it answers"
                 },
-                leadingIcon = SafariIcon.LockShield,
-                leadingIconBg = Color(0xFF6D4AFF),
                 trailing = {
                     IosToggleSwitch(status != VpnStatus.OFF, { on ->
                         if (!on) {
@@ -93,7 +85,7 @@ fun VpnSettingsGroup(onOpenLink: (String) -> Unit) {
                     })
                 }
             )
-            IosDivider(startIndent = 56.dp)
+            IosDivider()
             IosRow(title = "Replace File", showChevron = true, onClick = { pickFile.launch(arrayOf("*/*")) })
             IosDivider()
             IosRow(title = "Remove VPN File", titleColor = SafariTheme.colors.destructive, onClick = { Vpn.remove(context) })

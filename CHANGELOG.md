@@ -2,6 +2,11 @@
 
 ## 0.15.0
 
+**Settings**
+- Settings are regrouped in the order Safari uses: Search, General, Tabs, Appearance & Liquid Glass, App Icon, Widgets, Privacy & Security, VPN, Content Blockers, Settings for Websites, Advanced and About
+
+- Fixed a crash when making a new tab group from a tab card in the tab overview.
+
 Pull to refresh and the page menu now move like Safari on iPhone.
 
 **Video player**

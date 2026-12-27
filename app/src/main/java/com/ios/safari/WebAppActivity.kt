@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -14,12 +17,14 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.ios.safari.data.SafariSettings
 import com.ios.safari.data.SafariStore
 import com.ios.safari.engine.ContentBlocker
 import java.io.ByteArrayInputStream
@@ -33,6 +38,18 @@ class WebAppActivity : ComponentActivity() {
         files = null
     }
 
+    // The full-screen player, Picture in Picture and casting, the same as in Safari
+    private var settings = SafariSettings()
+    private val video = VideoHost(
+        activity = this,
+        evaluate = { script, done -> web.evaluateJavascript(script) { done(it) } },
+        tapPage = { tapCentre() },
+        settings = { settings },
+        pageIsOpen = { true },
+        mayFloat = { true },
+        toast = { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -44,14 +61,15 @@ class WebAppActivity : ComponentActivity() {
         val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
         ContentBlocker.load(applicationContext)
         // Sites with the shield turned off in Safari stay unshielded here too
-        val unshielded = SafariStore(applicationContext).let { store ->
-            store.load().allowlistedAdBlockDomains.toSet().also { store.close() }
-        }
+        val saved = SafariStore(applicationContext).let { store -> store.load().also { store.close() } }
+        settings = saved.settings
+        val unshielded = saved.allowlistedAdBlockDomains.toSet()
         val shieldOff = { host: String ->
             unshielded.any { ContentBlocker.extractRootDomain(it) == ContentBlocker.extractRootDomain(host) }
         }
         applyWebTheme(resources.configuration)
         web = WebView(this)
+        video.create()
         val frame = FrameLayout(this).apply { addView(web) }
         setContentView(frame)
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
@@ -123,6 +141,12 @@ class WebAppActivity : ComponentActivity() {
         }
         rematch = Runnable { matchBars(frame) }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view != null && callback != null) video.enter(view, callback)
+            }
+
+            override fun onHideCustomView() = video.onPageLeftFullscreen()
+
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 frame.postDelayed(rematch, 300)
             }
@@ -151,6 +175,37 @@ class WebAppActivity : ComponentActivity() {
         com.ios.safari.engine.Vpn.whenReady {
             if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(start.toString())
         }
+    }
+
+    /** A tap in the middle of the page, for things a page only allows after one. */
+    private fun tapCentre() {
+        val start = SystemClock.uptimeMillis()
+        listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEachIndexed { i, action ->
+            val event = MotionEvent.obtain(start, start + i * 40, action, web.width / 2f, web.height / 2f, 0)
+            web.dispatchTouchEvent(event)
+            event.recycle()
+        }
+    }
+
+    // Only once there is a page: without an address the window closes before one is made
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized) video.onResume()
+    }
+
+    override fun onPause() {
+        if (::web.isInitialized) video.onPause()
+        super.onPause()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (::web.isInitialized) video.onUserLeaveHint()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        video.onPictureInPictureModeChanged(isInPictureInPictureMode)
     }
 
     private var rematch = Runnable {}
@@ -196,7 +251,10 @@ class WebAppActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (::web.isInitialized) web.destroy()
+        if (::web.isInitialized) {
+            video.destroy()
+            web.destroy()
+        }
         super.onDestroy()
     }
 

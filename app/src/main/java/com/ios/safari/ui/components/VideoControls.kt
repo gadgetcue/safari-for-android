@@ -1,5 +1,15 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.DpOffset
+import kotlin.math.acos
+import kotlin.math.atan2
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
@@ -393,6 +403,7 @@ fun VideoControls(
     var scrubTo by remember { mutableFloatStateOf(0f) }
     var speeds by remember { mutableStateOf(false) }
     var turning by remember { mutableStateOf(false) }
+    var menuUp by remember { mutableStateOf(false) }
     var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / loudest) }
 
     LaunchedEffect(Unit) {
@@ -472,14 +483,12 @@ fun VideoControls(
                         }
                         SkipControl(true) { run("v.currentTime+=10;") }
                     }
-                    // The menu takes the button's place while it is open
-                    if (!speeds) {
-                        GlassButton(
-                            Button, { speeds = true; touched++ },
-                            Modifier.align(Alignment.BottomEnd).padding(bottom = BarHeight + 12.dp).size(Button)
-                                .graphicsLayer { alpha = others }
-                        ) { Icon(19.dp) { gauge() } }
-                    }
+                    // While the menu is up, its drop stands in for the button
+                    GlassButton(
+                        Button, { speeds = true; touched++ },
+                        Modifier.align(Alignment.BottomEnd).padding(bottom = BarHeight + 12.dp).size(Button)
+                            .graphicsLayer { alpha = if (speeds || menuUp) 0f else others }
+                    ) { Icon(19.dp) { gauge() } }
                     Scrubber(
                         time = if (scrubbing) scrubTo else video.time,
                         duration = video.duration,
@@ -495,10 +504,13 @@ fun VideoControls(
                             scrubbing = false
                         }
                     )
+                    // A touch outside closes the menu as it lands, not after waiting to see if it is a double tap
+                    if (speeds) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onPress = { speeds = false }) })
                     SpeedMenu(
                         open = speeds,
                         rate = video.rate,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = BarHeight + 6.dp),
+                        button = DpOffset(Button / 2, BarHeight + 12.dp + Button / 2),
+                        onUp = { menuUp = it },
                         onPick = { run("v.playbackRate=$it;"); speeds = false }
                     )
                 }
@@ -617,85 +629,197 @@ private fun Scrubber(
 }
 
 /**
- * Playback Speed, poured out of its button as one drop of glass: the drop swells and rounds out into
- * the menu, still tied to the button by its tail, and runs back the same way.
+ * One frame of the Playback Speed drop, at [at] sixtieths of a second. Every length is in points from
+ * the centre of the speed button: a round-cornered body and, for a drop with a tail, the small circle
+ * the tail ends in ([tipRadius] 0 for none). [white] lights the glass, [fill] is how much of it from the
+ * tail up is still lit, [content] and [blur] belong to the rows and [icon] to the button's gauge.
  */
-@Composable
-private fun SpeedMenu(open: Boolean, rate: Float, modifier: Modifier, onPick: (Float) -> Unit) {
-    val grown = remember { Animatable(0f) }
-    LaunchedEffect(open) {
-        if (open) grown.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 240f))
-        else grown.animateTo(0f, tween(260))
-    }
-    val p = grown.value
-    if (!open && p < 0.01f) return
-    val focus = ((p - 0.55f) / 0.45f).coerceIn(0f, 1f)
-    // The button sits this far in from the menu's right edge and below its bottom
-    val inset = 6.dp
-    val drop = remember { DropShape() }
-    Box(
-        modifier.padding(end = 0.dp).graphicsLayer { translationX = inset.toPx() }
-            .size(MenuWidth, MenuHeight)
-    ) {
-        // The pop-ups' glass and tint. Open, it is a plain rounded shape, so the lens bends at its corners
-        LiquidGlassSurface(
-            modifier = Modifier.fillMaxSize()
-                // Taps on the glass stay in the menu
-                .pointerInput(Unit) { detectTapGestures { } },
-            shape = if (p > 0.985f && p < 1.015f) RoundedCornerShape(34.dp) else drop.at(p),
-            elevation = 32.dp,
-            tintColor = SafariTheme.colors.popupTint,
-            cornerRadiusDp = 34f,
-            popupBlur = true
-        ) {}
-        Column(
-            Modifier.fillMaxSize().graphicsLayer { alpha = focus }.blur(((1f - focus) * 8f).dp)
-                .padding(vertical = 14.dp)
-        ) {
-            Text("Playback Speed", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(start = 38.dp, bottom = 6.dp))
-            Speeds.forEach { speed ->
-                Row(
-                    Modifier.fillMaxWidth().height(35.dp).clickable(enabled = open) { onPick(speed) },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.width(38.dp), contentAlignment = Alignment.Center) {
-                        if (rate == speed) Text("\u2713", color = Color.White, fontSize = 15.sp)
-                    }
-                    Text("${if (speed % 1f == 0f) speed.toInt() else speed}\u00d7", color = Color.White, fontSize = 16.sp)
-                }
-            }
-        }
+internal data class Drop(
+    val at: Float, val x: Float, val y: Float, val width: Float, val height: Float, val corner: Float,
+    val tipX: Float = x, val tipY: Float = y, val tipRadius: Float = 0f,
+    val white: Float = 0f, val fill: Float = 1f, val content: Float = 0f, val blur: Float = 10f, val icon: Float = 0f
+)
+
+/** Both runs are measured frame by frame from a screen recording of iOS 27 Safari. */
+internal object SpeedDrop {
+    private fun dot(at: Float, size: Float, white: Float, icon: Float = 0f) =
+        Drop(at, 0f, 0f, size, size, size / 2, white = white, icon = icon)
+
+    private fun round(at: Float, x: Float, y: Float, size: Float, tipX: Float, tipY: Float, tip: Float, white: Float = 0f, fill: Float = 1f, content: Float = 0f, icon: Float = 0f) =
+        Drop(at, x, y, size, size, size / 2, tipX, tipY, tip, white, fill, content, icon = icon)
+
+    /** The button lights and swells, shrinks to a bright drop, lifts off, rounds out and squares off. */
+    val open = listOf(
+        dot(0f, 43f, 0.65f, icon = 1f),
+        dot(2f, 46f, 0.85f, icon = 0.4f),
+        dot(3f, 49f, 1f),
+        dot(5f, 54f, 1f),
+        dot(7f, 57f, 1f),
+        Drop(8f, -1f, 0f, 52f, 52f, 17f, white = 1f),
+        Drop(9f, -4f, -6f, 44f, 47f, 22f, white = 1f),
+        round(10f, -20f, -33f, 62f, 2f, 1f, 8f, white = 1f, fill = 0.55f),
+        round(11f, -21f, -34f, 63f, 2f, 1f, 8f, white = 1f, fill = 0.55f),
+        round(12f, -34f, -57f, 90f, 1f, -6f, 8f, white = 1f, fill = 0.22f),
+        round(13f, -45f, -77f, 120f, -5f, -21f, 9f, fill = 0f, content = 0.1f),
+        round(15f, -65f, -101f, 170f, -12f, -26f, 10f, content = 0.22f),
+        round(16f, -72f, -108f, 188f, -19f, -36f, 8f, content = 0.4f),
+        Drop(17f, -83f, -108f, 216f, 215f, 80f, content = 0.85f, blur = 3f),
+        Drop(19f, -86f, -106f, 227f, 224f, 62f, content = 0.92f, blur = 1.5f),
+        Drop(21f, -89f, -99f, 237f, 232f, 46f, content = 1f, blur = 0f),
+        Drop(26f, -89f, -93f, 235f, 232f, 36f, content = 1f, blur = 0f),
+        Drop(32f, -88f, -89f, 233f, 230f, 34f, content = 1f, blur = 0f)
+    )
+
+    /** It lifts a little, lets its rows go, and pours back down its tail into the button. */
+    val close = listOf(
+        Drop(0f, -88f, -89f, 233f, 230f, 34f, content = 1f, blur = 0f),
+        Drop(1f, -90f, -99f, 232f, 230f, 36f, content = 1f, blur = 0f),
+        Drop(2f, -88f, -115f, 224f, 221f, 50f, content = 0.9f, blur = 1f),
+        Drop(3f, -82f, -124f, 209f, 208f, 66f, content = 0.5f, blur = 6f),
+        Drop(4f, -80f, -124f, 208f, 207f, 70f, content = 0.4f, blur = 7f),
+        round(5f, -74f, -122f, 191f, -16f, -34f, 9f, content = 0.12f),
+        round(7f, -58f, -102f, 152f, -6f, -18f, 9f),
+        round(9f, -43f, -73f, 113f, 0f, -4f, 9f),
+        round(10f, -36f, -57f, 95f, 1f, 0f, 10f),
+        round(11f, -30f, -53f, 78f, 0f, 0f, 16f, icon = 0.35f),
+        round(13f, -18f, -33f, 54f, 0f, 0f, 18f, icon = 0.7f),
+        round(15f, -9f, -17f, 42f, 0f, 0f, 20f, icon = 1f),
+        round(19f, 0f, 0f, 42f, 0f, 0f, 21f, icon = 1f)
+    )
+
+    /** The shape at [at], between the two measured frames around it. */
+    fun at(run: List<Drop>, at: Float): Drop {
+        val next = run.indexOfFirst { it.at >= at }
+        if (next == 0) return run.first()
+        if (next < 0) return run.last()
+        val a = run[next - 1]
+        val b = run[next]
+        val t = (at - a.at) / (b.at - a.at)
+        fun mix(from: Float, to: Float) = from + (to - from) * t
+        return Drop(
+            at, mix(a.x, b.x), mix(a.y, b.y), mix(a.width, b.width), mix(a.height, b.height), mix(a.corner, b.corner),
+            mix(a.tipX, b.tipX), mix(a.tipY, b.tipY), mix(a.tipRadius, b.tipRadius),
+            mix(a.white, b.white), mix(a.fill, b.fill), mix(a.content, b.content), mix(a.blur, b.blur), mix(a.icon, b.icon)
+        )
     }
 }
 
-/** The menu's outline part way between its button (0) and the open menu (1). */
-private class DropShape {
-    fun at(p: Float): Shape = GenericShape { size, _ ->
-        val d = size.width / MenuWidth.value
-        val button = 42f * d
-        val buttonCentre = Offset(size.width - 6f * d - button / 2, size.height + 6f * d - button / 2)
-        fun mix(a: Float, b: Float) = a + (b - a) * p
-        val w = mix(button, size.width)
-        val h = mix(button, size.height)
-        val cx = mix(buttonCentre.x, size.width / 2)
-        val cy = mix(buttonCentre.y, size.height / 2)
-        // A round drop at first, squaring off as it fills out
-        val corner = minOf(w, h) / 2 * (1f - p * p).coerceAtLeast(0f) + 34f * d * (p * p).coerceAtMost(1f)
-        val body = Path().apply {
-            addRoundRect(RoundRect(Rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), CornerRadius(corner)))
+/** The rectangle a frame's outline fills: its body and the end of its tail. */
+private fun Drop.bounds(): Rect {
+    val body = Rect(x - width / 2, y - height / 2, x + width / 2, y + height / 2)
+    if (tipRadius <= 0.5f) return body
+    return Rect(
+        minOf(body.left, tipX - tipRadius), minOf(body.top, tipY - tipRadius),
+        maxOf(body.right, tipX + tipRadius), maxOf(body.bottom, tipY + tipRadius)
+    )
+}
+
+/** Body and tail end joined by the two lines that touch both, which makes the teardrop. */
+private fun Drop.shape(): Shape {
+    if (tipRadius <= 0.5f) return RoundedCornerShape(corner.dp)
+    val box = bounds()
+    return GenericShape { size, _ ->
+        val px = size.width / box.width
+        val centre = Offset((x - box.left) * px, (y - box.top) * px)
+        val end = Offset((tipX - box.left) * px, (tipY - box.top) * px)
+        val big = minOf(width, height) / 2 * px
+        val small = tipRadius * px
+        var outline = Path().apply {
+            addRoundRect(RoundRect(Rect(centre.x - width / 2 * px, centre.y - height / 2 * px, centre.x + width / 2 * px, centre.y + height / 2 * px), CornerRadius(corner * px)))
         }
-        if (p > 0.05f && p < 0.75f) {
-            // The tail that still reaches the button
-            val r = button * 0.5f * (1f - p)
-            val tail = Path().apply {
-                moveTo(buttonCentre.x - r, buttonCentre.y)
-                quadraticTo(cx - w * 0.2f, cy + h * 0.3f, cx - w * 0.35f, cy)
-                lineTo(cx + w * 0.4f, cy)
-                quadraticTo(cx + w * 0.3f, cy + h * 0.4f, buttonCentre.x + r, buttonCentre.y)
-                close()
-                addOval(Rect(buttonCentre, r))
+        fun add(part: Path) { outline = Path.combine(PathOperation.Union, outline, part) }
+        add(Path().apply { addOval(Rect(end, small)) })
+        val apart = (end - centre).getDistance()
+        if (apart > big - small) {
+            val along = atan2(end.y - centre.y, end.x - centre.x)
+            val open = acos(((big - small) / apart).coerceIn(-1f, 1f))
+            fun on(c: Offset, r: Float, angle: Float) = Offset(c.x + r * cos(angle), c.y + r * sin(angle))
+            add(Path().apply {
+                val a = on(centre, big, along - open)
+                val b = on(end, small, along - open)
+                val c = on(end, small, along + open)
+                val d = on(centre, big, along + open)
+                moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y); lineTo(d.x, d.y); close()
+            })
+        }
+        addPath(outline)
+    }
+}
+
+/**
+ * Playback Speed, poured out of its button as one drop of glass and poured back into it. It fills the
+ * controls and places itself from the button's centre, [button] in from the bottom end.
+ */
+@Composable
+private fun SpeedMenu(open: Boolean, rate: Float, button: DpOffset, onUp: (Boolean) -> Unit, onPick: (Float) -> Unit) {
+    val clock = remember { Animatable(0f) }
+    var run by remember { mutableStateOf<List<Drop>?>(null) }
+    LaunchedEffect(open) {
+        val next = if (open) SpeedDrop.open else if (run != null) SpeedDrop.close else return@LaunchedEffect
+        clock.snapTo(0f)
+        run = next
+        onUp(true)
+        val end = next.last().at
+        clock.animateTo(end, tween((end * 1000 / 60).toInt(), easing = LinearEasing))
+        if (!open) {
+            run = null
+            onUp(false)
+        }
+    }
+    val frame = SpeedDrop.at(run ?: return, clock.value)
+    val box = frame.bounds()
+    val shape = frame.shape()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val x = maxWidth - button.x
+        val y = maxHeight - button.y
+        // The pop-ups' glass and tint
+        LiquidGlassSurface(
+            modifier = Modifier.offset(x + box.left.dp, y + box.top.dp)
+                .requiredSize(box.width.dp, box.height.dp)
+                // Taps on the glass stay in the menu
+                .pointerInput(Unit) { detectTapGestures { } },
+            shape = shape,
+            elevation = 32.dp,
+            tintColor = SafariTheme.colors.popupTint,
+            cornerRadiusDp = frame.corner,
+            popupBlur = true
+        ) {
+            if (frame.white > 0.01f) {
+                val edge = 1f - frame.fill
+                val lit = Lit.copy(alpha = frame.white)
+                Box(
+                    Modifier.matchParentSize().background(
+                        if (frame.fill >= 0.99f) SolidColor(lit)
+                        else Brush.linearGradient((edge - 0.05f) to Color.Transparent, (edge + 0.05f) to lit)
+                    )
+                )
             }
-            addPath(Path.combine(PathOperation.Union, body, tail))
-        } else addPath(body)
+            // The rows stay where the open menu has them, and the glass uncovers them
+            if (frame.content > 0.01f) {
+                Column(
+                    Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
+                        .offset((-204.5f - box.left).dp, (-204f - box.top + (frame.y + 89f) / 4f).dp)
+                        .requiredSize(MenuWidth, MenuHeight)
+                        .graphicsLayer { alpha = frame.content }.blur(frame.blur.dp)
+                        .padding(top = 14.dp)
+                ) {
+                    Text("Playback Speed", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(start = 39.dp).height(28.dp))
+                    Speeds.forEach { speed ->
+                        Row(
+                            Modifier.fillMaxWidth().height(36.dp).clickable(enabled = open) { onPick(speed) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.width(39.dp).padding(start = 18.dp)) {
+                                if (rate == speed) Text("\u2713", color = Color.White, fontSize = 15.sp)
+                            }
+                            Text("${if (speed % 1f == 0f) speed.toInt() else speed}\u00d7", color = Color.White, fontSize = 16.sp)
+                        }
+                    }
+                }
+            }
+        }
+        if (frame.icon > 0.01f) {
+            Box(Modifier.offset(x - 9.5.dp, y - 9.5.dp).graphicsLayer { alpha = frame.icon }) { Icon(19.dp) { gauge() } }
+        }
     }
 }

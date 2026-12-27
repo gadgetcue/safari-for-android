@@ -39,8 +39,8 @@ private class PageBackdrop(private val page: RuneBackdrop, private val fill: Col
         val origin: Offset? = page.origin
         val layer = page.layer
         val here = coordinates?.takeIf { it.isAttached }?.positionInWindow()
-        // Nothing is recorded while the page moves; a plain fill stands in, as in the other styles
-        if (origin == null || layer == null || here == null || page.paused || page.recording) {
+        // Until the page has been recorded, a plain fill stands in, as in the other styles
+        if (origin == null || layer == null || here == null || page.recording) {
             drawRect(fill.copy(alpha = 0.88f))
             return
         }

@@ -258,15 +258,11 @@ fun SafariBrowserApp(
             else -> 82.dp + navBarBottom
         }
 
-        // Only Glasmio samples the web page, because it cannot bend what it cannot see. Recording a
-        // WebView draws it a second time, which can flicker, so the other styles leave the page alone
         val webBackdrop = dev.liquiddroid.portable.rememberRuneBackdrop()
-        LaunchedEffect(webBackdrop) {
-            androidx.compose.runtime.snapshotFlow { controller.webViewManager.pageMoving }
-                .collect { webBackdrop.paused = it }
-        }
-        val glassSource = if (settings.glassStyle == "glasmio" && !activeTab.isStartPage && !activeTab.isReaderMode &&
-            settings.glassBlurEnabled && android.os.Build.VERSION.SDK_INT >= 31
+        // Only the web page is recorded, and every piece of glass sits beside it, never inside:
+        // glass drawn into its own source crashes with "Recording currently in progress".
+        val glassSource = if (!activeTab.isStartPage && !activeTab.isReaderMode && settings.glassBlurEnabled &&
+            android.os.Build.VERSION.SDK_INT >= 31
         ) webBackdrop else null
 
         val popupOpen = controller.activeSheet != SafariSheet.NONE || controller.contextMenuTarget != null ||

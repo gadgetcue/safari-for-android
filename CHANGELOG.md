@@ -2,17 +2,14 @@
 
 ## 0.10.1
 
-**Full screen pages**
-- Web pages run full screen underneath the toolbars, as in Safari on iOS
-- Only app-like pages with their own bottom bar, such as YouTube, end above the toolbars so their controls stay tappable
-
-**Web page flicker**
-- With Liquid and Frosted glass, the web page is no longer recorded for the glass, so it is drawn only once per frame
+**Flicker fixed, Liquid Glass kept**
+- Web pages no longer flash blank under the glass. The page now renders into its own layer before the toolbars blur it
+- The blur stays on while you scroll, instead of switching to a plain fill
 - The page is no longer resized when the toolbar shrinks or expands
 
-**What changes on screen**
-- With Liquid and Frosted, the toolbars over web pages are a see-through fill without blur. The Start Page and pop-ups keep their blur
-- Glasmio still bends and frosts the live page, and now has the whole page behind the toolbars to work on. It may flicker on some phones
+**Full screen pages**
+- Web pages run full screen underneath the toolbars, as in Safari on iOS, so the glass has the page behind it
+- Only app-like pages with their own bottom bar, such as YouTube, end above the toolbars so their controls stay tappable
 
 ## 0.10.0
 

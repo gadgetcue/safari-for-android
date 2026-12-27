@@ -242,7 +242,7 @@ fun TabOverviewScreen(
             liftedId = null
         }
     }
-    val zoomSpring = spring<Float>(dampingRatio = 0.84f, stiffness = 260f)
+    val zoomSpring = spring<Float>(dampingRatio = 1f, stiffness = 480f)
 
     fun isStart(id: String?) = allTabs.firstOrNull { it.id == id }?.isStartPage == true
     fun canZoom(id: String) = thumbnails[id] != null || isStart(id)
@@ -753,9 +753,9 @@ fun TabOverviewScreen(
                     .offset { IntOffset(at.left.roundToInt(), at.top.roundToInt()) }
                     .size(with(density) { at.width.toDp() }, with(density) { at.height.toDp() })
                     .graphicsLayer {
-                        // It swells by a tenth and leans in from the screen's edge
-                        scaleX = 1f + 0.095f * p
-                        scaleY = 1f + 0.095f * p
+                        // It swells a little and leans in from the screen's edge
+                        scaleX = 1f + 0.05f * p
+                        scaleY = 1f + 0.05f * p
                         translationX = (if (at.center.x > screen.width / 2f) -13f else 13f).dp.toPx() * p
                     }
                     .shadow((22 * p.coerceIn(0f, 1f)).dp, RoundedCornerShape(18.dp))
@@ -1154,10 +1154,6 @@ private fun TabOverviewCard(
                     .shadow(if (isActive) 14.dp else 6.dp, RoundedCornerShape(18.dp))
                     .clip(RoundedCornerShape(18.dp))
                     .background(colors.cardBackground)
-                    .let {
-                        if (isActive) it.border(2.dp, Color(0xFF0A84FF), RoundedCornerShape(18.dp))
-                        else it.border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
-                    }
             ) {
                 if (tab.isStartPage) {
                     startPage()
@@ -1177,7 +1173,6 @@ private fun TabOverviewCard(
                         .size(26.dp)
                         .clip(CircleShape)
                         .background(Color(0x9E26262A))
-                        .border(0.5.dp, Color.White.copy(0.28f), CircleShape)
                         .clickable { onClose() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -1191,7 +1186,7 @@ private fun TabOverviewCard(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = if (tab.isStartPage) "Start Page" else tab.title,
-                    style = SafariTypography.caption.copy(fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium, fontSize = 12.sp),
+                    style = SafariTypography.caption.copy(fontWeight = FontWeight.Medium, fontSize = 12.sp),
                     color = colors.label,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1217,8 +1212,9 @@ private fun TabOverviewCard(
                     MenuRow("Duplicate Tab", SafariIcon.PlusSquare, onClick = pick(onDuplicate))
                     MenuRow("Select Tabs", SafariIcon.CheckCircle, onClick = pick(onSelectTabs))
                     if (groups.isNotEmpty()) MenuRow("Move Tab", SafariIcon.ArrowRight, trailing = SafariIcon.ChevronRight) { moving = true }
-                    MenuRow("Close Tab", SafariIcon.Close, tint = colors.destructive, onClick = pick(onClose))
+                    // A tab on its own has no Close rows, as in Safari
                     if (canCloseOthers) {
+                        MenuRow("Close Tab", SafariIcon.Close, tint = colors.destructive, onClick = pick(onClose))
                         IosDivider()
                         MenuRow("Close Other Tabs", SafariIcon.Close, tint = colors.destructive, onClick = pick(onCloseOthers))
                     }

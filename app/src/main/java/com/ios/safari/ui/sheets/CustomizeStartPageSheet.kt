@@ -89,16 +89,17 @@ fun CustomizeStartPageSheetContent(
     }
     val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.cardBackground)
 
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-            Text("Customize Start Page", style = SafariTypography.headline, color = colors.label, modifier = Modifier.align(Alignment.Center))
+    SheetScaffold(
+        "Customize Start Page",
+        button = { at ->
             Box(
-                Modifier.align(Alignment.CenterEnd).size(40.dp).clip(CircleShape).background(colors.cardBackground).iosBounceClick(onClick = onDismiss),
+                at.size(44.dp).clip(CircleShape).background(colors.cardBackground).iosBounceClick(onClick = onDismiss),
                 contentAlignment = Alignment.Center
             ) { SafariGlyph(SafariIcon.Close, colors.label, size = 16.dp, strokeWidth = 2.2f) }
         }
+    ) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.padding(top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             ReorderColumn(config.orderedSections(), 52.dp, onReorder = { order -> onUpdate { it.copy(sectionOrder = order) } }, modifier = card) { id, handle ->

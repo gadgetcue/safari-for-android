@@ -304,6 +304,7 @@ fun SafariBrowserApp(
         ) {
             // Everything under the pop-ups; each pop-up blurs only the part it covers
             Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
+            androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.components.LocalEnclosingBackdrop provides backdrop) {
             // Swiping the address bar drags the page sideways with the next tab beside it, as in iOS
             val tabSwipe = remember { androidx.compose.animation.core.Animatable(0f) }
             val tabGapPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
@@ -897,6 +898,7 @@ fun SafariBrowserApp(
                 )
             }
             }
+            }
 
             // 7b. Exact photo-2.png Floating Translucent Liquid Glass Page Menu Popover
             FloatingPageMenuPopover(
@@ -1052,7 +1054,7 @@ fun SafariBrowserApp(
                 heightFraction = when (sheet) {
                     SafariSheet.READER_OPTIONS, SafariSheet.CLEAR_HISTORY, SafariSheet.SSL_INFO -> 0.68f
                     SafariSheet.TAB_GROUPS, SafariSheet.QR_CODE -> 0.64f
-                    else -> 0.88f
+                    else -> 0.93f
                 }
             ) {
                 when (sheet) {

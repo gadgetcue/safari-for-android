@@ -199,7 +199,7 @@ fun LiquidGlassSurface(
             .then(if (popupBlur && source == null) Modifier.backdropBlur() else Modifier)
             .then(if (chrome != null) Modifier.backdropBlur(chrome, if (frosted) null else corner) else Modifier)
     ) {
-        val seeThrough = popupBlur && LocalBackdrop.current != null
+        val seeThrough = popupBlur && LocalBackdrop.current != null && LocalBackdrop.current !== LocalEnclosingBackdrop.current
         if (glasmio && source != null && android.os.Build.VERSION.SDK_INT >= 31) {
             Box(
                 Modifier.matchParentSize().glasmioGlass(
@@ -230,11 +230,9 @@ fun LiquidGlassSurface(
                 // Over a web page there is no blur, so the fill lets it show while keeping labels readable
                 if (frosted) 0.9f else 0.8f
             } else (base.alpha + 0.3f).coerceAtMost(0.96f))))
-            // Menus and sheets take the toolbar buttons' edge; only a custom border draws its own
+            // Menus and pop-ups have no outline, as in Safari; only a custom border draws one
             if (borderColor != null) Box(Modifier.matchParentSize().border(0.85.dp, Brush.linearGradient(listOf(colors.glassInnerHighlight, colors.glassBorder, rimBottom)), shape))
-            else if (!bars) Box(Modifier.matchParentSize().toolbarRim(shape, colors.isDark))
         }
-        if (!bars && source != null) Box(Modifier.matchParentSize().toolbarRim(shape, colors.isDark))
         if (bars) {
             // Dark glass sits a clear step lighter than a black page
             if (colors.isDark) Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.09f)))
@@ -543,6 +541,14 @@ fun IosSegmentedControl(
     }
 }
 
+/** Safari's sheets are a lifted grey in dark mode, with a lighter grey for their rows. */
+@Composable
+internal fun SheetColors(content: @Composable () -> Unit) {
+    val colors = SafariTheme.colors
+    val sheet = if (colors.isDark) colors.copy(groupedBackground = Color(0xFF1C1C1E), cardBackground = Color(0xFF2C2C2E)) else colors
+    CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides sheet, content = content)
+}
+
 /**
  * Concentric rounded-32dp iOS 27 modal bottom sheet with grabber handle & swipe-down dismiss.
  */
@@ -554,92 +560,90 @@ fun IosBottomSheetOverlay(
     backgroundColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = SafariTheme.colors
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    SheetColors {
+        val colors = SafariTheme.colors
+        var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(SafariMotion.quickFade),
-        exit = fadeOut(SafariMotion.quickFade)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.scrim)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss
-                )
-        )
-    }
-
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInVertically(
-            animationSpec = SafariMotion.sheetSpring,
-            initialOffsetY = { it }
-        ),
-        exit = slideOutVertically(
-            animationSpec = SafariMotion.sheetSpring,
-            targetOffsetY = { it }
-        )
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.BottomCenter
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(SafariMotion.quickFade),
+            exit = fadeOut(SafariMotion.quickFade)
         ) {
-            Column(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxSize(heightFraction)
-                    .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtLeast(0)) }
-                    .shadow(28.dp, RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
-                    .clip(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
-                    // Full sheets are solid in Safari: no page colour shows through them
-                    .background(backgroundColor ?: colors.groupedBackground)
-                    .border(
-                        0.8.dp,
-                        Brush.verticalGradient(listOf(colors.glassInnerHighlight, colors.glassBorder)),
-                        RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
-                    )
+                    .fillMaxSize()
+                    .background(colors.scrim)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = {}
+                        onClick = onDismiss
                     )
+            )
+        }
+
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInVertically(
+                animationSpec = SafariMotion.sheetSpring,
+                initialOffsetY = { it }
+            ),
+            exit = slideOutVertically(
+                animationSpec = SafariMotion.sheetSpring,
+                targetOffsetY = { it }
+            )
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.BottomCenter
             ) {
-                // Grabber handle
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures(
-                                onDragEnd = {
-                                    if (dragOffsetY > 170f) {
-                                        dragOffsetY = 0f
-                                        onDismiss()
-                                    } else {
-                                        dragOffsetY = 0f
-                                    }
-                                },
-                                onDragCancel = { dragOffsetY = 0f },
-                                onVerticalDrag = { _, delta ->
-                                    dragOffsetY = (dragOffsetY + delta).coerceAtLeast(0f)
-                                }
-                            )
-                        }
-                        .padding(top = 9.dp, bottom = 6.dp),
-                    contentAlignment = Alignment.Center
+                        .fillMaxSize(heightFraction)
+                        .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtLeast(0)) }
+                        .shadow(28.dp, RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp))
+                        .clip(RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp))
+                        // Full sheets are solid in Safari: no page colour shows through them
+                        .background(backgroundColor ?: colors.groupedBackground)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
                 ) {
+                    // Grabber handle
                     Box(
                         modifier = Modifier
-                            .size(width = 40.dp, height = 5.dp)
-                            .clip(CircleShape)
-                            .background(colors.tertiaryLabel)
-                    )
+                            .fillMaxWidth()
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures(
+                                    onDragEnd = {
+                                        if (dragOffsetY > 170f) {
+                                            dragOffsetY = 0f
+                                            onDismiss()
+                                        } else {
+                                            dragOffsetY = 0f
+                                        }
+                                    },
+                                    onDragCancel = { dragOffsetY = 0f },
+                                    onVerticalDrag = { _, delta ->
+                                        dragOffsetY = (dragOffsetY + delta).coerceAtLeast(0f)
+                                    }
+                                )
+                            }
+                            .padding(top = 9.dp, bottom = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 40.dp, height = 5.dp)
+                                .clip(CircleShape)
+                                // No grabber shows on Safari's sheets; the strip still drags
+                                .background(Color.Transparent)
+                        )
+                    }
+                    CompositionLocalProvider(LocalBackdrop provides null) { content() }
                 }
-                CompositionLocalProvider(LocalBackdrop provides null) { content() }
             }
         }
     }
@@ -679,11 +683,6 @@ fun IosAlertDialog(
                 .clip(RoundedCornerShape(28.dp))
                 .backdropBlur()
                 .background(if (LocalBackdrop.current != null) colors.popupTint else colors.glassElevated)
-                .border(
-                    0.85.dp,
-                    Brush.linearGradient(listOf(colors.glassInnerHighlight, colors.glassBorder)),
-                    RoundedCornerShape(28.dp)
-                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1043,24 +1042,25 @@ fun IosDropdownMenu(
     // Where the button is, so the menu can grow from that corner
     var anchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Box(Modifier.onGloballyPositioned { anchor = it.positionOnScreen() })
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        modifier = modifier
-            .liquidPopup(from = growFrom, anchor = anchor)
-            .clip(RoundedCornerShape(26.dp))
-            .backdropBlur()
-            .background(if (blurred) fill else Color.Transparent)
-            .toolbarRim(RoundedCornerShape(26.dp), colors.isDark)
-            .widthIn(min = 230.dp, max = 286.dp),
-        shape = RoundedCornerShape(26.dp),
-        containerColor = if (blurred) Color.Transparent else fill,
-        tonalElevation = 0.dp,
-        shadowElevation = if (blurred) 3.dp else 24.dp,
-        border = null,
-        content = {
-            CountAsOpenMenu()
-            androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }
-        }
-    )
+    CompositionLocalProvider(LocalEnclosingBackdrop provides null) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            modifier = modifier
+                .liquidPopup(from = growFrom, anchor = anchor)
+                .clip(RoundedCornerShape(26.dp))
+                .backdropBlur()
+                .background(if (blurred) fill else Color.Transparent)
+                .widthIn(min = 230.dp, max = 286.dp),
+            shape = RoundedCornerShape(26.dp),
+            containerColor = if (blurred) Color.Transparent else fill,
+            tonalElevation = 0.dp,
+            shadowElevation = if (blurred) 3.dp else 24.dp,
+            border = null,
+            content = {
+                CountAsOpenMenu()
+                androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }
+            }
+        )
+    }
 }

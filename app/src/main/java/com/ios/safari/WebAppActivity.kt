@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -14,12 +17,15 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.ios.safari.data.SafariSettings
 import com.ios.safari.data.SafariStore
 import com.ios.safari.engine.ContentBlocker
 import java.io.ByteArrayInputStream
@@ -33,6 +39,18 @@ class WebAppActivity : ComponentActivity() {
         files = null
     }
 
+    // The full-screen player, Picture in Picture and casting, the same as in Safari
+    private var settings = SafariSettings()
+    private val video = VideoHost(
+        activity = this,
+        evaluate = { script, done -> web.evaluateJavascript(script) { done(it) } },
+        tapPage = { tapCentre() },
+        settings = { settings },
+        pageIsOpen = { true },
+        mayFloat = { true },
+        toast = { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -44,17 +62,20 @@ class WebAppActivity : ComponentActivity() {
         val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
         ContentBlocker.load(applicationContext)
         // Sites with the shield turned off in Safari stay unshielded here too
-        val unshielded = SafariStore(applicationContext).let { store ->
-            store.load().allowlistedAdBlockDomains.toSet().also { store.close() }
-        }
+        val saved = SafariStore(applicationContext).let { store -> store.load().also { store.close() } }
+        settings = saved.settings
+        val unshielded = saved.allowlistedAdBlockDomains.toSet()
         val shieldOff = { host: String ->
             unshielded.any { ContentBlocker.extractRootDomain(it) == ContentBlocker.extractRootDomain(host) }
         }
         applyWebTheme(resources.configuration)
         web = WebView(this)
+        video.create()
         val frame = FrameLayout(this).apply { addView(web) }
         setContentView(frame)
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
+            // Leaving a full-screen video brings every bar back, so the navigation bar is put away again
+            if (insets.isVisible(WindowInsetsCompat.Type.navigationBars())) view.post { hideNavigationBar() }
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
@@ -74,14 +95,23 @@ class WebAppActivity : ComponentActivity() {
                 web, com.ios.safari.engine.ShieldScripts.YOUTUBE_JS, setOf("https://youtube.com", "https://*.youtube.com")
             )
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, settings.fixSignIn && !settings.blockAllCookies)
+        if (settings.fixSignIn) {
+            web.settings.userAgentString = web.settings.userAgentString.replace("; wv", "").replace(Regex(" Version/\\d+\\.\\d+"), "")
+        }
+        applyDarkening()
         paintBars(frame, null)
         web.webViewClient = object : WebViewClient() {
             private var page = start.host.orEmpty()
 
             override fun onPageCommitVisible(view: WebView?, url: String?) = matchBars(frame)
 
-            override fun onPageFinished(view: WebView?, url: String?) = matchBars(frame)
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (darken && url != null) {
+                    view?.evaluateJavascript(com.ios.safari.engine.SafariScripts.DARKEN_IF_LEFT_LIGHT_JS) { matchBars(frame) }
+                }
+                matchBars(frame)
+            }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 page = url?.let { Uri.parse(it).host }.orEmpty()
@@ -123,6 +153,12 @@ class WebAppActivity : ComponentActivity() {
         }
         rematch = Runnable { matchBars(frame) }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view != null && callback != null) video.enter(view, callback)
+            }
+
+            override fun onHideCustomView() = video.onPageLeftFullscreen()
+
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 frame.postDelayed(rematch, 300)
             }
@@ -153,10 +189,55 @@ class WebAppActivity : ComponentActivity() {
         }
     }
 
+    // A web app has the screen to itself: only the status bar stays, a swipe brings the rest back
+    private fun hideNavigationBar() {
+        if (isInMultiWindowMode) return
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.navigationBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideNavigationBar()
+    }
+
+    /** A tap in the middle of the page, for things a page only allows after one. */
+    private fun tapCentre() {
+        val start = SystemClock.uptimeMillis()
+        listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEachIndexed { i, action ->
+            val event = MotionEvent.obtain(start, start + i * 40, action, web.width / 2f, web.height / 2f, 0)
+            web.dispatchTouchEvent(event)
+            event.recycle()
+        }
+    }
+
+    // Only once there is a page: without an address the window closes before one is made
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized) video.onResume()
+    }
+
+    override fun onPause() {
+        if (::web.isInitialized) video.onPause()
+        super.onPause()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (::web.isInitialized) video.onUserLeaveHint()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        video.onPictureInPictureModeChanged(isInPictureInPictureMode)
+    }
+
     private var rematch = Runnable {}
     private var barColor: Int? = null
 
-    /** Colours the status and navigation bar strips like the page under them. */
+    /** Colours the status bar strip like the page under it. */
     private fun matchBars(frame: FrameLayout) {
         web.evaluateJavascript(BAR_COLOR_JS) { result ->
             paintBars(frame, parseCssColor(result.orEmpty().trim('"')))
@@ -178,6 +259,17 @@ class WebAppActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
     }
 
+    private var darken = false
+
+    /** Adaptive Dark, as in Safari: pages without a dark style of their own are darkened in Dark Mode. */
+    private fun applyDarkening() {
+        val night = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        darken = night && settings.adaptiveDarkMode &&
+            androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING) &&
+            runCatching { androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, true) }.isSuccess
+    }
+
     private fun applyWebTheme(config: android.content.res.Configuration) {
         val dark = config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
         theme.applyStyle(if (dark) R.style.WebSchemeDark else R.style.WebSchemeLight, true)
@@ -196,7 +288,10 @@ class WebAppActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (::web.isInitialized) web.destroy()
+        if (::web.isInitialized) {
+            video.destroy()
+            web.destroy()
+        }
         super.onDestroy()
     }
 

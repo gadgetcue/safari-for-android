@@ -269,7 +269,7 @@ fun ShareSheetContent(
         // Only fades in once something is under it
         val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
         val veil by animateFloatAsState(if (scrolled) 1f else 0f, label = "shareHeader")
-        val paper = colors.groupedBackground
+        val paper = if (colors.isDark) Color(0xFF1C1C1E) else colors.groupedBackground
         Box(
             Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }
                 .drawBehind {
@@ -424,7 +424,7 @@ fun ShareOverlay(
                 }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
         ) {
-            Box(Modifier.fillMaxSize().background(colors.groupedBackground.copy(alpha = full.coerceIn(0f, 1f)))) {
+            Box(Modifier.fillMaxSize().background((if (colors.isDark) Color(0xFF1C1C1E) else colors.groupedBackground).copy(alpha = full.coerceIn(0f, 1f)))) {
                 CompositionLocalProvider(LocalBackdrop provides null) { content() }
             }
         }

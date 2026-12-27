@@ -31,6 +31,7 @@ SHA-256: `8d8e3cf738750acb4cc758b2c1cf5f443a185879ef641cb85a4755126a616f08`
 - Back and Forward history that is still there after the app is closed
 - Downloads over several connections, with pause and resume, speed and time left, and Copy Link
 - Reader, Listen to Page, Find on Page, page zoom and video controls
+- A VPN for the browser alone, using a WireGuard file, for example from a free Proton VPN account
 - Add to Home Screen web apps, voice search, light and dark mode, alternative app icons
 
 ## Known limits
@@ -60,6 +61,7 @@ Built with these projects:
 - [EasyList and EasyPrivacy](https://easylist.to)
 - [uBlock Origin filter lists](https://github.com/uBlockOrigin/uAssets)
 - [Brave ad-block lists](https://github.com/brave/adblock-lists)
+- [WireGuard for Android tunnel library](https://git.zx2c4.com/wireguard-android) (Apache 2.0). WireGuard is a registered trademark of Jason A. Donenfeld
 - [ZXing](https://github.com/zxing/zxing)
 - [Anthropic Java SDK](https://github.com/anthropics/anthropic-sdk-java)
 - AndroidX and Jetpack Compose, Kotlin

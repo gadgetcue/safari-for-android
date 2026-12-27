@@ -1,5 +1,24 @@
 # Change log
 
+## 0.12.0
+
+This release adds a VPN to the browser.
+
+**VPN**
+- Settings has a new VPN group: add a WireGuard file, then turn the VPN on and off with one switch
+- A free [Proton VPN](https://protonvpn.com) account can make such a file. Any other WireGuard file for all web traffic works too
+- Only this browser goes through the VPN. Other apps are not affected
+- "Connected" shows only after the server has answered
+- If the VPN was left on, pages wait for it when the browser opens
+- The file is kept encrypted on the phone and is left out of backups
+
+**Good to know**
+- The VPN has been built and unit-tested, but not yet tried against a real server on a phone
+- Proton is a separate company with its own account, limits and terms. This project is not affiliated with it
+- Android allows one VPN at a time, so turning this on disconnects another VPN
+- Background checks, such as Notify Me, do not use the VPN while the browser is closed
+- The download is bigger because it includes WireGuard. The VPN is for ARM phones only
+
 ## 0.10.3
 
 A bug-fix release from a review of the whole app.

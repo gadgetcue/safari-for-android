@@ -11,8 +11,8 @@ import androidx.compose.runtime.setValue
 import kotlin.math.exp
 
 /**
- * Safari's pull to refresh. The page follows the finger with a rubber band, a spinner fills in the
- * gap, and the reload starts the moment the spinner is full. The page then rests below the spinner
+ * Safari's pull to refresh, measured from a screen recording of iOS 27. The page follows the finger
+ * with a rubber band, a spinner fills in the gap, and the reload starts soon after it is full. The page then rests below the spinner
  * until it has loaded and springs back.
  *
  * Only [View.setTranslationY] changes, so the page is never resized or redrawn while it moves.
@@ -37,9 +37,6 @@ class PullToRefresh(private val view: View, private val onRefresh: () -> Unit) {
     private var holdUntil = 0L
     private val release = Runnable { finish() }
     private val giveUp = Runnable { finish() }
-
-    /** 0 to 1 as the pull approaches the point where it reloads. */
-    val progress: Float get() = (offset / triggerOffset).coerceIn(0f, 1f)
 
     /** A finger takes hold of the page. Returns the finger travel that matches where the page sits now. */
     fun grab(): Float {
@@ -141,13 +138,13 @@ class PullToRefresh(private val view: View, private val onRefresh: () -> Unit) {
         /** The finger travel that puts the page [offset] below its place. */
         internal fun rubberBandTravel(offset: Float, height: Float): Float =
             if (offset <= 0f) 0f else offset * height / (BAND * (height - offset).coerceAtLeast(1f))
-        const val TRIGGER_DP = 76f
-        const val REST_DP = 56f
-        private const val SETTLE_MS = 480L
+        const val TRIGGER_DP = 178f
+        const val REST_DP = 66f
+        private const val SETTLE_MS = 700L
         private const val MIN_SPIN_MS = 700L
         private const val MAX_SPIN_MS = 8_000L
 
         /** A critically damped spring, which settles without bouncing. */
-        private val SPRING = Interpolator { t -> if (t >= 1f) 1f else (1.0 - (1.0 + 9.0 * t) * exp(-9.0 * t)).toFloat() }
+        private val SPRING = Interpolator { t -> if (t >= 1f) 1f else (1.0 - (1.0 + 7.5 * t) * exp(-7.5 * t)).toFloat() }
     }
 }

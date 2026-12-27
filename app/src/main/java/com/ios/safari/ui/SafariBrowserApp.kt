@@ -1090,6 +1090,7 @@ fun SafariBrowserApp(
                         onRemoveCustomBlockedDomain = { controller.removeCustomBlockedDomain(it) },
                         onOpenCustomizeStart = { controller.activeSheet = SafariSheet.CUSTOMIZE_START },
                         onOpenPasswords = { controller.openPasswords() },
+                        onOpenLink = { url -> controller.activeSheet = SafariSheet.NONE; controller.openNewTab(url, controller.isPrivateMode, true) },
                         onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
                         onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }

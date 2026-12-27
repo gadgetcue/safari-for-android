@@ -42,7 +42,7 @@ enum class SafariIcon {
     FilterLines, VerticalTabs, MoonStars, ShieldBan,
     MenuBarsLeft, Grid3x3, ArrowDownLeftCircle, BookmarkRibbon, Bell, Puzzle,
     Assistant, PlusSquare, ShieldHalf, ReportBubble, FindDoc, HalfCircle, Shrink,
-    CheckCircle, ArrowRight, Link
+    CheckCircle, ArrowRight, Link, Camera
 }
 
 @Composable
@@ -256,12 +256,13 @@ private fun DrawScope.drawGlyph(
             drawLine(c, p(0.64f, 0.36f), p(0.36f, 0.64f), strokeWidth = sw * 0.9f, cap = StrokeCap.Round)
         }
         SafariIcon.Reload -> {
-            // As in Safari: the ring runs from three o'clock round to the top and ends in the chevron's point
+            // As in Safari: the ring runs from three o'clock round to the top and on into the chevron's point
             drawArc(c, startAngle = 0f, sweepAngle = 270f, useCenter = false, topLeft = p(0.14f, 0.19f), size = Size(x(0.72f), y(0.72f)), style = stroke)
+            drawLine(c, p(0.50f, 0.19f), p(0.68f, 0.19f), strokeWidth = sw, cap = StrokeCap.Round)
             drawPath(Path().apply {
-                moveTo(x(0.35f), y(0.035f))
-                lineTo(x(0.53f), y(0.19f))
-                lineTo(x(0.35f), y(0.345f))
+                moveTo(x(0.47f), y(0.015f))
+                lineTo(x(0.68f), y(0.19f))
+                lineTo(x(0.47f), y(0.375f))
             }, c, style = stroke)
         }
         SafariIcon.Stop -> {
@@ -592,6 +593,11 @@ private fun DrawScope.drawGlyph(
         SafariIcon.ArrowRight -> {
             drawLine(c, p(0.16f, 0.50f), p(0.82f, 0.50f), strokeWidth = sw, cap = StrokeCap.Round)
             drawPath(Path().apply { moveTo(x(0.58f), y(0.26f)); lineTo(x(0.83f), y(0.50f)); lineTo(x(0.58f), y(0.74f)) }, c, style = stroke)
+        }
+        SafariIcon.Camera -> {
+            drawRoundRect(c, topLeft = p(0.14f, 0.14f), size = Size(x(0.72f), y(0.72f)), cornerRadius = CornerRadius(x(0.22f)), style = stroke)
+            drawCircle(c, x(0.17f), p(0.50f, 0.50f), style = stroke)
+            drawCircle(c, sw * 0.65f, p(0.69f, 0.31f))
         }
         SafariIcon.Link -> {
             // Two open rings hooked through each other on the diagonal

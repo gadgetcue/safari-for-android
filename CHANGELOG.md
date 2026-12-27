@@ -5,7 +5,7 @@
 This release makes pull to refresh work and look like Safari on iPhone.
 
 **Reload button**
-- The arrowhead now joins its circle instead of floating ahead of it
+- The circle now runs into the arrowhead instead of stopping short of it
 
 **Pull to refresh**
 - Pull down at the top of a page and the page follows your finger with a rubber band
@@ -13,6 +13,13 @@ This release makes pull to refresh work and look like Safari on iPhone.
 - When it is full the phone ticks and the page reloads, without waiting for you to let go
 - The page rests under the turning spinner until it has loaded, then springs back
 - Letting go early springs the page back without reloading
+
+## 0.10.1
+
+This release updates the About section in Settings.
+
+- New YouTube and Instagram rows that open GadgetCue's pages in a new tab
+- The Credits row is gone from the app. Credits remain in the README
 
 ## 0.10.0
 

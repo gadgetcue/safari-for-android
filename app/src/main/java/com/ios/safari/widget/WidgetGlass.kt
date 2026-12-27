@@ -138,7 +138,6 @@ object WidgetGlass {
         node.endRecording()
 
         val glass = render(node, width, height)
-        if (frosted) grain(Canvas(glass), width, height, corner)
         rim(Canvas(glass), width, height, corner, density, dark)
         glass
     }.onFailure { android.util.Log.w("SafariWidgets", "Could not draw widget glass", it) }.getOrNull()
@@ -195,20 +194,6 @@ object WidgetGlass {
             reader.close()
             node.discardDisplayList()
         }
-    }
-
-    /** The fine tooth of frosted glass, the same every time it is drawn. */
-    private fun grain(canvas: Canvas, width: Int, height: Int, corner: Float) {
-        val side = 96
-        val random = java.util.Random(7)
-        val pixels = IntArray(side * side) {
-            val shade = if (random.nextBoolean()) 0xFFFFFF else 0x000000
-            random.nextInt(14) shl 24 or shade
-        }
-        val speckle = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.shader = android.graphics.BitmapShader(speckle, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), corner, corner, paint)
     }
 
     /** A thin lit edge, brightest where light from above catches it. */

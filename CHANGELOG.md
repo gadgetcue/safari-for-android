@@ -42,6 +42,11 @@ Pull to refresh and the page menu now move like Safari on iPhone.
 - The page rests under the turning spinner until it has loaded, then springs back
 - Letting go early springs the page back without reloading
 
+## 0.14.3
+
+- Fixed the speckled grain on frosted widgets. The glass is now smooth
+- Not yet checked on a phone
+
 ## 0.14.2
 
 Frosted glass for the Home Screen widgets, drawn with the browser's own Liquid Glass code.

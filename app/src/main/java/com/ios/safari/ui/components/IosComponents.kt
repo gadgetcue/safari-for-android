@@ -199,7 +199,7 @@ fun LiquidGlassSurface(
             .then(if (popupBlur && source == null) Modifier.backdropBlur() else Modifier)
             .then(if (chrome != null) Modifier.backdropBlur(chrome, if (frosted) null else corner) else Modifier)
     ) {
-        val seeThrough = popupBlur && LocalBackdrop.current != null
+        val seeThrough = popupBlur && LocalBackdrop.current != null && LocalBackdrop.current !== LocalEnclosingBackdrop.current
         if (glasmio && source != null && android.os.Build.VERSION.SDK_INT >= 31) {
             Box(
                 Modifier.matchParentSize().glasmioGlass(
@@ -1042,23 +1042,25 @@ fun IosDropdownMenu(
     // Where the button is, so the menu can grow from that corner
     var anchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Box(Modifier.onGloballyPositioned { anchor = it.positionOnScreen() })
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        modifier = modifier
-            .liquidPopup(from = growFrom, anchor = anchor)
-            .clip(RoundedCornerShape(26.dp))
-            .backdropBlur()
-            .background(if (blurred) fill else Color.Transparent)
-            .widthIn(min = 230.dp, max = 286.dp),
-        shape = RoundedCornerShape(26.dp),
-        containerColor = if (blurred) Color.Transparent else fill,
-        tonalElevation = 0.dp,
-        shadowElevation = if (blurred) 3.dp else 24.dp,
-        border = null,
-        content = {
-            CountAsOpenMenu()
-            androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }
-        }
-    )
+    CompositionLocalProvider(LocalEnclosingBackdrop provides null) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            modifier = modifier
+                .liquidPopup(from = growFrom, anchor = anchor)
+                .clip(RoundedCornerShape(26.dp))
+                .backdropBlur()
+                .background(if (blurred) fill else Color.Transparent)
+                .widthIn(min = 230.dp, max = 286.dp),
+            shape = RoundedCornerShape(26.dp),
+            containerColor = if (blurred) Color.Transparent else fill,
+            tonalElevation = 0.dp,
+            shadowElevation = if (blurred) 3.dp else 24.dp,
+            border = null,
+            content = {
+                CountAsOpenMenu()
+                androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }
+            }
+        )
+    }
 }

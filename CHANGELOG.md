@@ -2,6 +2,7 @@
 
 ## 0.15.0
 
+- The selection on the Start Page and tab group switchers becomes a clear lens while held, bending and colour-splitting what is under its ends. Start Page sections cross-fade instead of sliding.
 - Fixed a crash when a message appeared while a sheet was open, such as after making a tab group from Manage Tab Groups.
 - Sheets are Safari's grey in dark mode, without a grabber bar.
 - No outlines on tab cards, the selected tab, sheets, alerts or pop-up menus.

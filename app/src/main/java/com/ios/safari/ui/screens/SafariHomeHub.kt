@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.ios.safari.ui.components.FavoriteTile
 import com.ios.safari.ui.components.liquidPress
 import com.ios.safari.ui.components.LiquidTabLens
+import com.ios.safari.ui.components.lensSource
+import androidx.compose.animation.core.tween
 import com.ios.safari.ui.components.TAB_MAGNIFY
 import com.ios.safari.ui.components.liquidBar
 import com.ios.safari.ui.components.liquidTabGestures
@@ -180,9 +182,8 @@ fun SafariHomeHub(
             AnimatedContent(
                 targetState = selectedSegment,
                 transitionSpec = {
-                    val dir = if (targetState > initialState) 1 else -1
-                    (fadeIn(SafariMotion.quickFade) + slideInHorizontally { it / 6 * dir }) togetherWith
-                        (fadeOut(SafariMotion.quickFade) + slideOutHorizontally { -it / 6 * dir })
+                    // The page changes in place once the lens has settled, as on the iPhone
+                    fadeIn(tween(170, delayMillis = 60)) togetherWith fadeOut(tween(150))
                 },
                 label = "homeHubSegment",
                 modifier = Modifier.fillMaxSize()
@@ -324,8 +325,9 @@ fun TopHomeSegmentPill(
     ) {
         LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.matchParentSize()) {}
         Box(Modifier.matchParentSize().liquidTabGestures(tabs, onSelect)) {
-            LiquidTabLens(tabs, resting = if (colors.isDark) Color(0x42FFFFFF) else Color(0xCCFFFFFF))
-            Row(modifier = Modifier.fillMaxSize().padding(3.dp)) {
+            val labels = com.ios.safari.ui.components.rememberLensSource()
+            LiquidTabLens(tabs, resting = if (colors.isDark) Color(0x42FFFFFF) else Color(0xCCFFFFFF), behind = labels)
+            Row(modifier = Modifier.fillMaxSize().lensSource(labels).padding(3.dp)) {
                 icons.forEachIndexed { idx, icon ->
                     Box(
                         modifier = Modifier

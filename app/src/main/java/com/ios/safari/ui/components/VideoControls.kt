@@ -328,6 +328,24 @@ private fun DrawScope.pip() {
     drawPath(Path().apply { moveTo(w * 0.42f, w * 0.33f); lineTo(w * 0.42f, w * 0.5f); lineTo(w * 0.25f, w * 0.5f) }, Color.White, style = line)
 }
 
+/** A screen with a triangle rising into it from below, as on the AirPlay button. */
+private fun DrawScope.airplay() {
+    val w = size.width
+    drawPath(Path().apply {
+        moveTo(w * 0.25f, w * 0.7f)
+        lineTo(w * 0.17f, w * 0.7f)
+        quadraticTo(w * 0.05f, w * 0.7f, w * 0.05f, w * 0.58f)
+        lineTo(w * 0.05f, w * 0.22f)
+        quadraticTo(w * 0.05f, w * 0.1f, w * 0.17f, w * 0.1f)
+        lineTo(w * 0.83f, w * 0.1f)
+        quadraticTo(w * 0.95f, w * 0.1f, w * 0.95f, w * 0.22f)
+        lineTo(w * 0.95f, w * 0.58f)
+        quadraticTo(w * 0.95f, w * 0.7f, w * 0.83f, w * 0.7f)
+        lineTo(w * 0.75f, w * 0.7f)
+    }, Color.White, style = Stroke(w * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(Path().apply { moveTo(w * 0.5f, w * 0.62f); lineTo(w * 0.73f, w * 0.92f); lineTo(w * 0.27f, w * 0.92f); close() }, Color.White)
+}
+
 /** The dial on the playback speed button. */
 private fun DrawScope.gauge() {
     val w = size.width
@@ -363,6 +381,7 @@ fun VideoControls(
     evaluate: (String, (String?) -> Unit) -> Unit,
     onClose: () -> Unit,
     onPictureInPicture: () -> Unit,
+    onCast: () -> Unit,
     onState: (VideoState?) -> Unit = {}
 ) {
     val audio = LocalContext.current.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -421,6 +440,7 @@ fun VideoControls(
                     ) {
                         GlassButton(Button, onClose) { Icon(15.dp) { close() } }
                         GlassButton(Button, onPictureInPicture) { Icon(21.dp) { pip() } }
+                        GlassButton(Button, onCast) { Icon(21.dp) { airplay() } }
                     }
                     VolumeBar(
                         level = if (video.muted) 0f else volume,

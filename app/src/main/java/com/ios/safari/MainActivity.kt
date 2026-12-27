@@ -295,6 +295,7 @@ class MainActivity : FragmentActivity() {
                         evaluate = { script, done -> controller.webViewManager.evaluate(tabId, script, done) },
                         onClose = { exitFullscreenVideo() },
                         onPictureInPicture = { floatVideo() },
+                        onCast = { castScreen() },
                         onState = { onVideoState(it) }
                     )
                 }
@@ -378,6 +379,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (casting) {
+            casting = false
+            updatePictureInPicture()
+        }
         window.decorView.removeCallbacks(watchInlineVideo)
         window.decorView.post(watchInlineVideo)
     }
@@ -386,6 +391,23 @@ class MainActivity : FragmentActivity() {
         // What was last seen is kept: it decides whether the video floats
         window.decorView.removeCallbacks(watchInlineVideo)
         super.onPause()
+    }
+
+    private var casting = false
+
+    /** Opens Android's own list of TVs and displays to send the screen to. */
+    private fun castScreen() {
+        // Going there must not count as leaving, or the video would float over the list
+        casting = true
+        updatePictureInPicture()
+        val opened = listOf(android.provider.Settings.ACTION_CAST_SETTINGS, "android.settings.WIFI_DISPLAY_SETTINGS").any { action ->
+            runCatching { startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)) }.isSuccess
+        }
+        if (!opened) {
+            casting = false
+            updatePictureInPicture()
+            toastMessage.value = "This phone has no screen casting"
+        }
     }
 
     private fun floatVideo() {
@@ -401,7 +423,7 @@ class MainActivity : FragmentActivity() {
 
     /** Whether leaving the browser should float the video. A locked private tab never does. */
     private fun floatsOnLeaving(): Boolean =
-        (if (customVideoView != null) videoState?.paused == false else inlineVideo != null) &&
+        !casting && (if (customVideoView != null) videoState?.paused == false else inlineVideo != null) &&
             controller.settings.autoPictureInPicture &&
             !(controller.isPrivateMode && controller.settings.requireBiometricForPrivate)
 

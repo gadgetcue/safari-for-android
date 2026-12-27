@@ -1,5 +1,11 @@
 # Change log
 
+## 0.13.0
+
+**YouTube and similar sites**
+- The site's own bottom bar now follows the toolbar, as in Safari on iOS: it glides down as the toolbar shrinks on scroll and back up when it returns
+- The empty strip under the site's bar is gone
+
 ## 0.12.0
 
 This release adds a VPN to the browser.

@@ -42,6 +42,19 @@ Pull to refresh and the page menu now move like Safari on iPhone.
 - The page rests under the turning spinner until it has loaded, then springs back
 - Letting go early springs the page back without reloading
 
+## 0.14.1
+
+The Home Screen widgets now look like Liquid Glass.
+
+- Each widget is a see-through pane, so your wallpaper shows through it
+- A bright rim lit from above, a soft glow just inside the edge and a sheen across the pane
+- The search field, round buttons and Favorites tiles have the same glass edge
+- Light and dark versions
+
+**Good to know**
+- Android does not let a widget see the wallpaper, so the glass cannot blur or bend it. Those effects are painted
+- Checked in rendered previews, not yet on a phone
+
 ## 0.14.0
 
 Picture in Picture is now easy to reach, and the video player is rebuilt to look and move like Safari's.

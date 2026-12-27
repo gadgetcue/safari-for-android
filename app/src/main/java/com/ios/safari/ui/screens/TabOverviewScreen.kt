@@ -806,21 +806,26 @@ fun TabOverviewScreen(
             }
             groupForTab?.let { id ->
                 var name by remember(id) { mutableStateOf("") }
-                IosAlertDialog(
-                    title = "New Tab Group",
-                    message = "Enter a name for this group.",
-                    confirmText = "Save",
-                    onConfirm = { onNewGroupWithTab(name, id); groupForTab = null },
-                    onDismiss = { groupForTab = null },
-                    customContent = {
-                        BasicTextField(
-                            name, { name = it }, singleLine = true,
-                            textStyle = SafariTypography.body.copy(color = colors.label),
-                            cursorBrush = SolidColor(colors.accent),
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.pillBackground).padding(12.dp)
-                        )
-                    }
-                )
+                // This screen is part of what the app's pop-up blur records, so a dialog drawn in it
+                // that blurred that recording would draw itself until the render thread crashed.
+                // It blurs the tab grid beside it instead.
+                androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.components.LocalBackdrop provides chrome) {
+                    IosAlertDialog(
+                        title = "New Tab Group",
+                        message = "Enter a name for this group.",
+                        confirmText = "Save",
+                        onConfirm = { onNewGroupWithTab(name, id); groupForTab = null },
+                        onDismiss = { groupForTab = null },
+                        customContent = {
+                            BasicTextField(
+                                name, { name = it }, singleLine = true,
+                                textStyle = SafariTypography.body.copy(color = colors.label),
+                                cursorBrush = SolidColor(colors.accent),
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.pillBackground).padding(12.dp)
+                            )
+                        }
+                    )
+                }
             }
         }
     }

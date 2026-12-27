@@ -1,5 +1,10 @@
 package com.ios.safari.ui
 
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.CompositionLocalProvider
@@ -417,15 +422,35 @@ fun SafariBrowserApp(
                 // Hoisted sibling Top 4-icon Liquid Glass pill so it gets REAL live scroll-reactive GPU blur!
                 if (!controller.showTabOverview && !controller.isEditingAddress) {
                     CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
-                    com.ios.safari.ui.screens.TopHomeSegmentPill(
-                        selectedIndex = controller.homeSegment,
-                        onSelect = { controller.homeSegment = it },
+                    Row(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .statusBarsPadding()
                             .let { if (isVerticalLayout) it.padding(start = railPad) else it }
                             .padding(start = 16.dp, end = 16.dp, top = topChromePad + 8.dp)
-                    )
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        com.ios.safari.ui.screens.TopHomeSegmentPill(
+                            selectedIndex = controller.homeSegment,
+                            onSelect = { controller.homeSegment = it },
+                            modifier = Modifier.weight(1f)
+                        )
+                        com.ios.safari.ui.components.LiquidGlassSurface(
+                            shape = CircleShape,
+                            elevation = 8.dp,
+                            modifier = Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true)
+                                .iosBounceClick { controller.activeSheet = SafariSheet.SETTINGS }
+                                .semantics { contentDescription = "Settings" }
+                        ) {
+                            com.ios.safari.ui.icons.SafariGlyph(
+                                com.ios.safari.ui.icons.SafariIcon.Gear,
+                                SafariTheme.colors.label,
+                                modifier = Modifier.align(Alignment.Center),
+                                size = 21.dp
+                            )
+                        }
+                    }
                     }
                 }
             } else {

@@ -1,5 +1,7 @@
 package com.ios.safari.ui.sheets
 
+import com.ios.safari.util.BrowserUtils
+import com.ios.safari.engine.ContentBlocker
 import com.ios.safari.ui.components.stiffness
 import com.ios.safari.ui.components.MenuGrow
 import com.ios.safari.ui.components.liquidPress
@@ -342,6 +344,16 @@ fun FloatingPageMenuPopover(
                     PopoverRow(SafariIcon.BookmarkRibbon, "Add to Bookmarks", modifier = dim(""), onClick = run(onAddBookmark))
                     PopoverRow(SafariIcon.AddBookmark, "Add Bookmark to...", modifier = dim(""), onClick = onAddBookmarkTo)
                     PopoverGroupDivider()
+                    // Near the top, so it is seen without scrolling
+                    if (!tab.isStartPage && tab.url.startsWith("http")) {
+                        PopoverRow(
+                            SafariIcon.ShieldBan, "Shield", modifier = dim(""),
+                            subtitle = (if (isAdBlockPaused) "Off for " else "On for ") +
+                                ContentBlocker.extractRootDomain(BrowserUtils.extractHost(tab.url)),
+                            checked = !isAdBlockPaused,
+                            onClick = run(onToggleAdBlockSite)
+                        )
+                    }
                     chosen.forEach { row(it) }
                     rest("Page").forEach { row(it) }
                     PopoverGroupDivider()

@@ -2,7 +2,15 @@
 
 ## 0.15.0
 
+- A Settings button on the Start Page, beside the top switcher.
+- Recently Viewed on the Start Page now shows the sites you visited, taken from history, so pages stay there after their tab is closed. Switching the section off and on brings back hidden topics.
+- Fixed a crash when making a new tab group from a tab card in the tab overview.
+
 Pull to refresh and the page menu now move like Safari on iPhone.
+
+**Shield**
+- A Shield switch near the top of the page menu turns ad and tracker blocking off for just that website, remembers it and reloads the page
+- Off now covers everything the blocker does there, including the YouTube ad script, link cleaning and Home Screen web apps
 
 **Reload button**
 - The circle now runs into the arrowhead instead of stopping short of it

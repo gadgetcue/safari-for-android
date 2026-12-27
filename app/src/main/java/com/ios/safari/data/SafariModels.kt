@@ -91,6 +91,8 @@ data class BookmarkItem(
     companion object {
         const val FAVORITES_FOLDER_ID = "favorites"
         const val ROOT_FOLDER_ID = "root"
+        /** Folder ids of a tab group's own favorites are this followed by the group's id. */
+        const val GROUP_PREFIX = "group:"
     }
 }
 

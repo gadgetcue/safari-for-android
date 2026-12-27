@@ -29,6 +29,11 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <queries>
+        <!-- The share sheet lists the apps that can take a page -->
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="*/*" />
+        </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

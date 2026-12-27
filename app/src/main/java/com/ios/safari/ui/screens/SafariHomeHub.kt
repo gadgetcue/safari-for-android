@@ -200,7 +200,10 @@ fun SafariHomeHub(
                         groupName = groupName,
                         tabGroups = tabGroups,
                         allTabs = allTabs,
-                        favorites = bookmarks.filter { it.isFavorite },
+                        // A tab group's own favorites follow the shared ones while it is open
+                        favorites = bookmarks.filter { it.isFavorite } + bookmarks.filter { mark ->
+                            !mark.isFavorite && tabGroups.any { it.name == groupName && mark.folderId == BookmarkItem.GROUP_PREFIX + it.id }
+                        },
                         history = history,
                         closedTabs = closedTabs,
                         trackersBlocked = trackersBlocked,

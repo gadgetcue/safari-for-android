@@ -977,11 +977,18 @@ fun SafariBrowserApp(
 
             // 8. All Safari Modal Sheets (excluding PAGE_MENU which uses FloatingPageMenuPopover above!)
             val sheet = controller.activeSheet
+            // The share sheet opens as a short card and grows with "View More"
+            var shareExpanded by remember { mutableStateOf(false) }
+            if (sheet != SafariSheet.SHARE) shareExpanded = false
+            val shareHeight by androidx.compose.animation.core.animateFloatAsState(
+                if (shareExpanded) 0.93f else 0.52f, SafariMotion.iosSpring(0.86f, 380f), label = "shareHeight"
+            )
             IosBottomSheetOverlay(
                 visible = sheet != SafariSheet.NONE && sheet != SafariSheet.PAGE_MENU,
                 onDismiss = { controller.activeSheet = SafariSheet.NONE },
                 heightFraction = when (sheet) {
-                    SafariSheet.SHARE, SafariSheet.READER_OPTIONS, SafariSheet.CLEAR_HISTORY, SafariSheet.SSL_INFO -> 0.68f
+                    SafariSheet.SHARE -> shareHeight
+                    SafariSheet.READER_OPTIONS, SafariSheet.CLEAR_HISTORY, SafariSheet.SSL_INFO -> 0.68f
                     SafariSheet.TAB_GROUPS, SafariSheet.QR_CODE -> 0.64f
                     else -> 0.88f
                 }
@@ -1025,8 +1032,7 @@ fun SafariBrowserApp(
                         },
                         onAddReadingList = { controller.addToReadingList() },
                         onAddBookmark = {
-                            controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
-                            controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                            controller.addOrUpdateBookmark(activeTab.title, activeTab.url, BookmarkItem.ROOT_FOLDER_ID, false)
                         },
                         onFindOnPage = { controller.startFindOnPage() },
                         onCreateQrCode = { controller.activeSheet = SafariSheet.QR_CODE },
@@ -1036,9 +1042,16 @@ fun SafariBrowserApp(
                     if (!activeTab.isStartPage) addingToHome = activeTab.title to activeTab.url
                 },
                         onOpenExternal = { onOpenExternal(activeTab.url) },
-                        onSystemShare = {
-                            controller.activeSheet = SafariSheet.NONE
-                            controller.shareCurrentPage()
+                        expanded = shareExpanded,
+                        onExpand = { shareExpanded = it },
+                        export = { format, file, done -> controller.exportPage(format == com.ios.safari.ui.sheets.SendAs.PDF, file, done) },
+                        onError = { controller.showToast(it) },
+                        onAddBookmarkTo = {
+                            controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
+                            controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                        },
+                        onAddFavorite = {
+                            controller.addOrUpdateBookmark(activeTab.title, activeTab.url, BookmarkItem.FAVORITES_FOLDER_ID, true)
                         },
                         onToggleDesktop = { controller.toggleDesktopSite() },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }
@@ -1166,9 +1179,11 @@ fun SafariBrowserApp(
                         BookmarkEditorSheetContent(
                             initialTitle = bm?.title.orEmpty(),
                             initialUrl = bm?.url.orEmpty(),
+                            favicon = if (bm?.url == activeTab.url) controller.webViewManager.faviconsByTab[activeTab.id] else null,
                             folders = state.bookmarkFolders,
+                            groups = state.tabGroups.filter { !it.isBuiltIn },
+                            onNewFolder = { controller.createBookmarkFolder(it) },
                             initialFolderId = bm?.folderId ?: BookmarkItem.FAVORITES_FOLDER_ID,
-                            isFavoriteInitially = bm?.isFavorite ?: true,
                             isEditing = sheet == SafariSheet.EDIT_FAVORITE,
                             onSave = { t, u, fId, isFav ->
                                 controller.addOrUpdateBookmark(

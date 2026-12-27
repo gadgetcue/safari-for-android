@@ -1,5 +1,12 @@
 # Change log
 
+## Unreleased
+
+**Casting**
+- The player's AirPlay button lists the TVs on your network; tap one and it plays the video
+- YouTube plays in the TV's YouTube app; direct video files and streams play in the TV's player
+- Screen Mirroring stays in the list for other sites
+
 ## 0.15.0
 
 Pull to refresh and the page menu now move like Safari on iPhone.

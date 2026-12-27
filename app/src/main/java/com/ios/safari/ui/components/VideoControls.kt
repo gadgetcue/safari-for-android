@@ -154,6 +154,9 @@ object VideoScripts {
     fun pipRatio(width: Int, height: Int): Int? =
         if (width <= 0 || height <= 0) null else (width * 1000L / height).toInt().coerceIn(420, 2380)
 
+    /** The page's address and the video's own, for handing the video to a TV. */
+    val SOURCE = "(function(){$FIND return JSON.stringify({page:location.href,src:v?(v.currentSrc||''):''});})()"
+
     fun command(action: String) = "(function(){$FIND if(!v)return;$action})()"
 
     fun parse(result: String?): VideoState? = runCatching {
@@ -247,7 +250,7 @@ fun VideoPlayer(
 
 /** One piece of the app's Liquid Glass, filled with a warm light while touched. */
 @Composable
-private fun PlayerGlass(
+internal fun PlayerGlass(
     modifier: Modifier,
     shape: Shape = CircleShape,
     glow: Float = 0f,
@@ -391,7 +394,7 @@ fun VideoControls(
     evaluate: (String, (String?) -> Unit) -> Unit,
     onClose: () -> Unit,
     onPictureInPicture: () -> Unit,
-    onCast: () -> Unit,
+    castList: @Composable (Modifier) -> Unit,
     onState: (VideoState?) -> Unit = {}
 ) {
     val audio = LocalContext.current.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -404,6 +407,7 @@ fun VideoControls(
     var speeds by remember { mutableStateOf(false) }
     var turning by remember { mutableStateOf(false) }
     var menuUp by remember { mutableStateOf(false) }
+    var tvs by remember { mutableStateOf(false) }
     var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / loudest) }
 
     LaunchedEffect(Unit) {
@@ -423,8 +427,8 @@ fun VideoControls(
         touched++
         evaluate(VideoScripts.command(action)) {}
     }
-    LaunchedEffect(shown, touched, video.paused, scrubbing, speeds, turning) {
-        if (shown && !video.paused && !scrubbing && !speeds && !turning) {
+    LaunchedEffect(shown, touched, video.paused, scrubbing, speeds, turning, tvs) {
+        if (shown && !video.paused && !scrubbing && !speeds && !turning && !tvs) {
             delay(3200)
             shown = false
         }
@@ -436,7 +440,7 @@ fun VideoControls(
         Modifier.fillMaxSize().pointerInput(Unit) {
             // Tap shows or hides; double tap on a side skips
             detectTapGestures(
-                onTap = { if (speeds) speeds = false else shown = !shown },
+                onTap = { if (tvs) tvs = false else if (speeds) speeds = false else shown = !shown },
                 onDoubleTap = { at -> run("v.currentTime+=${if (at.x < size.width / 2) -10 else 10};") }
             )
         }
@@ -451,7 +455,7 @@ fun VideoControls(
                     ) {
                         GlassButton(Button, onClose) { Icon(15.dp) { close() } }
                         GlassButton(Button, onPictureInPicture) { Icon(21.dp) { pip() } }
-                        GlassButton(Button, onCast) { Icon(21.dp) { airplay() } }
+                        GlassButton(Button, { tvs = !tvs; speeds = false; touched++ }) { Icon(21.dp) { airplay() } }
                     }
                     VolumeBar(
                         level = if (video.muted) 0f else volume,
@@ -485,7 +489,7 @@ fun VideoControls(
                     }
                     // While the menu is up, its drop stands in for the button
                     GlassButton(
-                        Button, { speeds = true; touched++ },
+                        Button, { speeds = true; tvs = false; touched++ },
                         Modifier.align(Alignment.BottomEnd).padding(bottom = BarHeight + 12.dp).size(Button)
                             .graphicsLayer { alpha = if (speeds || menuUp) 0f else others }
                     ) { Icon(19.dp) { gauge() } }
@@ -506,6 +510,8 @@ fun VideoControls(
                     )
                     // A touch outside closes the menu as it lands, not after waiting to see if it is a double tap
                     if (speeds) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onPress = { speeds = false }) })
+                    // Under the buttons, lined up with the one that opened it
+                    if (tvs) castList(Modifier.align(Alignment.TopStart).padding(top = Button + 10.dp, start = Button + 12.dp))
                     SpeedMenu(
                         open = speeds,
                         rate = video.rate,

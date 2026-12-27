@@ -148,6 +148,41 @@ object SafariScripts {
         })();
     """
 
+    /**
+     * For when the engine does the darkening: it leaves alone any page that says it has its own dark
+     * style or is light only, so one of those that still shows light is darkened by the script.
+     */
+    val DARKEN_IF_LEFT_LIGHT_JS = """
+        (function() {
+            var root = document.documentElement;
+            if (!root || !document.body) return;
+            var meta = document.querySelector('meta[name="color-scheme"]');
+            var says = (meta ? meta.content : '') + ' ' + getComputedStyle(root).colorScheme;
+            if (!/dark|only/.test(says)) return;
+            // What is painted in the middle of the screen; nothing painted at all means white
+            var e = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+            // Past the end of a short page the body's colour still paints the screen
+            if (!e || e === root) e = document.body;
+            var light = true;
+            for (; e; e = e.parentElement) {
+                var m = getComputedStyle(e).backgroundColor.match(/[\d.]+/g);
+                if (m && (m.length < 4 || +m[3] > 0.5)) {
+                    light = (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / 255 > 0.6;
+                    break;
+                }
+            }
+            var style = document.getElementById('__safari_adaptive_dark');
+            if (!light) { if (style) style.remove(); return; }
+            if (style) return;
+            style = document.createElement('style');
+            style.id = '__safari_adaptive_dark';
+            style.textContent =
+                'html { filter: invert(0.92) hue-rotate(180deg) !important; background: #111214 !important; }' +
+                'img, video, picture, svg, canvas, iframe, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; }';
+            (document.head || root).appendChild(style);
+        })();
+    """
+
     const val EXTRACT_READER_ARTICLE_JS = """
         (function() {
             try {

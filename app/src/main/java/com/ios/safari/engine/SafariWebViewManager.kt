@@ -576,6 +576,11 @@ class SafariWebViewManager(
                 saveHistory(tabId)
             }
 
+            // Darkening starts with the first paint: a slow page can take long to finish
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                view?.let { applyAdaptiveDark(it, BrowserUtils.extractHost(url.orEmpty())) }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 val safeUrl = url ?: view?.url.orEmpty()
                 val title = view?.title?.takeIf { it.isNotBlank() } ?: BrowserUtils.formatDisplayDomain(safeUrl)
@@ -893,10 +898,16 @@ class SafariWebViewManager(
         val native = WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING) &&
             // Some WebViews report the feature and then refuse it; darkening is not worth a crash
             runCatching { WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, darken) }.isSuccess
-        webView.evaluateJavascript(
-            if (darken && !native) SafariScripts.ENABLE_ADAPTIVE_DARK_MODE_JS else SafariScripts.DISABLE_ADAPTIVE_DARK_MODE_JS,
-            null
-        )
+        val script = when {
+            !darken -> SafariScripts.DISABLE_ADAPTIVE_DARK_MODE_JS
+            !native -> SafariScripts.ENABLE_ADAPTIVE_DARK_MODE_JS
+            else -> SafariScripts.DARKEN_IF_LEFT_LIGHT_JS
+        }
+        webView.evaluateJavascript(script, null)
+        // Pages built by script paint their background after they report being loaded
+        if (darken && native) webView.postDelayed({
+            if (shouldDarken(BrowserUtils.extractHost(webView.url.orEmpty()))) webView.evaluateJavascript(script, null)
+        }, 1500)
     }
 
     /** Called when the phone or Safari switches between light and dark. */

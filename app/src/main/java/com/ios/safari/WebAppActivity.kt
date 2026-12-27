@@ -99,13 +99,19 @@ class WebAppActivity : ComponentActivity() {
         if (settings.fixSignIn) {
             web.settings.userAgentString = web.settings.userAgentString.replace("; wv", "").replace(Regex(" Version/\\d+\\.\\d+"), "")
         }
+        applyDarkening()
         paintBars(frame, null)
         web.webViewClient = object : WebViewClient() {
             private var page = start.host.orEmpty()
 
             override fun onPageCommitVisible(view: WebView?, url: String?) = matchBars(frame)
 
-            override fun onPageFinished(view: WebView?, url: String?) = matchBars(frame)
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (darken && url != null) {
+                    view?.evaluateJavascript(com.ios.safari.engine.SafariScripts.DARKEN_IF_LEFT_LIGHT_JS) { matchBars(frame) }
+                }
+                matchBars(frame)
+            }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 page = url?.let { Uri.parse(it).host }.orEmpty()
@@ -251,6 +257,17 @@ class WebAppActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = light
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+    }
+
+    private var darken = false
+
+    /** Adaptive Dark, as in Safari: pages without a dark style of their own are darkened in Dark Mode. */
+    private fun applyDarkening() {
+        val night = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        darken = night && settings.adaptiveDarkMode &&
+            androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING) &&
+            runCatching { androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, true) }.isSuccess
     }
 
     private fun applyWebTheme(config: android.content.res.Configuration) {

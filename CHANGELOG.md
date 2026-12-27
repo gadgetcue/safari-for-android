@@ -4,7 +4,10 @@
 
 **YouTube and similar sites**
 - The site's own bottom bar now follows the toolbar, as in Safari on iOS: it glides down as the toolbar shrinks on scroll and back up when it returns
-- The empty strip under the site's bar is gone
+- The strip under the site's bar now takes the bar's colour
+
+**Scrolling**
+- A slow scroll now shrinks and expands the toolbar, not only a quick swipe
 
 ## 0.13.0
 

@@ -8,6 +8,17 @@
 
 Pull to refresh and the page menu now move like Safari on iPhone.
 
+**Video player**
+- Every control now has the same Liquid Glass and blur as the toolbar and menus, over the moving video. It follows your Liquid Glass slider and glass style
+- A new cast button next to Picture in Picture opens Android's screen casting, to show the video on a TV. It mirrors the screen; AirPlay itself is Apple-only
+
+- Volume goes past 100% up to 200%, as in VLC. The extra is marked in orange. It works in Safari on YouTube and on a site's own videos; where a video can't be boosted the bar stops at 100%
+- Playback Speed now opens and closes as Safari's does, frame by frame from a screen recording: the button lights up, lifts off as a drop of glass, rounds out into the menu and pours back the same way
+- Picture in Picture from the player keeps just the video in the small window when the site drops full screen, and the video resumes after casting
+
+**Web apps**
+- Videos in Home Screen web apps now open in the same full-screen player, with Picture in Picture and casting
+
 **Shield**
 - A Shield switch near the top of the page menu turns ad and tracker blocking off for just that website, remembers it and reloads the page
 - Off now covers everything the blocker does there, including the YouTube ad script, link cleaning and Home Screen web apps

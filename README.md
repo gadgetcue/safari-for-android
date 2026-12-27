@@ -26,7 +26,7 @@ SHA-256: `1e1bd70733670e469a6e1a399eb3db6687f728910d012c3ddc4ba7bd9bf07ce3`
 - Page menu with submenus that you can customise, and long-press menus for tabs and the address bar
 - Tab overview, Tab Groups and Private Browsing with a biometric lock
 - Pull to refresh, and a share sheet with Send As (PDF or Web Archive)
-- Start Page with Favorites, Recently Viewed, Reading List, wallpapers and any solid colour
+- Start Page with Favorites, Recently Viewed, Reading List, wallpapers and any solid colour, plus 50 original online wallpapers downloaded on demand
 - Home Screen widgets for Search, Favorites, Reading List and the Privacy Report
 - Passwords: save, fill and suggest strong passwords, encrypted on the device with an Android Keystore key
 - Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists

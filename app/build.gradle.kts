@@ -12,11 +12,7 @@ android {
         applicationId = "com.safari.browser"
         minSdk = 26
         targetSdk = 35
-<<<<<<< Updated upstream
         versionCode = 87
-=======
-        versionCode = 84
->>>>>>> Stashed changes
         versionName = "0.16.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

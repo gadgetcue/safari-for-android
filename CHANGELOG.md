@@ -4,6 +4,9 @@
 
 This release makes pull to refresh work and look like Safari on iPhone.
 
+**Reload button**
+- The arrowhead now joins its circle instead of floating ahead of it
+
 **Pull to refresh**
 - Pull down at the top of a page and the page follows your finger with a rubber band
 - A spinner fills in above it, one spoke at a time

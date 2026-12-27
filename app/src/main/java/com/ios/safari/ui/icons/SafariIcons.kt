@@ -256,12 +256,12 @@ private fun DrawScope.drawGlyph(
             drawLine(c, p(0.64f, 0.36f), p(0.36f, 0.64f), strokeWidth = sw * 0.9f, cap = StrokeCap.Round)
         }
         SafariIcon.Reload -> {
-            // As in Safari: the ring runs from three o'clock round to the top, where a chevron points on
+            // As in Safari: the ring runs from three o'clock round to the top and ends in the chevron's point
             drawArc(c, startAngle = 0f, sweepAngle = 270f, useCenter = false, topLeft = p(0.14f, 0.19f), size = Size(x(0.72f), y(0.72f)), style = stroke)
             drawPath(Path().apply {
-                moveTo(x(0.47f), y(0.015f))
-                lineTo(x(0.68f), y(0.19f))
-                lineTo(x(0.47f), y(0.375f))
+                moveTo(x(0.35f), y(0.035f))
+                lineTo(x(0.53f), y(0.19f))
+                lineTo(x(0.35f), y(0.345f))
             }, c, style = stroke)
         }
         SafariIcon.Stop -> {

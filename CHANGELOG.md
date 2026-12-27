@@ -1,6 +1,6 @@
 # Change log
 
-## 0.10.1
+## 0.10.2
 
 **Flicker fixed, Liquid Glass kept**
 - Web pages no longer flash blank under the glass. The page now renders into its own layer before the toolbars blur it
@@ -13,6 +13,16 @@
 **Full screen pages**
 - Web pages run full screen underneath the toolbars, as in Safari on iOS, so the glass has the page behind it
 - Only app-like pages with their own bottom bar, such as YouTube, end above the toolbars so their controls stay tappable
+
+**Good to know**
+- The flicker fix was checked on a OnePlus 7T with Liquid and Glasmio glass
+
+## 0.10.1
+
+This release updates the About section in Settings.
+
+- New YouTube and Instagram rows that open GadgetCue's pages in a new tab
+- The Credits row is gone from the app. Credits remain in the README
 
 ## 0.10.0
 

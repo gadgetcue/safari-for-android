@@ -42,7 +42,7 @@ enum class SafariIcon {
     FilterLines, VerticalTabs, MoonStars, ShieldBan,
     MenuBarsLeft, Grid3x3, ArrowDownLeftCircle, BookmarkRibbon, Bell, Puzzle,
     Assistant, PlusSquare, ShieldHalf, ReportBubble, FindDoc, HalfCircle, Shrink,
-    CheckCircle, ArrowRight, Link
+    CheckCircle, ArrowRight, Link, Camera
 }
 
 @Composable
@@ -592,6 +592,11 @@ private fun DrawScope.drawGlyph(
         SafariIcon.ArrowRight -> {
             drawLine(c, p(0.16f, 0.50f), p(0.82f, 0.50f), strokeWidth = sw, cap = StrokeCap.Round)
             drawPath(Path().apply { moveTo(x(0.58f), y(0.26f)); lineTo(x(0.83f), y(0.50f)); lineTo(x(0.58f), y(0.74f)) }, c, style = stroke)
+        }
+        SafariIcon.Camera -> {
+            drawRoundRect(c, topLeft = p(0.14f, 0.14f), size = Size(x(0.72f), y(0.72f)), cornerRadius = CornerRadius(x(0.22f)), style = stroke)
+            drawCircle(c, x(0.17f), p(0.50f, 0.50f), style = stroke)
+            drawCircle(c, sw * 0.65f, p(0.69f, 0.31f))
         }
         SafariIcon.Link -> {
             // Two open rings hooked through each other on the diagonal

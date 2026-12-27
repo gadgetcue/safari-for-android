@@ -113,6 +113,7 @@ class SafariWebViewManager(
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val webViews = mutableMapOf<String, WebView>()
+    private val youTubeShields = HashMap<String, androidx.webkit.ScriptHandler>()
     private val privateTabIds = mutableSetOf<String>()
     private var privateProfilePrepared = false
     // Read by WebView's network threads as well as the main thread
@@ -318,6 +319,24 @@ class SafariWebViewManager(
         ContentBlocker.extractRootDomain(it) == ContentBlocker.extractRootDomain(host)
     }
 
+    /** The YouTube ad script has to run before the site's own, so it is added or removed ahead of a load. */
+    private fun syncYouTubeShield(tabId: String, webView: WebView) {
+        if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val wanted = callbacks.getSettings().contentBlockerEnabled && !isAllowlisted("youtube.com")
+        val added = youTubeShields[tabId]
+        if (wanted && added == null) {
+            youTubeShields[tabId] = androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                webView, ShieldScripts.YOUTUBE_JS, setOf("https://youtube.com", "https://*.youtube.com")
+            )
+        } else if (!wanted && added != null) {
+            added.remove()
+            youTubeShields.remove(tabId)
+        }
+    }
+
+    /** Applies a change to the per-website shield list to every open tab. */
+    fun syncShieldScripts() = webViews.forEach { (tabId, webView) -> syncYouTubeShield(tabId, webView) }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(tabId: String, isPrivate: Boolean, desktopMode: Boolean): WebView {
         ContentBlocker.load(context)
@@ -474,7 +493,7 @@ class SafariWebViewManager(
                 val scheme = uri.scheme?.lowercase() ?: return false
                 if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob") {
                     if (tabId !in popupOpeners && scheme.startsWith("http") && request.isForMainFrame && view != null && request.method == "GET" &&
-                        callbacks.getSettings().preventCrossSiteTracking
+                        callbacks.getSettings().preventCrossSiteTracking && !isAllowlisted(BrowserUtils.extractHost(uri.toString()))
                     ) {
                         val clean = ShieldScripts.clean(uri.toString())
                         if (clean != uri.toString()) {
@@ -637,14 +656,7 @@ class SafariWebViewManager(
             }
         }
 
-        // Has to run before the site's own scripts
-        if (callbacks.getSettings().contentBlockerEnabled &&
-            androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
-        ) {
-            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
-                webView, ShieldScripts.YOUTUBE_JS, setOf("https://youtube.com", "https://*.youtube.com")
-            )
-        }
+        syncYouTubeShield(tabId, webView)
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -1203,6 +1215,7 @@ class SafariWebViewManager(
 
     fun destroyTabWebView(tabId: String) {
         popupOpeners.remove(tabId)
+        youTubeShields.remove(tabId)
         webViews.remove(tabId)?.let { wv ->
             wv.stopLoading()
             wv.removeAllViews()

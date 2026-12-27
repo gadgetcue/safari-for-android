@@ -1160,6 +1160,7 @@ fun SafariBrowserApp(
                         onOpenLink = { url -> controller.activeSheet = SafariSheet.NONE; controller.openNewTab(url, controller.isPrivateMode, true) },
                         onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
                         onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
+                        backupGroup = { com.ios.safari.ui.sheets.BackupSettingsGroup(controller, onAddToHomeScreen) },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }
                     )
 

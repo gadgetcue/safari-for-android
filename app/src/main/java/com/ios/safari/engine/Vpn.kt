@@ -60,6 +60,13 @@ object Vpn {
 
     private fun prefs(context: Context) = context.getSharedPreferences("vpn", Context.MODE_PRIVATE)
 
+    /** The saved WireGuard file, for a backup. */
+    fun savedConfig(context: Context): String? = file(context).read()
+
+    /** Puts a backed up file back without connecting. */
+    fun restoreConfig(context: Context, text: String): Boolean =
+        VpnConfig.parse(text, context.packageName) != null && file(context).write(text)
+
     /** Reads which server the saved file points to, for Settings. */
     fun refresh(context: Context) {
         val app = context.applicationContext

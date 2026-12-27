@@ -3,7 +3,9 @@ package com.ios.safari
 import com.ios.safari.data.BookmarkItem
 import com.ios.safari.data.PersistedSafariState
 import com.ios.safari.data.PrivacyRecord
+import com.ios.safari.widget.WidgetGlass
 import com.ios.safari.widget.WidgetRules
+import com.ios.safari.widget.WidgetSpot
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -40,5 +42,18 @@ class WidgetTests {
         )
         assertEquals(listOf("A"), WidgetRules.favorites(state).map { it.title })
         assertEquals(1, WidgetRules.blockedSince(state, now))
+    }
+}
+
+class WidgetGlassTests {
+    @Test fun aWidgetShowsItsOwnPartOfTheWallpaper() {
+        // A picture the shape of the screen, at half its size
+        val top = WidgetGlass.slice(540, 1200, 1080, 2400, 900, 500, WidgetSpot.TOP)
+        val bottom = WidgetGlass.slice(540, 1200, 1080, 2400, 900, 500, WidgetSpot.BOTTOM)
+        assertEquals(45f, top[0], 0.5f)
+        assertEquals(96f, top[1], 0.5f)
+        assertEquals(495f, top[2], 0.5f)
+        assertEquals(840f, bottom[1], 0.5f)
+        assertEquals(1090f, bottom[3], 0.5f)
     }
 }

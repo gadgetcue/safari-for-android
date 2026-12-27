@@ -1132,9 +1132,11 @@ private fun TabOverviewCard(
                 .fillMaxWidth()
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = androidx.compose.foundation.LocalIndication.current,
+                    // No grey wash while the finger is down: Safari's cards only lift
+                    indication = null,
                     onClick = onSelect,
-                    onLongClick = { moving = false; showMenu = true }
+                    // The lift starts at once, with the menu, not after it
+                    onLongClick = { moving = false; onHeld(true); showMenu = true }
                 ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {

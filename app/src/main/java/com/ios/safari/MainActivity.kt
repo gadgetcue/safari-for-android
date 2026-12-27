@@ -130,7 +130,7 @@ class MainActivity : FragmentActivity() {
             context = this,
             onPickFile = { callback, acceptTypes -> launchFilePicker(callback, acceptTypes) },
             onEnterFullscreen = { view, callback -> enterFullscreenVideo(view, callback) },
-            onExitFullscreen = { exitFullscreenVideo() },
+            onExitFullscreen = { onPageLeftFullscreen() },
             onRequestBiometric = { onResult -> promptBiometricUnlock(onResult) },
             onRequestPermissions = { permissions, onResult -> requestSystemPermissions(permissions, onResult) },
             onSystemShare = { title, url -> shareExternally(title, url) },
@@ -382,6 +382,12 @@ class MainActivity : FragmentActivity() {
         if (casting) {
             casting = false
             updatePictureInPicture()
+            if (playAfterCasting && customVideoView != null) {
+                val tabId = controller.activeTab.id
+                window.decorView.postDelayed({
+                    controller.webViewManager.evaluate(tabId, VideoScripts.command("v.play();")) {}
+                }, 400)
+            }
         }
         window.decorView.removeCallbacks(watchInlineVideo)
         window.decorView.post(watchInlineVideo)
@@ -394,11 +400,14 @@ class MainActivity : FragmentActivity() {
     }
 
     private var casting = false
+    private var playAfterCasting = false
 
     /** Opens Android's own list of TVs and displays to send the screen to. */
     private fun castScreen() {
         // Going there must not count as leaving, or the video would float over the list
         casting = true
+        // The video is stopped while its screen is away, and comes back a grey still unless started
+        playAfterCasting = videoState?.paused == false
         updatePictureInPicture()
         val opened = listOf(android.provider.Settings.ACTION_CAST_SETTINGS, "android.settings.WIFI_DISPLAY_SETTINGS").any { action ->
             runCatching { startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)) }.isSuccess
@@ -524,6 +533,22 @@ class MainActivity : FragmentActivity() {
         if (!isInPictureInPictureMode && lifecycle.currentState == Lifecycle.State.CREATED) {
             controller.webViewManager.evaluate(controller.activeTab.id, VideoScripts.command("v.pause();")) {}
         }
+    }
+
+    /**
+     * A page may drop its own full screen as the window shrinks into Picture in Picture (YouTube does,
+     * seeing the screen upright again), which leaves the whole page in the small window.
+     */
+    private fun onPageLeftFullscreen() {
+        exitFullscreenVideo()
+        val tabId = controller.activeTab.id
+        // Given a moment: the page can leave just before Android says the window is small
+        window.decorView.postDelayed({
+            if (isInPictureInPictureModeNow() && customVideoView == null) {
+                // The video element itself this time, which the page does not take back
+                fullscreenByTap(tabId)
+            }
+        }, 400)
     }
 
     private fun exitFullscreenVideo() {

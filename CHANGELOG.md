@@ -2,6 +2,8 @@
 
 ## 0.15.0
 
+- Fixed a crash when making a new tab group from a tab card in the tab overview.
+
 Pull to refresh and the page menu now move like Safari on iPhone.
 
 **Shield**

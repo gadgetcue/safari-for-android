@@ -1,5 +1,10 @@
 # Change log
 
+## 0.14.3
+
+- Fixed the speckled grain on frosted widgets. The glass is now smooth
+- Not yet checked on a phone
+
 ## 0.14.2
 
 Frosted glass for the Home Screen widgets, drawn with the browser's own Liquid Glass code.

@@ -2,7 +2,6 @@ package com.ios.safari.engine
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -43,6 +42,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.ios.safari.data.ContextMenuTarget
 import com.ios.safari.data.DownloadItem
+import com.ios.safari.data.DownloadRecord
 import com.ios.safari.data.JsDialogRequest
 import com.ios.safari.data.ReaderArticle
 import com.ios.safari.data.ReaderBlock
@@ -207,14 +207,16 @@ class SafariWebViewManager(
                 }
             }
             WebViewCompat.addDocumentStartJavaScript(webView, PasswordScripts.WATCH_JS, setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(webView, LocalDownload.NAME_WATCH_JS, setOf("*"))
         }
 
         webView.addJavascriptInterface(object {
             @JavascriptInterface
-            fun saveBlob(token: String, dataUrl: String) {
+            fun saveBlob(token: String, dataUrl: String, pageName: String) {
                 mainHandler.post {
                     val (url, name) = pendingBlobs.remove(token) ?: return@post
-                    saveLocalDownload(url, name, LocalDownload.parseDataUrl(dataUrl))
+                    val chosen = if (pageName.isBlank()) name else DownloadNames.sanitize(pageName)
+                    saveLocalDownload(url, chosen, LocalDownload.parseDataUrl(dataUrl))
                 }
             }
 
@@ -276,7 +278,7 @@ class SafariWebViewManager(
         }
 
         webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
-            val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+            val fileName = DownloadNames.resolve(url, contentDisposition.orEmpty(), mimeType.orEmpty())
             when {
                 url.startsWith("data:") -> saveLocalDownload(url, fileName, LocalDownload.parseDataUrl(url))
                 url.startsWith("blob:") -> {
@@ -285,7 +287,7 @@ class SafariWebViewManager(
                     pendingBlobs[token] = url to fileName
                     webView.evaluateJavascript(LocalDownload.blobReaderJs(url, token), null)
                 }
-                else -> enqueueDownload(url, fileName, mimeType ?: "application/octet-stream", userAgent, contentLength, isPrivate)
+                else -> enqueueDownload(url, fileName, mimeType ?: "application/octet-stream", userAgent, contentLength, isPrivate, contentDisposition.orEmpty())
             }
         })
 
@@ -953,45 +955,37 @@ class SafariWebViewManager(
         mimeType: String = "application/octet-stream",
         userAgent: String? = null,
         contentLength: Long = 0L,
-        isPrivate: Boolean = false
+        isPrivate: Boolean = false,
+        contentDisposition: String = ""
     ) {
-        try {
-            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-            val req = DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle(fileName)
-                setDescription("Safari download")
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                if (canWritePublicDownloads()) {
-                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                } else {
-                    setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName)
-                }
-                if (!userAgent.isNullOrBlank()) addRequestHeader("User-Agent", userAgent)
-                val cookie = cookieManagerFor(isPrivate).getCookie(url)
-                if (!cookie.isNullOrBlank()) addRequestHeader("Cookie", cookie)
-            }
-            val sysId = checkNotNull(dm) { "No download service" }.enqueue(req)
-            callbacks.onDownloadStarted(
-                DownloadItem(
-                    fileName = fileName,
-                    url = url,
-                    mimeType = mimeType,
-                    sizeBytes = contentLength.coerceAtLeast(0L),
-                    systemDownloadId = sysId,
-                    status = "downloading"
-                )
-            )
-        } catch (_: Exception) {
-            callbacks.onDownloadStarted(
-                DownloadItem(
-                    fileName = fileName,
-                    url = url,
-                    mimeType = mimeType,
-                    sizeBytes = contentLength.coerceAtLeast(0L),
-                    status = "failed"
-                )
-            )
+        // A first guess; the name is settled by what the server answers
+        val name = fileName.ifBlank { DownloadNames.resolve(url, contentDisposition, mimeType) }
+        val item = DownloadItem(
+            fileName = name,
+            url = url,
+            mimeType = DownloadNames.mimeFor(name, mimeType),
+            sizeBytes = contentLength.coerceAtLeast(0L),
+            status = "downloading"
+        )
+        if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
+            callbacks.onDownloadStarted(item.copy(status = "failed"))
+            return
         }
+        val cookies = cookieManagerFor(isPrivate)
+        // Listed before it starts, so its first progress has somewhere to go
+        callbacks.onDownloadStarted(item)
+        DownloadHub.start(
+            context,
+            DownloadRecord(
+                id = item.id,
+                url = url,
+                fileName = item.fileName,
+                mimeType = item.mimeType,
+                contentDisposition = contentDisposition,
+                userAgent = userAgent ?: MOBILE_USER_AGENT,
+                isPrivate = isPrivate
+            )
+        ) { address -> cookies.getCookie(address) }
     }
 
     private val pendingBlobs = HashMap<String, Pair<String, String>>()
@@ -1012,12 +1006,6 @@ class SafariWebViewManager(
             )
         )
     }
-
-    /** Before Android 10 the shared Downloads folder needs a storage permission the user may not have given. */
-    private fun canWritePublicDownloads(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-            PackageManager.PERMISSION_GRANTED
 
     fun destroyTabWebView(tabId: String) {
         popupOpeners.remove(tabId)

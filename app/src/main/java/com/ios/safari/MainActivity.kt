@@ -151,6 +151,9 @@ class MainActivity : FragmentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
+            com.ios.safari.engine.DownloadService.ACTION_SHOW -> {
+                controller.activeSheet = com.ios.safari.engine.SafariSheet.DOWNLOADS
+            }
             Intent.ACTION_VIEW -> {
                 val url = intent.dataString
                 if (!url.isNullOrBlank() && (url.startsWith("http://") || url.startsWith("https://"))) {
@@ -343,7 +346,7 @@ class MainActivity : FragmentActivity() {
         val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         val file = File(item.localPath)
         return item.localPath.takeIf { it.startsWith("content:") }?.let(Uri::parse)
-            ?: manager.getUriForDownloadedFile(item.systemDownloadId)
+            ?: item.systemDownloadId.takeIf { it >= 0 }?.let(manager::getUriForDownloadedFile)
             ?: file.takeIf { it.exists() }?.let { FileProvider.getUriForFile(this, "${packageName}.fileprovider", it) }
     }
 

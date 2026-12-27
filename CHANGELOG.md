@@ -1,5 +1,14 @@
 # Change log
 
+## 0.9.8
+
+**Downloads**
+- Large files download over up to four connections when the server takes byte ranges, and over one when it does not
+- Pause and resume, from the list or the notification
+- Speed, amount downloaded and time left in the list and the notification
+- A Copy Link button on every entry that has a web address
+- Files keep their real name and extension instead of being saved as .bin
+
 ## 0.9.7
 
 **Liquid Glass**

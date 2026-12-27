@@ -242,7 +242,7 @@ fun TabOverviewScreen(
             liftedId = null
         }
     }
-    val zoomSpring = spring<Float>(dampingRatio = 0.84f, stiffness = 260f)
+    val zoomSpring = spring<Float>(dampingRatio = 1f, stiffness = 480f)
 
     fun isStart(id: String?) = allTabs.firstOrNull { it.id == id }?.isStartPage == true
     fun canZoom(id: String) = thumbnails[id] != null || isStart(id)
@@ -753,9 +753,9 @@ fun TabOverviewScreen(
                     .offset { IntOffset(at.left.roundToInt(), at.top.roundToInt()) }
                     .size(with(density) { at.width.toDp() }, with(density) { at.height.toDp() })
                     .graphicsLayer {
-                        // It swells by a tenth and leans in from the screen's edge
-                        scaleX = 1f + 0.095f * p
-                        scaleY = 1f + 0.095f * p
+                        // It swells a little and leans in from the screen's edge
+                        scaleX = 1f + 0.05f * p
+                        scaleY = 1f + 0.05f * p
                         translationX = (if (at.center.x > screen.width / 2f) -13f else 13f).dp.toPx() * p
                     }
                     .shadow((22 * p.coerceIn(0f, 1f)).dp, RoundedCornerShape(18.dp))
@@ -1212,8 +1212,9 @@ private fun TabOverviewCard(
                     MenuRow("Duplicate Tab", SafariIcon.PlusSquare, onClick = pick(onDuplicate))
                     MenuRow("Select Tabs", SafariIcon.CheckCircle, onClick = pick(onSelectTabs))
                     if (groups.isNotEmpty()) MenuRow("Move Tab", SafariIcon.ArrowRight, trailing = SafariIcon.ChevronRight) { moving = true }
-                    MenuRow("Close Tab", SafariIcon.Close, tint = colors.destructive, onClick = pick(onClose))
+                    // A tab on its own has no Close rows, as in Safari
                     if (canCloseOthers) {
+                        MenuRow("Close Tab", SafariIcon.Close, tint = colors.destructive, onClick = pick(onClose))
                         IosDivider()
                         MenuRow("Close Other Tabs", SafariIcon.Close, tint = colors.destructive, onClick = pick(onCloseOthers))
                     }

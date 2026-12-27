@@ -8,6 +8,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import com.ios.safari.engine.OnlineWallpapers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -75,6 +81,30 @@ fun PhotoWallpaperBackground(id: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** The last gallery picture drawn, so going back to the Start Page does not decode it again. */
+private var lastOnline: Pair<String, ImageBitmap>? = null
+
+/** A wallpaper from the online gallery. One that is missing, as after a restore, is fetched again. */
+@Composable
+fun OnlineWallpaperBackground(id: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val name = OnlineWallpapers.name(id) ?: return
+    val image by produceState(lastOnline?.takeIf { it.first == name }?.second, name) {
+        value = lastOnline?.takeIf { it.first == name }?.second ?: withContext(Dispatchers.IO) {
+            if (!OnlineWallpapers.download(context, name)) return@withContext null
+            // Half size is plenty for a small screen, and a quarter of the memory
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = if (context.resources.displayMetrics.widthPixels <= 720) 2 else 1
+            }
+            BitmapFactory.decodeFile(OnlineWallpapers.file(context, name).path, options)?.asImageBitmap()
+                ?.also { lastOnline = name to it }
+        }
+    }
+    Box(modifier.fillMaxSize().background(Color(if (OnlineWallpapers.isDark(id)) 0xFF1C1C1E else 0xFFD1D1D6))) {
+        image?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    }
+}
+
 /** A plain background in any colour the person picks, stored as "color:RRGGBB". */
 object ColorWallpaper {
     private const val PREFIX = "color:"
@@ -97,7 +127,7 @@ object ColorWallpaper {
 }
 
 /** Wallpapers that need white titles. */
-fun isDarkWallpaper(id: String) = ColorWallpaper.rgb(id)?.let { ColorWallpaper.isDark(it) } == true || PhotoWallpaper.isPhoto(id) || id in setOf("obsidian", "peaks", "starlight", "tide", "ember")
+fun isDarkWallpaper(id: String) = ColorWallpaper.rgb(id)?.let { ColorWallpaper.isDark(it) } == true || PhotoWallpaper.isPhoto(id) || OnlineWallpapers.isDark(id) || id in setOf("obsidian", "peaks", "starlight", "tide", "ember")
 
 private fun DrawScope.ridge(base: Float, height: Float, waves: Float, phase: Float, color: Color) {
     val w = size.width

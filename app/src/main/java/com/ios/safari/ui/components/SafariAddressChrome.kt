@@ -3,6 +3,7 @@ package com.ios.safari.ui.components
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
@@ -252,7 +253,7 @@ fun SafariAddressChrome(
                             .graphicsLayer {
                                 scaleX = sideScale
                                 scaleY = sideScale
-                                alpha = sideScale
+                                alpha = sideScale * MenuMorph.sideAlpha(MenuMorph.progress)
                             }
                     ) {
                         LiquidGlassSurface(
@@ -295,6 +296,8 @@ fun SafariAddressChrome(
                         .graphicsLayer {
                             scaleX = elasticStretch
                             scaleY = 1f / elasticStretch.coerceAtLeast(1f)
+                            // The page menu's drop takes the pill in
+                            alpha = MenuMorph.pillAlpha(MenuMorph.progress)
                         }
                         .pointerInput(tab.id) {
                             // The pill moves while the finger does, so measure in screen distance
@@ -386,6 +389,7 @@ fun SafariAddressChrome(
                                         Box(
                                             modifier = Modifier
                                                 .size(34.dp)
+                                                .onGloballyPositioned { MenuMorph.buttonX = it.positionInWindow().x + it.size.width / 2f }
                                                 .clip(CircleShape)
                                                 .iosBounceClick { onPageMenu() },
                                             contentAlignment = Alignment.Center
@@ -533,7 +537,7 @@ fun SafariAddressChrome(
                             .graphicsLayer {
                                 scaleX = sideScale
                                 scaleY = sideScale
-                                alpha = sideScale
+                                alpha = sideScale * MenuMorph.sideAlpha(MenuMorph.progress)
                             }
                     ) {
                         LiquidGlassSurface(

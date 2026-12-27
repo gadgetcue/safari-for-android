@@ -1,5 +1,9 @@
 package com.ios.safari.ui.sheets
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.animateContentSize
+import androidx.activity.compose.BackHandler
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -425,101 +429,6 @@ private fun QuickMenuTile(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-/**
- * Authentic iOS Share Sheet
- */
-@Composable
-fun ShareSheetContent(
-    tab: TabItem,
-    favicon: Bitmap?,
-    onCopyLink: () -> Unit,
-    onAddReadingList: () -> Unit,
-    onAddBookmark: () -> Unit,
-    onFindOnPage: () -> Unit,
-    onCreateQrCode: () -> Unit,
-    onPrint: () -> Unit,
-    onAddToHomeScreen: () -> Unit,
-    onOpenExternal: () -> Unit,
-    onSystemShare: () -> Unit,
-    onToggleDesktop: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val colors = SafariTheme.colors
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SiteMonogramAvatar(title = tab.title, url = tab.url, size = 48.dp, cornerRadius = 11.dp, favicon = favicon)
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(tab.title, style = SafariTypography.headline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(BrowserUtils.formatDisplayDomain(tab.url), style = SafariTypography.footnote, color = colors.secondaryLabel)
-                }
-                Box(
-                    modifier = Modifier.size(32.dp).clip(CircleShape).background(colors.pillBackground).clickable { onDismiss() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    SafariGlyph(SafariIcon.Close, colors.secondaryLabel, size = 15.dp)
-                }
-            }
-        }
-
-        // Quick Share Icons Row
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                val actions = listOf(
-                    Triple(SafariIcon.Share, "Share", Color(0xFF007AFF)) to onSystemShare,
-                    Triple(SafariIcon.Copy, "Copy", Color(0xFF5856D6)) to onCopyLink,
-                    Triple(SafariIcon.QrCode, "QR Code", Color(0xFF1C1C1E)) to onCreateQrCode,
-                    Triple(SafariIcon.HomeAdd, "Home", Color(0xFF34C759)) to onAddToHomeScreen,
-                    Triple(SafariIcon.ExternalLink, "Browser", Color(0xFFFF9500)) to onOpenExternal
-                )
-                items(actions) { (meta, action) ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(64.dp).iosBounceClick { action() }
-                    ) {
-                        Box(
-                            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)).background(meta.third),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            SafariGlyph(meta.first, Color.White, size = 24.dp)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(meta.second, style = SafariTypography.caption, color = colors.label, maxLines = 1)
-                    }
-                }
-            }
-        }
-
-        item {
-            IosInsetGroup {
-                IosRow("Copy Link", leadingIcon = SafariIcon.Copy, leadingIconTint = colors.label, onClick = { onDismiss(); onCopyLink() })
-                IosDivider()
-                IosRow("Add to Reading List", leadingIcon = SafariIcon.Glasses, leadingIconTint = colors.label, onClick = { onDismiss(); onAddReadingList() })
-                IosDivider()
-                IosRow("Add Bookmark", leadingIcon = SafariIcon.Book, leadingIconTint = colors.label, onClick = onAddBookmark)
-                IosDivider()
-                IosRow("Add to Home Screen", leadingIcon = SafariIcon.HomeAdd, leadingIconTint = colors.label, onClick = { onDismiss(); onAddToHomeScreen() })
-                IosDivider()
-                IosRow("Find on Page", leadingIcon = SafariIcon.Search, leadingIconTint = colors.label, onClick = onFindOnPage)
-                IosDivider()
-                IosRow("Print / Export PDF", leadingIcon = SafariIcon.Print, leadingIconTint = colors.label, onClick = onPrint)
-                IosDivider()
-                IosRow(
-                    if (tab.isDesktopMode) "Request Mobile Website" else "Request Desktop Website",
-                    leadingIcon = SafariIcon.Desktop,
-                    leadingIconTint = colors.label,
-                    onClick = { onDismiss(); onToggleDesktop() }
-                )
-            }
-        }
     }
 }
 
@@ -1329,16 +1238,19 @@ fun HistoryStackSheetContent(
 }
 
 /**
- * Add or Edit Bookmark / Favorite Sheet
+ * Safari's "Add Bookmark": the page, then where to keep it. The location list unfolds in place, with
+ * the tab groups' own favorites and a New Folder page.
  */
 @Composable
 fun BookmarkEditorSheetContent(
     initialTitle: String,
     initialUrl: String,
+    favicon: Bitmap?,
     folders: List<BookmarkFolder>,
+    groups: List<TabGroup>,
     initialFolderId: String,
-    isFavoriteInitially: Boolean,
     isEditing: Boolean,
+    onNewFolder: (String) -> String,
     onSave: (title: String, url: String, folderId: String, isFav: Boolean) -> Unit,
     onDelete: (() -> Unit)? = null,
     onDismiss: () -> Unit
@@ -1346,54 +1258,98 @@ fun BookmarkEditorSheetContent(
     val colors = SafariTheme.colors
     var title by remember(initialTitle) { mutableStateOf(initialTitle) }
     var url by remember(initialUrl) { mutableStateOf(initialUrl) }
-    var selectedFolder by remember(initialFolderId) { mutableStateOf(initialFolderId) }
-    var isFav by remember(isFavoriteInitially) { mutableStateOf(isFavoriteInitially) }
+    var selected by remember(initialFolderId) { mutableStateOf(initialFolderId) }
+    var unfolded by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf<String?>(null) }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SheetHeader(
-            title = if (isEditing) "Edit Bookmark" else if (isFavoriteInitially) "Add to Favorites" else "Add Bookmark",
-            trailingText = "Save",
-            onTrailingClick = {
-                if (url.isNotBlank()) onSave(title.ifBlank { BrowserUtils.formatDisplayDomain(url) }, url, selectedFolder, isFav)
-                onDismiss()
-            },
-            leadingText = "Cancel",
-            onLeadingClick = onDismiss
+    val favorites = BookmarkItem.FAVORITES_FOLDER_ID
+    fun nameOf(id: String): String = when {
+        id == favorites -> "Favorites"
+        id == BookmarkItem.ROOT_FOLDER_ID -> "Bookmarks"
+        id.startsWith(BookmarkItem.GROUP_PREFIX) ->
+            groups.firstOrNull { BookmarkItem.GROUP_PREFIX + it.id == id }?.name ?: "Tab Group"
+        else -> folders.firstOrNull { it.id == id }?.name ?: "Bookmarks"
+    }
+    fun iconOf(id: String) = when {
+        id == favorites -> SafariIcon.Star
+        id.startsWith(BookmarkItem.GROUP_PREFIX) -> SafariIcon.TabGroups
+        else -> SafariIcon.Folder
+    }
+
+    @Composable
+    fun place(id: String, indent: Boolean = false) {
+        IosRow(
+            title = nameOf(id),
+            modifier = if (indent) Modifier.padding(start = 14.dp) else Modifier,
+            leadingIcon = iconOf(id),
+            leadingIconTint = colors.accent,
+            trailing = if (unfolded && selected == id) {
+                { SafariGlyph(SafariIcon.Check, colors.accent, size = 18.dp, strokeWidth = 2.3f) }
+            } else null,
+            onClick = {
+                if (unfolded) selected = id
+                unfolded = !unfolded
+            }
         )
-        IosInsetGroup {
-            BasicTextField(
-                value = title,
-                onValueChange = { title = it },
-                singleLine = true,
-                textStyle = SafariTypography.body.copy(color = colors.label),
-                cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                decorationBox = { inner -> if (title.isEmpty()) Text("Title", color = colors.tertiaryLabel); inner() }
-            )
-            IosDivider()
-            BasicTextField(
-                value = url,
-                onValueChange = { url = it },
-                singleLine = true,
-                textStyle = SafariTypography.subheadline.copy(color = colors.secondaryLabel),
-                cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                decorationBox = { inner -> if (url.isEmpty()) Text("https://example.com", color = colors.tertiaryLabel); inner() }
-            )
+    }
+
+    val folderName = naming
+    if (folderName != null) {
+        BackHandler { naming = null }
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            EditorHeader("New Folder", folderName.isNotBlank(), onClose = { naming = null }) {
+                selected = onNewFolder(folderName.trim())
+                naming = null
+                unfolded = false
+            }
+            IosInsetGroup {
+                EditorField(folderName, "Title") { naming = it }
+            }
+        }
+        return
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        EditorHeader(if (isEditing) "Edit Bookmark" else "Add Bookmark", url.isNotBlank(), onClose = onDismiss) {
+            onSave(title.ifBlank { BrowserUtils.formatDisplayDomain(url) }, url, selected, selected == favorites)
+            onDismiss()
         }
         IosInsetGroup {
-            IosRow("Show in Start Page Favorites", trailing = { IosToggleSwitch(isFav, { isFav = it }) })
+            Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                SiteMonogramAvatar(title = title, url = url, size = 48.dp, cornerRadius = 11.dp, favicon = favicon)
+                Column {
+                    EditorField(title, "Title") { title = it }
+                    IosDivider()
+                    EditorField(url, "Address") { url = it }
+                }
+            }
         }
         IosInsetGroup(header = "Location") {
-            folders.forEachIndexed { idx, f ->
-                IosRow(
-                    title = f.name,
-                    trailing = if (selectedFolder == f.id) {
-                        { SafariGlyph(SafariIcon.Check, colors.accent, size = 18.dp, strokeWidth = 2.3f) }
-                    } else null,
-                    onClick = { selectedFolder = f.id; if (f.id == BookmarkItem.FAVORITES_FOLDER_ID) isFav = true }
-                )
-                if (idx < folders.lastIndex) IosDivider()
+            Column(Modifier.animateContentSize()) {
+                if (!unfolded) {
+                    place(selected)
+                } else {
+                    place(favorites)
+                    if (groups.isNotEmpty()) {
+                        IosDivider()
+                        IosRow("Tab Group Favorites", leadingIcon = SafariIcon.TabGroups, leadingIconTint = colors.tertiaryLabel, titleColor = colors.tertiaryLabel)
+                        groups.forEach {
+                            IosDivider()
+                            place(BookmarkItem.GROUP_PREFIX + it.id, indent = true)
+                        }
+                    }
+                    IosDivider()
+                    place(BookmarkItem.ROOT_FOLDER_ID)
+                    folders.filter { !it.isSystem && !it.id.startsWith(BookmarkItem.GROUP_PREFIX) }.forEach {
+                        IosDivider()
+                        place(it.id)
+                    }
+                    IosDivider()
+                    IosRow("New Folder", leadingIcon = SafariIcon.Plus, leadingIconTint = colors.accent, titleColor = colors.accent, showChevron = true, onClick = { naming = "" })
+                }
             }
         }
         if (isEditing && onDelete != null) {
@@ -1401,5 +1357,41 @@ fun BookmarkEditorSheetContent(
                 IosRow("Delete Bookmark", titleColor = colors.destructive, onClick = { onDelete(); onDismiss() })
             }
         }
+        Spacer(Modifier.height(24.dp))
     }
+}
+
+@Composable
+private fun EditorHeader(title: String, canSave: Boolean, onClose: () -> Unit, onSave: () -> Unit) {
+    val colors = SafariTheme.colors
+    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.align(Alignment.CenterStart).size(38.dp).clip(CircleShape).background(colors.pillBackground).clickable(onClick = onClose),
+            contentAlignment = Alignment.Center
+        ) { SafariGlyph(SafariIcon.Close, colors.label, size = 16.dp, strokeWidth = 2f) }
+        Text(title, style = SafariTypography.headline, color = colors.label)
+        Text(
+            "Save",
+            style = SafariTypography.body.copy(fontWeight = FontWeight.SemiBold),
+            color = if (canSave) Color.White else colors.tertiaryLabel,
+            modifier = Modifier.align(Alignment.CenterEnd).clip(CircleShape)
+                .background(if (canSave) colors.accent else colors.pillBackground)
+                .clickable(enabled = canSave, onClick = onSave)
+                .padding(horizontal = 18.dp, vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun EditorField(value: String, hint: String, onChange: (String) -> Unit) {
+    val colors = SafariTheme.colors
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+        textStyle = SafariTypography.body.copy(color = colors.label),
+        cursorBrush = SolidColor(colors.accent),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+        decorationBox = { inner -> if (value.isEmpty()) Text(hint, color = colors.tertiaryLabel); inner() }
+    )
 }

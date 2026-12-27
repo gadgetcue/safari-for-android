@@ -11,6 +11,14 @@ Pull to refresh and the page menu now move like Safari on iPhone.
 - The menu now leaves the address bar as a round drop, lifts and spreads with springs matched to Safari's frame by frame, and pours back the same way
 - The page is no longer dimmed behind it
 
+**Share sheet**
+- Laid out like Safari's: the page with Options, your apps, then Copy, Add to Bookmarks, Add to Reading List and View More
+- Send As: Automatic, PDF or Web Archive
+- Add to Favorites, Find on Page, Add to Home Screen, Print and more under View More
+
+**Add Bookmark**
+- Safari's layout, with a Location list that unfolds, favorites for each tab group and New Folder
+
 **Voice search**
 - One failure no longer stops Safari trying its own voice screen ever after
 - On a phone with no speech service it now says so, and takes you to the Google app in the Play Store

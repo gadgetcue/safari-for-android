@@ -1105,6 +1105,10 @@ class SafariController(
         onToast(if (existingId != null) "Updated Bookmark" else if (isFavorite) "Added to Favorites" else "Added to Bookmarks")
     }
 
+    /** Writes the current page to [file] as a PDF or a web archive. */
+    fun exportPage(pdf: Boolean, file: java.io.File, done: (Boolean) -> Unit) =
+        webViewManager.exportPage(activeTab.id, pdf, file, done)
+
     /** Drag to rearrange: puts a favourite at [to] among the favourites. */
     fun moveFavorite(id: String, to: Int) {
         updateState { state ->
@@ -1140,11 +1144,10 @@ class SafariController(
         updateState { state -> state.copy(bookmarks = state.bookmarks.filterNot { it.id == id }) }
     }
 
-    fun createBookmarkFolder(name: String) {
-        val trimmed = name.trim().ifBlank { "Folder" }
-        updateState { state ->
-            state.copy(bookmarkFolders = state.bookmarkFolders + BookmarkFolder(name = trimmed))
-        }
+    fun createBookmarkFolder(name: String): String {
+        val folder = com.ios.safari.data.BookmarkFolder(name = name)
+        updateState { it.copy(bookmarkFolders = it.bookmarkFolders + folder) }
+        return folder.id
     }
 
     fun addToReadingList(title: String = activeTab.title, url: String = activeTab.url) {

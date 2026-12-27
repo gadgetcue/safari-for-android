@@ -1046,6 +1046,15 @@ class SafariWebViewManager(
         printManager.print(jobName.ifBlank { "Safari Page" }, adapter, PrintAttributes.Builder().build())
     }
 
+    fun exportPage(tabId: String, pdf: Boolean, file: java.io.File, done: (Boolean) -> Unit) {
+        val wv = webViews[tabId] ?: return done(false)
+        // Some phones refuse the direct PDF writer, so nothing it throws may take the app down
+        runCatching {
+            if (pdf) android.print.PagePdf.write(wv.createPrintDocumentAdapter(file.name), file) { ok -> wv.post { done(ok) } }
+            else wv.saveWebArchive(file.path, false) { done(it != null) }
+        }.onFailure { done(false) }
+    }
+
     fun getSslDetails(tabId: String, url: String): SslDetails {
         val wv = webViews[tabId]
         val cert = wv?.certificate

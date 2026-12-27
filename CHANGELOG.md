@@ -1,5 +1,23 @@
 # Change log
 
+## 0.10.0
+
+This release adds Glasmio as a third glass style.
+
+**Glasmio glass**
+- Settings now offers Liquid, Frosted and Glasmio under Glass Style
+- Glasmio is drawn by the [Glasmio](https://github.com/NEORUAA/Glasmio) library (Apache 2.0): stronger colour, a light frost, edge bending with colour fringes and its own rim light
+- It appears over web pages. The Start Page and Reader look the same in every style
+- Pages end above the toolbars, so the bending shows mostly in menus and sheets over a page. On the toolbars you mainly see the rim light
+- Android 13 or later shows all of it, Android 12 shows the frost only, and older versions do not offer it
+- Glasmio's icon pack, which holds Apple's SF Symbols, is left out
+
+**Under the hood**
+- Build tools upgraded: Android Gradle plugin 9.4.1, Kotlin 2.4.21, Jetpack Compose 2026.09, compile SDK 37.1. The app still runs on Android 8 and later
+
+**Good to know**
+- The upgrade touches the whole app. Tested with automated tests, not yet on a real phone. 0.9.9 stays available on the Releases page
+
 ## 0.9.9
 
 This release fixes four problems with everyday browsing.

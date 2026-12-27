@@ -278,7 +278,8 @@ fun SafariBrowserApp(
         androidx.compose.runtime.CompositionLocalProvider(
             com.ios.safari.ui.components.LocalBackdrop provides backdrop,
             com.ios.safari.ui.components.LocalGlassSource provides glassSource,
-            com.ios.safari.ui.components.LocalFrostedGlass provides (settings.glassStyle == "frosted")
+            com.ios.safari.ui.components.LocalFrostedGlass provides (settings.glassStyle == "frosted"),
+            com.ios.safari.ui.components.LocalGlasmioGlass provides (settings.glassStyle == "glasmio")
         ) {
         Box(
             modifier = Modifier

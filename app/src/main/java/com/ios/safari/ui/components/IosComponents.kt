@@ -180,6 +180,7 @@ fun LiquidGlassSurface(
     val rimBottom = borderColor ?: colors.glassBottomHighlight
     val source = if (enableLiveBlur) LocalGlassSource.current else null
     val frosted = LocalFrostedGlass.current
+    val glasmio = LocalGlasmioGlass.current && source != null && android.os.Build.VERSION.SDK_INT >= 31
     val chrome = if (source == null && !popupBlur) LocalChromeBackdrop.current else null
 
     // Toolbar buttons and pills; menus, sheets and custom borders keep their own edge
@@ -199,7 +200,16 @@ fun LiquidGlassSurface(
             .then(if (chrome != null) Modifier.backdropBlur(chrome, if (frosted) null else corner) else Modifier)
     ) {
         val seeThrough = popupBlur && LocalBackdrop.current != null
-        if (source != null) {
+        if (glasmio && source != null && android.os.Build.VERSION.SDK_INT >= 31) {
+            Box(
+                Modifier.matchParentSize().glasmioGlass(
+                    page = source,
+                    shape = shape,
+                    tint = base.copy(alpha = (base.alpha * 0.7f).coerceIn(0.28f, 0.62f)),
+                    fill = base.copy(alpha = 1f)
+                )
+            )
+        } else if (source != null) {
             // LiquidDroid samples and blurs the page; the edge lens on it is ours
             Box(
                 Modifier.matchParentSize().runeGlass(
@@ -222,7 +232,10 @@ fun LiquidGlassSurface(
         if (bars) {
             // Dark glass sits a clear step lighter than a black page
             if (colors.isDark) Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.09f)))
-            Box(Modifier.matchParentSize().toolbarRim(shape, colors.isDark))
+            // Glasmio draws its own rim light
+            if (!glasmio || android.os.Build.VERSION.SDK_INT < 33) {
+                Box(Modifier.matchParentSize().toolbarRim(shape, colors.isDark))
+            }
         }
 
         // Foreground interactive content

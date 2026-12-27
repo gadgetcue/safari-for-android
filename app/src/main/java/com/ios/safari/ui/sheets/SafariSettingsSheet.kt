@@ -98,16 +98,15 @@ fun SafariSettingsSheetContent(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Hero Header Card
+            // Header card, as iOS shows at the top of a settings page
             item {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.cardBackground).padding(vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    SafariCompassLogo(size = 58.dp)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Safari for Android", style = SafariTypography.title3, color = colors.label)
-                    Text("iOS 27.3 • Liquid Glass Edition (${BuildConfig.VERSION_NAME})", style = SafariTypography.caption, color = colors.secondaryLabel)
+                    SafariCompassLogo(size = 60.dp)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Safari", style = SafariTypography.title3, color = colors.label)
                 }
             }
 

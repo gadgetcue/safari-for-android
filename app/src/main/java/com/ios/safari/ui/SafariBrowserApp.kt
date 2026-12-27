@@ -148,6 +148,12 @@ fun SafariBrowserApp(
         controller.isEditingAddress = false
         listening = true
     }
+    LaunchedEffect(controller.voiceRequested) {
+        if (controller.voiceRequested) {
+            controller.voiceRequested = false
+            startVoice()
+        }
+    }
     val tabsMenu = com.ios.safari.ui.components.TabsMenuModel(
         groups = state.tabGroups,
         activeGroupId = state.activeGroupId,

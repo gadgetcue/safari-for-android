@@ -2,6 +2,7 @@ package com.ios.safari.engine
 
 import android.Manifest
 import android.content.Context
+import com.ios.safari.widget.WidgetAction
 import com.ios.safari.data.VaultContents
 import com.ios.safari.data.SavedPassword
 import com.ios.safari.data.PasswordVault
@@ -192,6 +193,57 @@ class SafariController(
     }
 
     // --- Tab & Navigation Operations ---
+
+    /** Set by the Search widget's microphone; the screen starts listening and clears it. */
+    var voiceRequested by mutableStateOf(false)
+
+    fun openFromWidget(action: WidgetAction, url: String?) {
+        activeSheet = SafariSheet.NONE
+        contextMenuTarget = null
+        showTabOverview = false
+        isEditingAddress = false
+        voiceRequested = false
+        if (isFindingOnPage) closeFindOnPage()
+        when (action) {
+            WidgetAction.SEARCH, WidgetAction.VOICE, WidgetAction.NEW_TAB -> {
+                showBlankTab(private = false)
+                if (action == WidgetAction.SEARCH) {
+                    addressDraft = ""
+                    isEditingAddress = true
+                }
+                voiceRequested = action == WidgetAction.VOICE
+            }
+            WidgetAction.PRIVATE -> {
+                if (!isPrivateMode && settings.requireBiometricForPrivate) {
+                    onRequestBiometric { success ->
+                        if (success) {
+                            showBlankTab(private = true)
+                            isPrivateLocked = false
+                        } else {
+                            onToast("Authentication required for Private Browsing")
+                        }
+                    }
+                } else {
+                    showBlankTab(private = true)
+                }
+            }
+            WidgetAction.OPEN -> if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                openNewTab(url, isPrivate = false)
+            }
+            WidgetAction.BOOKMARKS, WidgetAction.READING_LIST -> {
+                if (isPrivateMode) switchToPrivateMode(false)
+                bookmarksInitialSegment = if (action == WidgetAction.READING_LIST) 1 else 0
+                activeSheet = SafariSheet.BOOKMARKS
+            }
+            WidgetAction.PRIVACY -> activeSheet = SafariSheet.PRIVACY_REPORT
+        }
+    }
+
+    /** Moves to an empty tab of the wanted kind, reusing the current one if it is already empty. */
+    private fun showBlankTab(private: Boolean) {
+        if (isPrivateMode != private) performPrivateSwitch(private)
+        if (!activeTab.isStartPage) openNewTab(isPrivate = private)
+    }
 
     fun openUrlInActiveTab(rawInput: String) {
         val trimmed = rawInput.trim()

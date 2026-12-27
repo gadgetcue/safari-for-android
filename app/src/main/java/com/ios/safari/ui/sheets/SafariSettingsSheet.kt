@@ -158,10 +158,14 @@ fun SafariSettingsSheetContent(
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                         Text("Glass Style", style = SafariTypography.body, color = colors.label)
                         Spacer(Modifier.height(8.dp))
+                        // Glasmio needs Android 12
+                        val styles = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                            listOf("liquid", "frosted", "glasmio")
+                        } else listOf("liquid", "frosted")
                         IosSegmentedControl(
-                            items = listOf("Liquid", "Frosted"),
-                            selectedIndex = if (settings.glassStyle == "frosted") 1 else 0,
-                            onSelected = { i -> onUpdateSettings { it.copy(glassStyle = if (i == 1) "frosted" else "liquid") } }
+                            items = styles.map { it.replaceFirstChar(Char::uppercase) },
+                            selectedIndex = styles.indexOf(settings.glassStyle).coerceAtLeast(0),
+                            onSelected = { i -> onUpdateSettings { it.copy(glassStyle = styles[i]) } }
                         )
                     }
                     IosDivider()

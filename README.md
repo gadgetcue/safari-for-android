@@ -6,11 +6,11 @@ A browser for Android that recreates the look and feel of Safari on iOS 27.3, bu
 
 > **Unofficial project.** It is not made by, endorsed by or affiliated with Apple. "Safari", "iOS" and "iCloud" are trademarks of Apple Inc. The icons and symbols here are drawn for this project.
 
-[**Download Safari 0.9.9 (APK)**](releases/Safari-0.9.9.apk?raw=true) · [Change log](CHANGELOG.md)
+[**Download Safari 0.10.0 (APK)**](releases/Safari-0.10.0.apk?raw=true) · [Change log](CHANGELOG.md)
 
 The package is `com.safari.browser`. It installs as a separate app from earlier builds, so their data does not carry over.
 
-SHA-256: `32f2c0f8c7ff0747cd654be166f26440fe87989c4659430c2aa9f78172b8c82b`
+SHA-256: `d9155482310580dc86a48877e0df799528fdfa817e904a26c8c74551cdbdc93a`
 
 ![Light mode](docs/screenshots/mockup-light.png)
 ![Dark mode](docs/screenshots/mockup-dark.png)
@@ -22,6 +22,7 @@ SHA-256: `32f2c0f8c7ff0747cd654be166f26440fe87989c4659430c2aa9f78172b8c82b`
 
 - Floating toolbar that shrinks to a small capsule as you scroll, with bottom and top layouts
 - Liquid glass bars and frosted pop-ups (blur needs Android 12 or later, the edge bend Android 13)
+- A choice of glass styles: Liquid, Frosted and Glasmio (Android 12 or later)
 - Page menu with submenus that you can customise, and long-press menus for tabs and the address bar
 - Tab overview, Tab Groups and Private Browsing with a biometric lock
 - Start Page with Favorites, Recently Viewed, Reading List and wallpapers
@@ -40,7 +41,7 @@ SHA-256: `32f2c0f8c7ff0747cd654be166f26440fe87989c4659430c2aa9f78172b8c82b`
 
 ## Build
 
-Android SDK 35 and JDK 17:
+Android SDK 37.1, JDK 21 and Gradle 9.6:
 
 ```
 gradle testDebugUnitTest
@@ -54,6 +55,7 @@ gradle assembleDebug
 Built with these projects:
 
 - [LiquidDroid](https://github.com/NiladriHazra/LiquidDroid) by Niladri Hazra (Apache 2.0)
+- [Glasmio](https://github.com/NEORUAA/Glasmio) by NEORUAA (Apache 2.0), with its renderer based on [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant
 - [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) and [Liquid Glass](https://github.com/unzoid/liquid-glass) (MIT), see [notices](THIRD_PARTY_NOTICES.md)
 - [EasyList and EasyPrivacy](https://easylist.to)
 - [uBlock Origin filter lists](https://github.com/uBlockOrigin/uAssets)

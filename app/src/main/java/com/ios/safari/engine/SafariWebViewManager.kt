@@ -147,6 +147,17 @@ class SafariWebViewManager(
 
     fun getExistingWebView(tabId: String): WebView? = webViews[tabId]
 
+    /** True from the first movement of a page until it has been still for a moment. */
+    var pageMoving by mutableStateOf(false)
+        private set
+    private val pageStill = Runnable { pageMoving = false }
+
+    private fun notePageMotion() {
+        pageMoving = true
+        mainHandler.removeCallbacks(pageStill)
+        mainHandler.postDelayed(pageStill, 220L)
+    }
+
     // --- Pages with their own bottom bar ---
 
     /**
@@ -305,6 +316,7 @@ class SafariWebViewManager(
         webView.overScrollMode = View.OVER_SCROLL_ALWAYS
 
         applySettingsToWebView(webView, isPrivate, desktopMode)
+        webView.onMotion = { notePageMotion() }
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)

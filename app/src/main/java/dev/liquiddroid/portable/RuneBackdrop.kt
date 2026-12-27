@@ -51,6 +51,12 @@ public class RuneBackdrop internal constructor(internal val layer: GraphicsLayer
     internal var owner: Modifier.Node? = null
     internal var origin: Offset? by mutableStateOf(null)
     internal var recording = false
+
+    /**
+     * True while the page is moving. Drawing a scrolling WebView a second time for the glass makes it
+     * flicker, so nothing is recorded then and the glass shows a plain translucent fill.
+     */
+    var paused: Boolean by mutableStateOf(false)
 }
 
 @Composable
@@ -105,7 +111,7 @@ private class SourceNode(private var backdrop: RuneBackdrop) :
 
     override fun ContentDrawScope.draw() {
         val source = backdrop.layer
-        if (source == null || size.isEmpty() || !drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+        if (source == null || backdrop.paused || size.isEmpty() || !drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
             clear()
             drawContent()
             return
@@ -227,7 +233,10 @@ public fun Modifier.runeGlass(
                 drawRect(currentTint.value)
             } else {
                 grid.invalidate()
-                drawRect(solid)
+                if (backdrop.paused) {
+                    drawRect(solid.copy(alpha = 0.88f))
+                    drawRect(currentTint.value)
+                } else drawRect(solid)
             }
             drawContent()
         }

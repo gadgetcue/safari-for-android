@@ -1,20 +1,36 @@
 # Change log
 
-## 0.9.10
+## 0.10.1
 
 **Full screen pages**
 - Web pages run full screen underneath the toolbars, as in Safari on iOS
 - Only app-like pages with their own bottom bar, such as YouTube, end above the toolbars so their controls stay tappable
 
 **Web page flicker**
-- The glass no longer records the web page, so the page is drawn only once per frame
+- With Liquid and Frosted glass, the web page is no longer recorded for the glass, so it is drawn only once per frame
 - The page is no longer resized when the toolbar shrinks or expands
 
 **What changes on screen**
-- Over web pages the toolbars are a see-through fill without blur. The Start Page and pop-ups keep their blur
+- With Liquid and Frosted, the toolbars over web pages are a see-through fill without blur. The Start Page and pop-ups keep their blur
+- Glasmio still bends and frosts the live page, and now has the whole page behind the toolbars to work on. It may flicker on some phones
+
+## 0.10.0
+
+This release adds Glasmio as a third glass style.
+
+**Glasmio glass**
+- Settings now offers Liquid, Frosted and Glasmio under Glass Style
+- Glasmio is drawn by the [Glasmio](https://github.com/NEORUAA/Glasmio) library (Apache 2.0): stronger colour, a light frost, edge bending with colour fringes and its own rim light
+- It appears over web pages. The Start Page and Reader look the same in every style
+- Pages end above the toolbars, so the bending shows mostly in menus and sheets over a page. On the toolbars you mainly see the rim light
+- Android 13 or later shows all of it, Android 12 shows the frost only, and older versions do not offer it
+- Glasmio's icon pack, which holds Apple's SF Symbols, is left out
+
+**Under the hood**
+- Build tools upgraded: Android Gradle plugin 9.4.1, Kotlin 2.4.21, Jetpack Compose 2026.09, compile SDK 37.1. The app still runs on Android 8 and later
 
 **Good to know**
-- Tested with automated tests, not yet on a real phone
+- The upgrade touches the whole app. Tested with automated tests, not yet on a real phone. 0.9.9 stays available on the Releases page
 
 ## 0.9.9
 

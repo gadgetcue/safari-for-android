@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -439,6 +440,7 @@ fun BookmarksSheetContent(
     onDeleteBookmark: (String) -> Unit,
     onAddBookmarkHere: () -> Unit,
     onCreateFolder: (String) -> Unit,
+    onDeleteFolder: (String) -> Unit,
     onToggleReadingRead: (String) -> Unit,
     onDeleteReadingItem: (String) -> Unit,
     onDeleteHistoryItem: (String) -> Unit,
@@ -512,13 +514,15 @@ fun BookmarksSheetContent(
                                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                                    androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
                                     BasicTextField(
                                         value = newFolderName,
                                         onValueChange = { newFolderName = it },
                                         singleLine = true,
                                         textStyle = SafariTypography.body.copy(color = colors.label),
                                         cursorBrush = SolidColor(colors.accent),
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).focusRequester(focus),
                                         decorationBox = { inner ->
                                             if (newFolderName.isEmpty()) Text("Folder name", color = colors.tertiaryLabel)
                                             inner()
@@ -549,7 +553,7 @@ fun BookmarksSheetContent(
                         // A folder just made has nothing in it yet and still has to show
                         if (items.isNotEmpty() || (q.isEmpty() && !folder.isSystem)) {
                             item {
-                                IosInsetGroup(header = if (folder.id == BookmarkItem.ROOT_FOLDER_ID) "Bookmarks" else folder.name) {
+                                IosInsetGroup(header = com.ios.safari.ui.components.folderTitle(folder)) {
                                     if (items.isEmpty()) {
                                         Text(
                                             "No bookmarks yet",
@@ -581,6 +585,10 @@ fun BookmarksSheetContent(
                                             )
                                         }
                                         if (idx < items.lastIndex) IosDivider(startIndent = 58.dp)
+                                    }
+                                    if (!folder.isSystem && q.isEmpty()) {
+                                        IosDivider()
+                                        com.ios.safari.ui.components.DeleteFolderRow(items.size) { onDeleteFolder(folder.id) }
                                     }
                                 }
                             }
@@ -1269,7 +1277,7 @@ fun BookmarkEditorSheetContent(
         id == BookmarkItem.ROOT_FOLDER_ID -> "Bookmarks"
         id.startsWith(BookmarkItem.GROUP_PREFIX) ->
             groups.firstOrNull { BookmarkItem.GROUP_PREFIX + it.id == id }?.name ?: "Tab Group"
-        else -> folders.firstOrNull { it.id == id }?.name ?: "Bookmarks"
+        else -> folders.firstOrNull { it.id == id }?.let { com.ios.safari.ui.components.folderTitle(it) } ?: "Bookmarks"
     }
     fun iconOf(id: String) = when {
         id == favorites -> SafariIcon.Star
@@ -1304,7 +1312,7 @@ fun BookmarkEditorSheetContent(
                 unfolded = false
             }
             IosInsetGroup {
-                EditorField(folderName, "Title") { naming = it }
+                EditorField(folderName, "Title", focused = true) { naming = it }
             }
         }
         return
@@ -1384,15 +1392,17 @@ private fun EditorHeader(title: String, canSave: Boolean, onClose: () -> Unit, o
 }
 
 @Composable
-private fun EditorField(value: String, hint: String, onChange: (String) -> Unit) {
+private fun EditorField(value: String, hint: String, focused: Boolean = false, onChange: (String) -> Unit) {
     val colors = SafariTheme.colors
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (focused) androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
     BasicTextField(
         value = value,
         onValueChange = onChange,
         singleLine = true,
         textStyle = SafariTypography.body.copy(color = colors.label),
         cursorBrush = SolidColor(colors.accent),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).padding(horizontal = 14.dp, vertical = 13.dp),
         decorationBox = { inner -> if (value.isEmpty()) Text(hint, color = colors.tertiaryLabel); inner() }
     )
 }

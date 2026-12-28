@@ -24,6 +24,20 @@
 - Your content blocker, custom blocked sites, social ad blocking, cookie, sign-in, JavaScript and text size settings apply
 - Switching the phone between light and dark updates the page's darkening
 
+**Bookmarks**
+- Folders open from the Start Page and can be deleted
+- New Folder brings up the keyboard
+- The unnamed folder is called "Bookmarks" everywhere
+- Site icons stay after a restart
+
+**Found on a phone**
+- A download from a web app goes straight to Safari's Downloads without leaving a blank tab
+- A page that can't load shows a Safari-style message with Try Again
+- Web app permission questions look like Safari's alerts
+- Reader no longer hides its first line under the top bar or drops short lines
+- The page menu scrolls to show a group you open, and Print has a printer icon
+- Lists on the Start Page no longer run under the clock, and the address bar hint fits
+
 **Look and wording**
 - Every sheet has the same round title bar buttons
 - New bookmark folders show straight away, and Reading List shows site icons
@@ -32,7 +46,7 @@
 - The Reader progress line reaches the end, and each article starts at its top
 
 **Checked on a phone or not**
-- The automated tests and the release build pass. These changes have not been confirmed on a phone yet
+- The automated tests and the release build pass. An earlier build of this version was checked on a phone; the fixes made after that check have not been
 
 ## 0.17.2
 

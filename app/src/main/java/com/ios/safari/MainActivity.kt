@@ -178,6 +178,15 @@ class MainActivity : FragmentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
+            WebAppActivity.ACTION_DOWNLOAD -> WebAppActivity.handOver?.let {
+                WebAppActivity.handOver = null
+                controller.dismissOverlays()
+                controller.webViewManager.enqueueDownload(
+                    it.url, it.fileName, it.mimeType.ifBlank { "application/octet-stream" }, it.userAgent,
+                    it.length, false, it.disposition
+                )
+                controller.activeSheet = com.ios.safari.engine.SafariSheet.DOWNLOADS
+            }
             SafariWidgets.ACTION_OPEN -> {
                 SafariWidgets.read(intent)?.let { (action, url) -> controller.openFromWidget(action, url) }
             }

@@ -63,6 +63,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -269,8 +270,16 @@ fun FloatingPageMenuPopover(
                     @Composable
                     fun submenu(id: String, icon: SafariIcon, label: String, subtitle: String? = null, content: @Composable () -> Unit) {
                         val expanded = open == id
+                        val reveal = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                        androidx.compose.runtime.LaunchedEffect(expanded) {
+                            if (expanded) {
+                                // Once it has finished unfolding
+                                kotlinx.coroutines.delay(320)
+                                reveal.bringIntoView()
+                            }
+                        }
                         Column(
-                            dim(id).then(
+                            dim(id).bringIntoViewRequester(reveal).then(
                                 if (expanded) Modifier.padding(horizontal = 6.dp)
                                     .clip(RoundedCornerShape(24.dp))
                                     .background(colors.label.copy(alpha = 0.08f))

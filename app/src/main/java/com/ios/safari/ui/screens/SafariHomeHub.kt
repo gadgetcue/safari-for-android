@@ -154,7 +154,8 @@ fun SafariHomeHub(
     onOpenTab: (String) -> Unit = {},
     onOpenInGroup: (List<String>, String) -> Unit = { _, _ -> },
     onHideTopic: (String) -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onDeleteFolder: (String) -> Unit = {}
 ) {
     val colors = SafariTheme.colors
     val highContrastWallpaper = !isPrivate && com.ios.safari.ui.components.isDarkWallpaper(config.wallpaperId)
@@ -263,7 +264,8 @@ fun SafariHomeHub(
                         bottomPad = bottomContentPadding,
                         onOpenUrl = onOpenUrl,
                         onAddBookmark = onAddFavorite,
-                        onDeleteBookmark = onDeleteBookmark
+                        onDeleteBookmark = onDeleteBookmark,
+                        onDeleteFolder = onDeleteFolder
                     )
                     2 -> ReadingListReferenceContent(
                         readingList = readingList,
@@ -286,6 +288,19 @@ fun SafariHomeHub(
                     )
                 }
             }
+        }
+
+        if (selectedSegment != 0) {
+            val strip = statusBarTopPadding + topContentPadding
+            Box(
+                Modifier.fillMaxWidth().height(strip + 24.dp).background(
+                    Brush.verticalGradient(
+                        0f to colors.groupedBackground,
+                        (strip / (strip + 24.dp)) to colors.groupedBackground,
+                        1f to colors.groupedBackground.copy(alpha = 0f)
+                    )
+                )
+            )
         }
 
         // Exact TOP full-width Liquid Glass 4-icon segmented pill (photo-5, photo-6, photo-7, photo-8)
@@ -820,7 +835,7 @@ private fun RecentlyViewedGroupCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "$tabCount ${if (tabCount == 1) "Tab" else "Tabs"}",
+                text = "$tabCount ${if (tabCount == 1) "Page" else "Pages"}",
                 style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold),
                 color = text
             )
@@ -856,10 +871,12 @@ private fun BookmarksReferenceContent(
     bottomPad: Dp,
     onOpenUrl: (String) -> Unit,
     onAddBookmark: () -> Unit,
-    onDeleteBookmark: (String) -> Unit
+    onDeleteBookmark: (String) -> Unit,
+    onDeleteFolder: (String) -> Unit
 ) {
     val colors = SafariTheme.colors
     var showMenu by remember { mutableStateOf(false) }
+    var openFolder by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -890,8 +907,6 @@ private fun BookmarksReferenceContent(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Recently Saved", style = SafariTypography.title3, color = colors.label)
-                    Spacer(Modifier.width(4.dp))
-                    SafariGlyph(SafariIcon.ChevronRight, colors.secondaryLabel, size = 14.dp)
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(bookmarks.take(6), key = { "rs_${it.id}" }) { bm ->
@@ -926,7 +941,7 @@ private fun BookmarksReferenceContent(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     SafariGlyph(SafariIcon.StarFilled, colors.secondaryLabel, size = 11.dp)
                                     Spacer(Modifier.width(4.dp))
-                                    Text(if (bm.isFavorite) "Favourites" else "Bookmark", style = SafariTypography.caption, color = colors.secondaryLabel)
+                                    Text(if (bm.isFavorite) "Favorites" else "Bookmark", style = SafariTypography.caption, color = colors.secondaryLabel)
                                 }
                             }
                         }
@@ -942,8 +957,11 @@ private fun BookmarksReferenceContent(
                 Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.cardBackground)) {
                     folders.forEachIndexed { idx, f ->
                         val count = bookmarks.count { it.folderId == f.id }
+                        val expanded = openFolder == f.id
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable { openFolder = if (expanded) null else f.id }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -953,10 +971,28 @@ private fun BookmarksReferenceContent(
                                 SafariGlyph(if (idx == 0) SafariIcon.StarFilled else SafariIcon.Folder, colors.accent, size = 17.dp)
                             }
                             Spacer(Modifier.width(12.dp))
-                            Text(f.name, style = SafariTypography.body, color = colors.label, modifier = Modifier.weight(1f))
+                            Text(com.ios.safari.ui.components.folderTitle(f), style = SafariTypography.body, color = colors.label, modifier = Modifier.weight(1f))
                             Text("$count", style = SafariTypography.body, color = colors.secondaryLabel)
                             Spacer(Modifier.width(6.dp))
-                            SafariGlyph(SafariIcon.ChevronRight, colors.tertiaryLabel, size = 14.dp)
+                            SafariGlyph(if (expanded) SafariIcon.ChevronDown else SafariIcon.ChevronRight, colors.tertiaryLabel, size = 14.dp)
+                        }
+                        if (expanded) {
+                            val inside = bookmarks.filter { it.folderId == f.id }
+                            if (inside.isEmpty()) {
+                                Text("No bookmarks yet", style = SafariTypography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(start = 60.dp, bottom = 12.dp))
+                            }
+                            inside.forEach { bm ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable { onOpenUrl(bm.url) }.padding(start = 60.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SiteMonogramAvatar(bm.title, bm.url, size = 26.dp, cornerRadius = 7.dp, favicon = faviconsByHost[BrowserUtils.extractHost(bm.url)])
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(bm.title, style = SafariTypography.subheadline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    SafariGlyph(SafariIcon.Trash, colors.secondaryLabel, size = 15.dp, modifier = Modifier.clickable { onDeleteBookmark(bm.id) }.padding(6.dp))
+                                }
+                            }
+                            if (!f.isSystem) com.ios.safari.ui.components.DeleteFolderRow(inside.size) { openFolder = null; onDeleteFolder(f.id) }
                         }
                         if (idx < folders.lastIndex) IosDivider(startIndent = 60.dp)
                     }

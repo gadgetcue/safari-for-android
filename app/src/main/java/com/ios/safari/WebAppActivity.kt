@@ -444,8 +444,7 @@ class WebAppActivity : ComponentActivity() {
     }
 
     private fun paintBars(frame: FrameLayout, color: Int?) {
-        val dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val dark = isDark()
         val fill = color ?: barColor ?: if (dark) android.graphics.Color.BLACK else android.graphics.Color.WHITE
         barColor = color ?: barColor
         frame.setBackgroundColor(fill)
@@ -462,16 +461,22 @@ class WebAppActivity : ComponentActivity() {
 
     /** Adaptive Dark, as in Safari: pages without a dark style of their own are darkened in Dark Mode. */
     private fun applyDarkening() {
-        val night = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val night = isDark()
         val wanted = night && settings.adaptiveDarkMode
         darken = androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING) &&
             runCatching { androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, wanted) }.isSuccess &&
             wanted
     }
 
+    /** Safari's Appearance setting, or the phone's when that is Automatic. */
+    private fun isDark(config: android.content.res.Configuration = resources.configuration) = when (settings.appearanceMode) {
+        "dark" -> true
+        "light" -> false
+        else -> config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+
     private fun applyWebTheme(config: android.content.res.Configuration) {
-        val dark = config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val dark = isDark(config)
         theme.applyStyle(if (dark) R.style.WebSchemeDark else R.style.WebSchemeLight, true)
     }
 

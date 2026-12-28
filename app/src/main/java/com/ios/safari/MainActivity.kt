@@ -360,6 +360,7 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         video.onResume()
+        controller.onAppForeground()
     }
 
     override fun onPause() {

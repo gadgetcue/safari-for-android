@@ -72,6 +72,14 @@ fun SafariSettingsSheetContent(
     var showClosePolicyPicker by remember { mutableStateOf(false) }
     var homepageDraft by remember(settings.homepageUrl) { mutableStateOf(settings.homepageUrl) }
     var customBlockDraft by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun setHomepage() {
+        if (homepageDraft.isBlank()) return
+        onUpdateSettings { it.copy(homepageUrl = homepageDraft.trim()) }
+        focus.clearFocus()
+        android.widget.Toast.makeText(context, "Homepage set", android.widget.Toast.LENGTH_SHORT).show()
+    }
 
     val list = rememberLazyListState()
     SheetFrame(
@@ -156,15 +164,15 @@ fun SafariSettingsSheetContent(
                                 singleLine = true,
                                 textStyle = SafariTypography.subheadline.copy(color = colors.label),
                                 cursorBrush = SolidColor(colors.accent),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { setHomepage() })
                             )
                             Text(
                                 "Set",
                                 style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.accent,
-                                modifier = Modifier.clickable {
-                                    if (homepageDraft.isNotBlank()) onUpdateSettings { it.copy(homepageUrl = homepageDraft.trim()) }
-                                }
+                                modifier = Modifier.clickable { setHomepage() }
                             )
                         }
                     }
@@ -280,7 +288,7 @@ fun SafariSettingsSheetContent(
             item {
                 IosInsetGroup(
                     header = "Appearance & Liquid Glass",
-                    footer = "Left is clearer, right is more frosted."
+                    footer = "Left is clearer, right is more tinted."
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text("Appearance", style = SafariTypography.body, color = colors.label)
@@ -303,7 +311,7 @@ fun SafariSettingsSheetContent(
                             Text(
                                 text = when {
                                     settings.liquidGlassTint < 0.25f -> "Clear"
-                                    settings.liquidGlassTint > 0.72f -> "Frosted"
+                                    settings.liquidGlassTint > 0.72f -> "Tinted"
                                     else -> "Balanced"
                                 },
                                 style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold),
@@ -378,6 +386,7 @@ fun SafariSettingsSheetContent(
                     IosDivider()
                     IosRow(
                         title = "Upgrade HTTP to HTTPS",
+                        subtitle = "Addresses you type",
                         trailing = { IosToggleSwitch(settings.httpsUpgrade, { v -> onUpdateSettings { it.copy(httpsUpgrade = v) } }) }
                     )
                     IosDivider()
@@ -450,7 +459,9 @@ fun SafariSettingsSheetContent(
                                 modifier = Modifier.clickable {
                                     if (customBlockDraft.isNotBlank()) {
                                         onAddCustomBlockedDomain(customBlockDraft)
-                                        customBlockDraft = ""
+                                        // What was mistyped stays, to be corrected
+                                        val typed = customBlockDraft.trim()
+                                        if ('.' in typed && typed.none { it.isWhitespace() }) customBlockDraft = ""
                                     }
                                 }.padding(horizontal = 8.dp, vertical = 4.dp)
                             )

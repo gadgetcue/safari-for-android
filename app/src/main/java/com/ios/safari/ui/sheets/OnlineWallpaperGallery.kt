@@ -81,10 +81,7 @@ internal fun OnlineWallpaperGallery(selected: String, onPick: (String) -> Unit, 
     SheetScaffold(
         open?.name ?: "Online Wallpapers",
         button = { at ->
-            Box(
-                at.size(44.dp).clip(CircleShape).background(colors.cardBackground).iosBounceClick(onClick = { back() }),
-                contentAlignment = Alignment.Center
-            ) { SafariGlyph(SafariIcon.Back, colors.label, size = 18.dp, strokeWidth = 2.2f) }
+            SheetIconButton(SafariIcon.Back, "Back", at, onClick = { back() })
         }
     ) {
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -91,6 +91,7 @@ fun AddToHomeSheet(
                     title = "Add to Home Screen",
                     leadingText = "Cancel",
                     onLeadingClick = onDismiss,
+                    inset = 0.dp,
                     trailingText = "Add",
                     onTrailingClick = {
                         onAdd(name.ifBlank { title }, tile, asWebApp)

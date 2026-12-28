@@ -1,5 +1,73 @@
 # Change log
 
+## 0.18.0
+
+**Protected video and music**
+- Sites can play licensed (DRM) content. A private tab asks first
+- Streaming sites such as Spotify and Netflix are told the browser's real name instead of iPhone, so they offer a format Android can play
+
+**Spotify**
+- Adverts in the web player are muted and run to their end, and picture adverts are hidden. This follows the content blocker and the Shield switch for the site
+
+**Settings**
+- Turning off Lock Private Browsing now asks for your fingerprint or PIN
+- A site's own desktop or mobile choice wins over Request Desktop Website, and the menus show what the page is really using
+- Close Tabs also applies when you come back to Safari
+- Web apps follow the Light or Dark appearance setting
+- The Liquid Glass slider now reaches menus and pop-ups, and its far end is called Tinted everywhere
+- Set homepage confirms, a mistyped blocked domain is kept with a message, and mismatched backup passwords say so
+- Resume on a paused website reloads the open page
+- Customize Start Page returns to Settings, and your wallpaper is remembered when you switch it back on
+
+**Reader**
+- Moving through history closes Reader; Listen to Page marks the page as being in Reader
+
+**Tabs**
+- Reader and Find on Page close when you close all tabs, change tab group or switch to Private
+- Undo Close Tab puts the tab back where it was
+
+**Opening from outside**
+- A link or download notification closes any sheet or search field in the way
+- A search from another app opens in a normal tab instead of replacing your page
+
+**Privacy and data**
+- Notify Me waits while the VPN is switched on but not connected
+- If saved data can't be read, a copy is kept instead of being written over
+- Ad blocking turned back on applies to a page that stayed open
+- Looking for TVs carries on if one of them fails to answer
+
+**Web apps**
+- Sites can ask for your location, camera or microphone, and Android's prompt follows
+- Downloads made inside the page (not from a web address) are now saved
+- Choosing a file only offers the kinds the page asks for, and one file unless it takes several
+- Links that open another app now work
+- Your content blocker, custom blocked sites, social ad blocking, cookie, sign-in, JavaScript and text size settings apply
+- Switching the phone between light and dark updates the page's darkening
+
+**Bookmarks**
+- Folders open from the Start Page and can be deleted
+- New Folder brings up the keyboard
+- The unnamed folder is called "Bookmarks" everywhere
+- Site icons stay after a restart
+
+**Found on a phone**
+- A download from a web app goes straight to Safari's Downloads without leaving a blank tab
+- A page that can't load shows a Safari-style message with Try Again
+- Web app permission questions look like Safari's alerts
+- Reader no longer hides its first line under the top bar or drops short lines
+- The page menu scrolls to show a group you open, and Print has a printer icon
+- Lists on the Start Page no longer run under the clock, and the address bar hint fits
+
+**Look and wording**
+- Every sheet has the same round title bar buttons
+- New bookmark folders show straight away, and Reading List shows site icons
+- Clearer wording in Clear History, bookmark folders and certificate details
+- The gray Reader theme button shows the colour you actually get
+- The Reader progress line reaches the end, and each article starts at its top
+
+**Checked on a phone or not**
+- The automated tests and the release build pass. This release has not been tested on a phone, including protected playback and the Spotify advert blocking
+
 ## 0.17.2
 
 **Video player**

@@ -37,6 +37,8 @@ class SafariStore(private val context: Context) {
                 ensureMinimumState(withoutPrivateTabs(decoded))
             }
         } catch (_: Exception) {
+            // Kept aside, as the next save would otherwise write over everything the person had
+            runCatching { stateFile.copyTo(File(context.filesDir, "safari_state_v1.unreadable"), overwrite = true) }
             createDefaultState()
         }
     }
@@ -145,7 +147,7 @@ class SafariStore(private val context: Context) {
 
         fun defaultFolders(): List<BookmarkFolder> = listOf(
             BookmarkFolder(BookmarkItem.FAVORITES_FOLDER_ID, "Favorites", isSystem = true),
-            BookmarkFolder(BookmarkItem.ROOT_FOLDER_ID, "General", isSystem = true)
+            BookmarkFolder(BookmarkItem.ROOT_FOLDER_ID, "Bookmarks", isSystem = true)
         )
 
         fun defaultBookmarks(): List<BookmarkItem> = listOf(

@@ -146,6 +146,10 @@ class SafariController(
 
     init {
         applyAutoClosePolicy()
+        // Reader is not open after a restart, so no tab may still say it is
+        if (persistedState.tabs.any { it.isReaderMode }) {
+            updateState { s -> s.copy(tabs = s.tabs.map { it.copy(isReaderMode = false) }) }
+        }
         DownloadHub.attach(context)
         DownloadHub.addListener(downloadListener)
         syncDownloads()
@@ -207,13 +211,25 @@ class SafariController(
     /** Set by the Search widget's microphone; the screen starts listening and clears it. */
     var voiceRequested by mutableStateOf(false)
 
-    fun openFromWidget(action: WidgetAction, url: String?) {
+    /** Closes whatever is over the page, for a link, search or notification arriving from outside. */
+    fun dismissOverlays() {
         activeSheet = SafariSheet.NONE
         contextMenuTarget = null
         showTabOverview = false
         isEditingAddress = false
         voiceRequested = false
         if (isFindingOnPage) closeFindOnPage()
+    }
+
+    /** Another app's search gets a normal tab of its own, never the page or private tab in use. */
+    fun searchFromOutside(query: String) {
+        dismissOverlays()
+        showBlankTab(private = false)
+        openUrlInActiveTab(query)
+    }
+
+    fun openFromWidget(action: WidgetAction, url: String?) {
+        dismissOverlays()
         when (action) {
             WidgetAction.SEARCH, WidgetAction.VOICE, WidgetAction.NEW_TAB -> {
                 showBlankTab(private = false)
@@ -371,9 +387,12 @@ class SafariController(
         }
     }
 
+    private var lastClosedIndex = 0
+
     fun closeTab(tabId: String) {
         val target = persistedState.tabs.firstOrNull { it.id == tabId } ?: return
         lastClosedTab = target
+        lastClosedIndex = persistedState.tabs.indexOf(target)
         showUndoCloseBanner = true
         val closingActive = tabId == activeTab.id
         if (closingActive) leavePageTools()
@@ -432,7 +451,8 @@ class SafariController(
         lastClosedTab = null
         leavePageTools()
         updateState { state ->
-            state.copy(tabs = state.tabs + tab, activeTabId = tab.id,
+            val tabs = state.tabs.toMutableList().apply { add(lastClosedIndex.coerceIn(0, size), tab) }
+            state.copy(tabs = tabs, activeTabId = tab.id,
                 isPrivateMode = tab.isPrivate,
                 activeGroupId = if (tab.isPrivate) state.activeGroupId else tab.groupId
             )
@@ -451,6 +471,7 @@ class SafariController(
     }
 
     fun closeAllVisibleTabs() {
+        leavePageTools()
         val toClose = visibleTabs.filterNot { it.isPinned }
         toClose.forEach { webViewManager.destroyTabWebView(it.id) }
         val isPriv = isPrivateMode
@@ -608,6 +629,7 @@ class SafariController(
 
     private fun performPrivateSwitch(enable: Boolean) {
         if (!activeTab.isStartPage) webViewManager.captureThumbnail(activeTab.id)
+        leavePageTools()
         updateState { state ->
             val targetTabs = if (enable) {
                 state.tabs.filter { it.isPrivate }
@@ -711,6 +733,7 @@ class SafariController(
 
     fun createTabGroup(name: String) {
         val trimmed = name.trim().ifBlank { "New Group" }
+        leavePageTools()
         val group = TabGroup(name = trimmed)
         val freshTab = TabItem(url = "", title = "Start Page", isPrivate = false, groupId = group.id)
         updateState { state ->
@@ -722,10 +745,12 @@ class SafariController(
                 activeTabId = freshTab.id
             )
         }
+        showActiveTint()
         onToast("Created \"$trimmed\"")
     }
 
     fun selectTabGroup(groupId: String) {
+        leavePageTools()
         updateState { state ->
             val groupTabs = state.tabs.filter { !it.isPrivate && it.groupId == groupId }
             if (groupTabs.isEmpty()) {
@@ -744,6 +769,7 @@ class SafariController(
                 )
             }
         }
+        showActiveTint()
         activeSheet = SafariSheet.NONE
     }
 
@@ -826,7 +852,13 @@ class SafariController(
         }
     }
 
+    fun jumpHistory(steps: Int) {
+        leavePageTools()
+        webViewManager.goToHistoryIndex(activeTab.id, steps)
+    }
+
     fun goForward() {
+        leavePageTools()
         webViewManager.goForward(activeTab.id)
     }
 
@@ -887,6 +919,7 @@ class SafariController(
                 if (tabId != activeTab.id) return@extractReaderArticle
                 if (extracted != null && extracted.blocks.isNotEmpty()) {
                     readerArticle = extracted
+                    updateTab(tabId) { it.copy(isReaderMode = true) }
                     val fullText = buildString {
                         append(extracted.title).append(". ")
                         extracted.blocks.filter { it.text.isNotBlank() }.forEach { append(it.text).append(". ") }
@@ -1060,6 +1093,10 @@ class SafariController(
         return if (host.isNotBlank()) getZoomForHost(host) else settings.defaultZoomPercent
     }
 
+    /** The tab as the menus should describe it, with "All Websites" and per-site choices counted. */
+    fun asShown(tab: TabItem): TabItem =
+        tab.copy(isDesktopMode = getDesktopForHost(BrowserUtils.extractHost(tab.url), tab.isDesktopMode))
+
     fun toggleDesktopSite() {
         val tab = activeTab
         if (tab.isStartPage) return
@@ -1154,6 +1191,17 @@ class SafariController(
         updateState { state -> state.copy(bookmarks = state.bookmarks.filterNot { it.id == id }) }
     }
 
+    /** The folder goes with what is in it, as in Safari. The built-in folders stay. */
+    fun deleteBookmarkFolder(id: String) {
+        updateState { state ->
+            if (state.bookmarkFolders.none { it.id == id && !it.isSystem }) state
+            else state.copy(
+                bookmarkFolders = state.bookmarkFolders.filterNot { it.id == id },
+                bookmarks = state.bookmarks.filterNot { it.folderId == id }
+            )
+        }
+    }
+
     fun createBookmarkFolder(name: String): String {
         val folder = com.ios.safari.data.BookmarkFolder(name = name)
         updateState { it.copy(bookmarkFolders = it.bookmarkFolders + folder) }
@@ -1203,6 +1251,7 @@ class SafariController(
             webViewManager.clearAllWebsiteData()
         }
         webViewManager.clearSavedHistory()
+        webViewManager.clearSavedIcons()
         onToast("History & Data Cleared")
     }
 
@@ -1353,6 +1402,13 @@ class SafariController(
     // --- Settings Updates ---
 
     fun updateSettings(transform: (SafariSettings) -> SafariSettings) {
+        // Taking the lock off Private Browsing needs the same proof as getting past it
+        if (settings.requireBiometricForPrivate && !transform(settings).requireBiometricForPrivate) {
+            onRequestBiometric { success -> if (success) applySettings(transform) }
+        } else applySettings(transform)
+    }
+
+    private fun applySettings(transform: (SafariSettings) -> SafariSettings) {
         updateState { state -> state.copy(settings = transform(state.settings)) }
         webViewManager.applyAllSettings()
         webViewManager.syncShieldScripts()
@@ -1402,11 +1458,17 @@ class SafariController(
             state.copy(allowlistedAdBlockDomains = state.allowlistedAdBlockDomains.filterNot { it == domain })
         }
         webViewManager.syncShieldScripts()
+        if (!activeTab.isStartPage && ContentBlocker.extractRootDomain(BrowserUtils.extractHost(activeTab.url)) ==
+            ContentBlocker.extractRootDomain(domain)
+        ) webViewManager.reload(activeTab.id)
     }
 
     fun addCustomBlockedDomain(domain: String) {
         val clean = domain.trim().lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/')
-        if (clean.isBlank() || !clean.contains('.')) return
+        if (clean.isBlank() || !clean.contains('.') || clean.any { it.isWhitespace() }) {
+            onToast("Enter a site such as ads.example.com")
+            return
+        }
         updateState { state ->
             state.copy(customBlockedDomains = (state.customBlockedDomains + clean).distinct())
         }
@@ -1496,6 +1558,7 @@ class SafariController(
         }
         val expired = persistedState.tabs.filter { !it.isPinned && !it.isStartPage && now - it.lastAccessed > maxAge }
         if (expired.isEmpty()) return
+        expired.forEach { webViewManager.destroyTabWebView(it.id) }
         updateState { state ->
             val kept = state.tabs.filterNot { t -> expired.any { it.id == t.id } }
             val active = kept.firstOrNull { it.id == state.activeTabId }
@@ -1679,7 +1742,12 @@ class SafariController(
     }
 
     /** Called when the app leaves the screen. */
+    /** Tabs left longer than "Close Tabs" allows go when Safari is opened again. */
+    fun onAppForeground() = applyAutoClosePolicy()
+
     fun onAppBackgrounded() {
+        // The page on screen was in use until now, however long ago it loaded
+        updateTab(activeTab.id) { it.copy(lastAccessed = System.currentTimeMillis()) }
         if (isPrivateMode && settings.requireBiometricForPrivate) {
             isPrivateLocked = true
             onExitFullscreen()

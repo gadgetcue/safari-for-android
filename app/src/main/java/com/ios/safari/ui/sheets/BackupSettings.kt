@@ -150,6 +150,14 @@ fun BackupSettingsGroup(
                 IosDivider()
                 SecretField(repeat, "Repeat password") { repeat = it }
             }
+            if (repeat.isNotEmpty() && password != repeat) {
+                Text(
+                    "The passwords don't match.",
+                    style = SafariTypography.footnote,
+                    color = colors.destructive,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
             IosDivider()
             val ready = password.isEmpty() || password == repeat
             IosRow(

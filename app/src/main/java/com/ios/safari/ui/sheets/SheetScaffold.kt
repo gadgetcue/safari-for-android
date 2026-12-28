@@ -20,6 +20,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ios.safari.ui.icons.SafariIcon
+import com.ios.safari.ui.icons.SafariGlyph
+import com.ios.safari.ui.components.iosBounceClick
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import com.ios.safari.ui.components.backdropBlur
 import com.ios.safari.ui.components.backdropSource
 import com.ios.safari.ui.components.rememberBackdrop
@@ -71,5 +81,49 @@ internal fun SheetFrame(
             }
             if (scrolled) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = colors.separator)
         }
+    }
+}
+
+/** The round button of a sheet's title bar. Every sheet uses this one, so they match. */
+@Composable
+internal fun SheetIconButton(
+    icon: SafariIcon,
+    label: String,
+    modifier: Modifier = Modifier,
+    prominent: Boolean = false,
+    onClick: () -> Unit
+) {
+    val colors = SafariTheme.colors
+    Box(
+        modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(if (prominent) colors.accent else colors.cardBackground)
+            .iosBounceClick(onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) {
+        SafariGlyph(icon, if (prominent) Color.White else colors.label, size = 19.dp, strokeWidth = 2.3f)
+    }
+}
+
+/** The same button holding a word, for Clear, Cancel and Add. */
+@Composable
+internal fun SheetTextButton(text: String, modifier: Modifier = Modifier, prominent: Boolean = false, onClick: () -> Unit) {
+    val colors = SafariTheme.colors
+    Box(
+        modifier
+            .height(44.dp)
+            .clip(CircleShape)
+            .background(if (prominent) colors.accent else colors.cardBackground)
+            .iosBounceClick(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            style = SafariTypography.body.copy(fontWeight = FontWeight.SemiBold),
+            color = if (prominent) Color.White else colors.label
+        )
     }
 }

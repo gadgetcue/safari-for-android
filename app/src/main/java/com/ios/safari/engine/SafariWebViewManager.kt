@@ -115,9 +115,13 @@ class SafariWebViewManager(
     private val callbacks: SafariWebViewCallbacks
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    fun clearSavedIcons() = com.ios.safari.data.SiteIcons.clear(context)
     private val webViews = mutableMapOf<String, WebView>()
     private val youTubeShields = HashMap<String, androidx.webkit.ScriptHandler>()
     private val socialShields = HashMap<String, Pair<Set<String>, androidx.webkit.ScriptHandler>>()
+    private val spotifyShields = HashMap<String, androidx.webkit.ScriptHandler>()
+    private val spotifyScript by lazy { context.assets.open("spotify_shield.js").bufferedReader().use { it.readText() } }
     private val socialScript by lazy { context.assets.open("social_shield.js").bufferedReader().use { it.readText() } }
     private val privateTabIds = mutableSetOf<String>()
     private var privateProfilePrepared = false
@@ -153,6 +157,7 @@ class SafariWebViewManager(
         popupOpeners.remove(tabId)
         youTubeShields.remove(tabId)
         socialShields.remove(tabId)
+        spotifyShields.remove(tabId)
         tabTrackerCounts.remove(tabId)
         sslErrors.remove(tabId)
         liveStates.remove(tabId)
@@ -166,6 +171,10 @@ class SafariWebViewManager(
     val thumbnails = mutableStateMapOf<String, Bitmap>()
     val faviconsByTab = mutableStateMapOf<String, Bitmap>()
     val faviconsByHost = mutableStateMapOf<String, Bitmap>()
+
+    init {
+        com.ios.safari.data.SiteIcons.load(context) { host, icon -> mainHandler.post { faviconsByHost.putIfAbsent(host, icon) } }
+    }
     val scrollPositions = mutableStateMapOf<String, Int>()
 
     companion object {
@@ -390,10 +399,25 @@ class SafariWebViewManager(
         }
     }
 
+    private fun syncSpotifyShield(tabId: String, webView: WebView) {
+        if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val wanted = callbacks.getSettings().contentBlockerEnabled && !isAllowlisted("spotify.com")
+        val added = spotifyShields[tabId]
+        if (wanted && added == null) {
+            spotifyShields[tabId] = androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                webView, spotifyScript, ShieldScripts.SPOTIFY_ORIGINS
+            )
+        } else if (!wanted && added != null) {
+            added.remove()
+            spotifyShields.remove(tabId)
+        }
+    }
+
     /** Applies a change to the blocker's settings or the per-website shield list to every open tab. */
     fun syncShieldScripts() = webViews.forEach { (tabId, webView) ->
         syncYouTubeShield(tabId, webView)
         syncSocialShield(tabId, webView)
+        syncSpotifyShield(tabId, webView)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -513,6 +537,12 @@ class SafariWebViewManager(
         })
 
         webView.webViewClient = object : WebViewClient() {
+            private var failed: String? = null
+
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                if (request?.isForMainFrame == true) failed = request.url.toString()
+            }
+
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                 view?.let { dropDeadWebView(tabId, it) }
                 return true
@@ -657,6 +687,10 @@ class SafariWebViewManager(
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 val safeUrl = url ?: view?.url.orEmpty()
+                if (safeUrl == failed) {
+                    view?.evaluateJavascript(SafariScripts.buildErrorPageJs(safeUrl), null)
+                    failed = null
+                }
                 val title = view?.title?.takeIf { it.isNotBlank() } ?: BrowserUtils.formatDisplayDomain(safeUrl)
                 tabUrls[tabId] = safeUrl
                 syncHistoryStacks(tabId, view)
@@ -740,6 +774,7 @@ class SafariWebViewManager(
 
         syncYouTubeShield(tabId, webView)
         syncSocialShield(tabId, webView)
+        syncSpotifyShield(tabId, webView)
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -764,7 +799,10 @@ class SafariWebViewManager(
                     val copy = icon.copy(Bitmap.Config.ARGB_8888, false)
                     faviconsByTab[tabId] = copy
                     val host = BrowserUtils.extractHost(view?.url.orEmpty())
-                    if (host.isNotBlank()) faviconsByHost[host] = copy
+                    if (host.isNotBlank()) {
+                        faviconsByHost[host] = copy
+                        if (!isPrivate) com.ios.safari.data.SiteIcons.save(context, host, copy)
+                    }
                 }
             }
 
@@ -870,12 +908,27 @@ class SafariWebViewManager(
 
             override fun onPermissionRequest(request: PermissionRequest?) {
                 request ?: return
+                val host = request.origin?.host ?: request.origin.toString()
+                val drm = SitePermissions.protectedMedia(request.resources)
+                if (drm.isNotEmpty()) {
+                    // The licence carries an identifier for this phone, so a private tab asks first
+                    if (!isPrivate) return request.grant(drm)
+                    callbacks.onShowJsDialog(
+                        JsDialogRequest(
+                            type = "confirm",
+                            confirmLabel = "Allow",
+                            message = "\"$host\" would like to play protected content. This can identify your phone.",
+                            onConfirm = { request.grant(drm) },
+                            onCancel = { request.deny() }
+                        )
+                    )
+                    return
+                }
                 val wanted = SitePermissions.supported(request.resources)
                 if (wanted.isEmpty()) {
                     request.deny()
                     return
                 }
-                val host = request.origin?.host ?: request.origin.toString()
                 callbacks.onShowJsDialog(
                     JsDialogRequest(
                         type = "confirm",
@@ -943,7 +996,8 @@ class SafariWebViewManager(
         ws.mediaPlaybackRequiresUserGesture = false
         ws.cacheMode = if (isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
         // Set only when it differs, and for the page that is open (Google hosts get their own)
-        val desktop = desktopMode || settings.defaultDesktopMode
+        // A choice made for this site wins over "All Websites"
+        val desktop = callbacks.getDesktopForHost(BrowserUtils.extractHost(webView.url.orEmpty()), desktopMode)
         val userAgent = webView.url?.takeIf { it.startsWith("http") }?.let { userAgentFor(it, desktop) }
             ?: userAgentFor("", desktop)
         changeUserAgent(webView, userAgent)
@@ -1023,7 +1077,9 @@ class SafariWebViewManager(
      */
     internal fun userAgentFor(url: String, desktop: Boolean): String {
         if (desktop) return DESKTOP_USER_AGENT
-        val asChrome = callbacks.getSettings().fixSignIn || BrowserUtils.isGoogleHost(BrowserUtils.extractHost(url))
+        val host = BrowserUtils.extractHost(url)
+        val asChrome = callbacks.getSettings().fixSignIn || BrowserUtils.isGoogleHost(host) ||
+            SitePermissions.isStreamingSite(host)
         if (!asChrome) return MOBILE_USER_AGENT
         val own = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
         return own?.replace("; wv", "")?.replace(Regex(" Version/\\d+\\.\\d+"), "") ?: MOBILE_USER_AGENT
@@ -1326,6 +1382,7 @@ class SafariWebViewManager(
         popupOpeners.remove(tabId)
         youTubeShields.remove(tabId)
         socialShields.remove(tabId)
+        spotifyShields.remove(tabId)
         webViews.remove(tabId)?.let { wv ->
             wv.stopLoading()
             wv.removeAllViews()

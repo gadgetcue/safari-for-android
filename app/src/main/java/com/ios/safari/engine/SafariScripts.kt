@@ -104,7 +104,12 @@ object SafariScripts {
         val list = org.json.JSONArray(selectors).toString()
         return """
             (function() {
-                if (window.__safariFilters) return;
+                if (window.__safariFilters) {
+                    // Blocking was turned off and on again while this page stayed open
+                    var kept = document.getElementById('__safari_filter_lists');
+                    if (kept) kept.disabled = false;
+                    return;
+                }
                 window.__safariFilters = true;
                 var style = document.createElement('style');
                 style.id = '__safari_filter_lists';
@@ -270,7 +275,8 @@ object SafariScripts {
                         continue;
                     }
                     var t = cleanText(el);
-                    if (tag === 'p' && t.length < 28) continue;
+                    // Short lines are menu text on a bare page, but part of the story inside an article
+                    if (tag === 'p' && t.length < 28 && root === document.body) continue;
                     if (tag === 'li' && t.length < 12) continue;
                     if (t.length < 4 || seenText[t]) continue;
                     seenText[t] = true;
@@ -304,6 +310,21 @@ object SafariScripts {
             }
         })();
     """
+
+    /** Takes the place of the engine's own error page. The link loads the address again. */
+    fun buildErrorPageJs(url: String): String = """
+        (function(url) {
+            var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            var root = document.documentElement;
+            root.innerHTML = '<head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body>';
+            var body = root.querySelector('body');
+            body.style.cssText = 'margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 32px;box-sizing:border-box;font-family:sans-serif;background:' + (dark ? '#000;color:#fff' : '#fff;color:#000');
+            function add(tag, text, css) { var e = document.createElement(tag); e.textContent = text; e.style.cssText = css; body.appendChild(e); return e; }
+            add('h1', 'Safari Can\u2019t Open the Page', 'font-size:22px;margin:0 0 10px');
+            add('p', navigator.onLine ? 'The server can\u2019t be reached.' : 'Your phone isn\u2019t connected to the internet.', 'font-size:15px;opacity:.6;margin:0 0 22px');
+            add('a', 'Try Again', 'font-size:17px;color:#007aff;text-decoration:none;padding:10px 24px;border-radius:22px;background:rgba(127,127,127,.16)').href = url;
+        })(${'$'}{org.json.JSONObject.quote(url)});
+    """.trimIndent()
 
     fun buildApplyHiddenSelectorsJs(selectors: List<String>): String {
         if (selectors.isEmpty()) return ""

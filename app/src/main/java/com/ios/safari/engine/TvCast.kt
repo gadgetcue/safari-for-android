@@ -109,7 +109,7 @@ class TvCast(context: Context) {
                 scope.launch { resolving = false; resolveNext() }
             }
         }
-        runCatching { nsd.resolveService(next, listener) }.onFailure { resolving = false }
+        runCatching { nsd.resolveService(next, listener) }.onFailure { resolving = false; resolveNext() }
     }
 
     /** Hands [media] to the TV. [onPlaying] runs once the TV has it. */

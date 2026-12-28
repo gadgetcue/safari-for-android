@@ -125,10 +125,7 @@ fun CustomizeStartPageSheetContent(
     SheetScaffold(
         "Customize Start Page",
         button = { at ->
-            Box(
-                at.size(44.dp).clip(CircleShape).background(colors.cardBackground).iosBounceClick(onClick = onDismiss),
-                contentAlignment = Alignment.Center
-            ) { SafariGlyph(SafariIcon.Close, colors.label, size = 16.dp, strokeWidth = 2.2f) }
+            SheetIconButton(SafariIcon.Close, "Close", at, onClick = onDismiss)
         }
     ) {
         Column(
@@ -148,9 +145,11 @@ fun CustomizeStartPageSheetContent(
             }
 
             val hasImage = config.wallpaperId != "none"
+            var lastImage by rememberSaveable { mutableStateOf("ocean") }
+            if (hasImage) lastImage = config.wallpaperId
             Column(card) {
                 IosRow("Background Image", trailing = {
-                    IosToggleSwitch(hasImage, { on -> onUpdate { it.copy(wallpaperId = if (on) "ocean" else "none") } })
+                    IosToggleSwitch(hasImage, { on -> onUpdate { it.copy(wallpaperId = if (on) lastImage else "none") } })
                 })
                 IosRow("Online Wallpapers", value = "50", showChevron = true, onClick = { gallery = true })
                 AnimatedVisibility(hasImage, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {

@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -44,6 +45,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ios.safari.data.BookmarkFolder
@@ -77,33 +79,24 @@ internal fun SheetHeader(
     trailingText: String = "Done",
     onTrailingClick: () -> Unit,
     leadingText: String? = null,
-    onLeadingClick: (() -> Unit)? = null
+    onLeadingClick: (() -> Unit)? = null,
+    // None where the sheet already insets everything in it
+    inset: Dp = 16.dp
 ) {
     val colors = SafariTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 6.dp),
+        contentAlignment = Alignment.Center
     ) {
         if (leadingText != null && onLeadingClick != null) {
-            Text(
-                text = leadingText,
-                style = SafariTypography.body,
-                color = colors.accent,
-                modifier = Modifier.iosBounceClick { onLeadingClick() }
-            )
-        } else {
-            Spacer(Modifier.width(48.dp))
+            val at = Modifier.align(Alignment.CenterStart)
+            if (leadingText == "+") SheetIconButton(SafariIcon.Plus, "Add", at, onClick = onLeadingClick)
+            else SheetTextButton(leadingText, at, onClick = onLeadingClick)
         }
-        Text(title, style = SafariTypography.headline.copy(fontSize = 17.sp), color = colors.label)
-        Text(
-            text = trailingText,
-            style = SafariTypography.headline.copy(fontSize = 16.sp),
-            color = colors.accent,
-            modifier = Modifier.iosBounceClick { onTrailingClick() }
-        )
+        Text(title, style = SafariTypography.headline, color = colors.label)
+        val at = Modifier.align(Alignment.CenterEnd)
+        if (trailingText == "Done") SheetIconButton(SafariIcon.Check, "Done", at, prominent = true, onClick = onTrailingClick)
+        else SheetTextButton(trailingText, at, prominent = true, onClick = onTrailingClick)
     }
 }
 
@@ -447,6 +440,7 @@ fun BookmarksSheetContent(
     onDeleteBookmark: (String) -> Unit,
     onAddBookmarkHere: () -> Unit,
     onCreateFolder: (String) -> Unit,
+    onDeleteFolder: (String) -> Unit,
     onToggleReadingRead: (String) -> Unit,
     onDeleteReadingItem: (String) -> Unit,
     onDeleteHistoryItem: (String) -> Unit,
@@ -520,13 +514,15 @@ fun BookmarksSheetContent(
                                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                                    androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
                                     BasicTextField(
                                         value = newFolderName,
                                         onValueChange = { newFolderName = it },
                                         singleLine = true,
                                         textStyle = SafariTypography.body.copy(color = colors.label),
                                         cursorBrush = SolidColor(colors.accent),
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).focusRequester(focus),
                                         decorationBox = { inner ->
                                             if (newFolderName.isEmpty()) Text("Folder name", color = colors.tertiaryLabel)
                                             inner()
@@ -554,9 +550,18 @@ fun BookmarksSheetContent(
                             it.folderId == folder.id &&
                                 (q.isEmpty() || it.title.lowercase().contains(q) || it.url.lowercase().contains(q))
                         }
-                        if (items.isNotEmpty()) {
+                        // A folder just made has nothing in it yet and still has to show
+                        if (items.isNotEmpty() || (q.isEmpty() && !folder.isSystem)) {
                             item {
-                                IosInsetGroup(header = folder.name) {
+                                IosInsetGroup(header = com.ios.safari.ui.components.folderTitle(folder)) {
+                                    if (items.isEmpty()) {
+                                        Text(
+                                            "No bookmarks yet",
+                                            style = SafariTypography.footnote,
+                                            color = colors.secondaryLabel,
+                                            modifier = Modifier.fillMaxWidth().padding(14.dp)
+                                        )
+                                    }
                                     items.forEachIndexed { idx, bm ->
                                         val host = BrowserUtils.extractHost(bm.url)
                                         Row(
@@ -580,6 +585,10 @@ fun BookmarksSheetContent(
                                             )
                                         }
                                         if (idx < items.lastIndex) IosDivider(startIndent = 58.dp)
+                                    }
+                                    if (!folder.isSystem && q.isEmpty()) {
+                                        IosDivider()
+                                        com.ios.safari.ui.components.DeleteFolderRow(items.size) { onDeleteFolder(folder.id) }
                                     }
                                 }
                             }
@@ -642,7 +651,7 @@ fun BookmarksSheetContent(
                                             .padding(horizontal = 14.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        SiteMonogramAvatar(rl.title, rl.url, size = 40.dp, cornerRadius = 10.dp)
+                                        SiteMonogramAvatar(rl.title, rl.url, size = 40.dp, cornerRadius = 10.dp, favicon = faviconsByHost[BrowserUtils.extractHost(rl.url)])
                                         Spacer(Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1036,7 +1045,7 @@ fun SslInfoSheetContent(details: SslDetails, onDismiss: () -> Unit) {
                         Text(details.host, style = SafariTypography.title3, color = colors.label)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            if (details.isSecure) "Connection is Secure (HTTPS)" else "Connection is Not Secure (HTTP)",
+                            if (details.isSecure) "Connection is Secure (HTTPS)" else "Connection is Not Secure",
                             style = SafariTypography.footnote,
                             color = if (details.isSecure) colors.green else colors.orange
                         )
@@ -1070,7 +1079,7 @@ fun QrCodeSheetContent(url: String, title: String, onCopyLink: () -> Unit, onDis
     val colors = SafariTheme.colors
     val qrBitmap = remember(url) { BrowserUtils.generateQrCodeBitmap(url, 560) }
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         SheetHeader(title = "Share QR Code", onTrailingClick = onDismiss)
@@ -1091,7 +1100,7 @@ fun QrCodeSheetContent(url: String, title: String, onCopyLink: () -> Unit, onDis
         Text(title, style = SafariTypography.headline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(BrowserUtils.formatDisplayDomain(url), style = SafariTypography.footnote, color = colors.secondaryLabel)
         Spacer(Modifier.height(20.dp))
-        IosInsetGroup {
+        IosInsetGroup(modifier = Modifier.padding(horizontal = 24.dp)) {
             IosRow("Copy Link", leadingIcon = SafariIcon.Copy, leadingIconTint = colors.accent, onClick = { onCopyLink(); onDismiss() })
         }
     }
@@ -1111,13 +1120,13 @@ fun ReaderOptionsSheetContent(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SheetHeader(title = "Reader Options", onTrailingClick = onDismiss)
+        SheetHeader(title = "Reader Options", onTrailingClick = onDismiss, inset = 0.dp)
         // Themes
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(
                 Triple("white", Color.White, Color.Black),
                 Triple("sepia", Color(0xFFF6EFE2), Color(0xFF3E3224)),
-                Triple("gray", Color(0xFF5A5A5E), Color.White),
+                Triple("gray", Color(0xFFE5E5EA), Color(0xFF1C1C1E)),
                 Triple("dark", Color(0xFF141416), Color.White)
             ).forEach { (id, bg, fg) ->
                 val selected = settings.readerTheme == id
@@ -1182,9 +1191,9 @@ fun ClearHistorySheetContent(
     val colors = SafariTheme.colors
     val now = System.currentTimeMillis()
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SheetHeader(title = "Clear History", onTrailingClick = onDismiss)
+        SheetHeader(title = "Clear History", onTrailingClick = onDismiss, inset = 0.dp)
         Text(
-            "Clearing removes history, cookies, and other browsing data from Safari.",
+            "Clearing removes history from Safari. Cookies and website data are removed only with All Time.",
             style = SafariTypography.footnote,
             color = colors.secondaryLabel,
             modifier = Modifier.padding(horizontal = 8.dp)
@@ -1268,7 +1277,7 @@ fun BookmarkEditorSheetContent(
         id == BookmarkItem.ROOT_FOLDER_ID -> "Bookmarks"
         id.startsWith(BookmarkItem.GROUP_PREFIX) ->
             groups.firstOrNull { BookmarkItem.GROUP_PREFIX + it.id == id }?.name ?: "Tab Group"
-        else -> folders.firstOrNull { it.id == id }?.name ?: "Bookmarks"
+        else -> folders.firstOrNull { it.id == id }?.let { com.ios.safari.ui.components.folderTitle(it) } ?: "Bookmarks"
     }
     fun iconOf(id: String) = when {
         id == favorites -> SafariIcon.Star
@@ -1303,7 +1312,7 @@ fun BookmarkEditorSheetContent(
                 unfolded = false
             }
             IosInsetGroup {
-                EditorField(folderName, "Title") { naming = it }
+                EditorField(folderName, "Title", focused = true) { naming = it }
             }
         }
         return
@@ -1383,15 +1392,17 @@ private fun EditorHeader(title: String, canSave: Boolean, onClose: () -> Unit, o
 }
 
 @Composable
-private fun EditorField(value: String, hint: String, onChange: (String) -> Unit) {
+private fun EditorField(value: String, hint: String, focused: Boolean = false, onChange: (String) -> Unit) {
     val colors = SafariTheme.colors
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (focused) androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
     BasicTextField(
         value = value,
         onValueChange = onChange,
         singleLine = true,
         textStyle = SafariTypography.body.copy(color = colors.label),
         cursorBrush = SolidColor(colors.accent),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).padding(horizontal = 14.dp, vertical = 13.dp),
         decorationBox = { inner -> if (value.isEmpty()) Text(hint, color = colors.tertiaryLabel); inner() }
     )
 }

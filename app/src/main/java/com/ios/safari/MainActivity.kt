@@ -178,22 +178,33 @@ class MainActivity : FragmentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
+            WebAppActivity.ACTION_DOWNLOAD -> WebAppActivity.handOver?.let {
+                WebAppActivity.handOver = null
+                controller.dismissOverlays()
+                controller.webViewManager.enqueueDownload(
+                    it.url, it.fileName, it.mimeType.ifBlank { "application/octet-stream" }, it.userAgent,
+                    it.length, false, it.disposition
+                )
+                controller.activeSheet = com.ios.safari.engine.SafariSheet.DOWNLOADS
+            }
             SafariWidgets.ACTION_OPEN -> {
                 SafariWidgets.read(intent)?.let { (action, url) -> controller.openFromWidget(action, url) }
             }
             com.ios.safari.engine.DownloadService.ACTION_SHOW -> {
+                controller.dismissOverlays()
                 controller.activeSheet = com.ios.safari.engine.SafariSheet.DOWNLOADS
             }
             Intent.ACTION_VIEW -> {
                 val url = intent.dataString
                 if (!url.isNullOrBlank() && (url.startsWith("http://") || url.startsWith("https://"))) {
+                    controller.dismissOverlays()
                     controller.openNewTab(url, isPrivate = false, selectImmediately = true)
                 }
             }
             Intent.ACTION_WEB_SEARCH -> {
                 val q = intent.getStringExtra(SearchManager.QUERY)
                 if (!q.isNullOrBlank()) {
-                    controller.openUrlInActiveTab(q)
+                    controller.searchFromOutside(q)
                 }
             }
         }
@@ -349,6 +360,7 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         video.onResume()
+        controller.onAppForeground()
     }
 
     override fun onPause() {

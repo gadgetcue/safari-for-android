@@ -113,6 +113,8 @@ object PageWatcher {
 class PageWatchWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val url = inputData.getString("url") ?: return Result.failure()
+        // With the VPN switched on, a check never goes out around it
+        if (Vpn.holdsBackgroundTraffic(applicationContext)) return Result.success()
         val html = PageWatcher.download(url) ?: return Result.success()
         val now = PageWatcher.fingerprint(html)
         val prefs = PageWatcher.prefs(applicationContext)

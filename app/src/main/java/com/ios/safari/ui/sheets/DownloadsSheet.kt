@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ios.safari.data.DownloadItem
 import com.ios.safari.ui.components.IosDropdownMenu
+import com.ios.safari.ui.components.glassCard
+import com.ios.safari.ui.components.glassCardShadow
 import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
 import com.ios.safari.ui.theme.SafariTheme
@@ -123,7 +125,9 @@ fun DownloadsSheetContent(
             }
             item {
                 Column(
-                    Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.cardBackground)
+                    Modifier.padding(top = 12.dp).fillMaxWidth()
+                        .glassCardShadow(RoundedCornerShape(18.dp), colors.isDark)
+                        .glassCard(RoundedCornerShape(18.dp), colors)
                 ) {
                     Text(
                         "Show in Downloads Folder",
@@ -174,7 +178,7 @@ private fun DownloadRow(
     var menu by remember { mutableStateOf(false) }
     val drag = rememberDraggableState { delta -> scope.launch { slide.snapTo((slide.value + delta).coerceAtMost(0f)) } }
 
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))) {
+    Box(Modifier.fillMaxWidth().glassCardShadow(RoundedCornerShape(18.dp), colors.isDark).clip(RoundedCornerShape(18.dp))) {
         if (slide.value < 0f) {
             Box(Modifier.matchParentSize().background(colors.destructive), contentAlignment = Alignment.CenterEnd) {
                 Text(
@@ -189,7 +193,7 @@ private fun DownloadRow(
             modifier = Modifier
                 .offset { IntOffset(slide.value.roundToInt(), 0) }
                 .fillMaxWidth()
-                .background(colors.cardBackground)
+                .glassCard(RoundedCornerShape(18.dp), colors)
                 .draggable(
                     state = drag,
                     orientation = Orientation.Horizontal,

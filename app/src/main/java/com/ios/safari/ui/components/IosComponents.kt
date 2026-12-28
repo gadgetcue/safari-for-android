@@ -28,7 +28,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -173,6 +172,11 @@ fun LiquidGlassSurface(
 ) {
     val colors = SafariTheme.colors
     val base = tintColor ?: colors.glassSurface
+    // Bars over a page: the Clear to Tinted slider sets how much colour is in the glass, over its whole length
+    // 0 at the slider's default; a bar taking a page's colour (PageTint) starts with more of it
+    val slid = if (tintColor == null) 0.6f * (colors.liquidGlassTint - 0.42f) else null
+    val onPage = base.alpha > 0.75f
+    fun slidAlpha(plain: Float, tinted: Float) = slid?.let { ((if (onPage) tinted else plain) + it).coerceIn(0.05f, 0.95f) }
     // The glass must bend at the same corners the shape has, or a sheet bulges into an oval
     val density = androidx.compose.ui.platform.LocalDensity.current
     val corner = if (shape is androidx.compose.foundation.shape.CornerBasedShape && shape != CircleShape) {
@@ -206,7 +210,7 @@ fun LiquidGlassSurface(
                 Modifier.matchParentSize().glasmioGlass(
                     page = source,
                     shape = shape,
-                    tint = base.copy(alpha = (base.alpha * 0.7f).coerceIn(0.28f, 0.62f)),
+                    tint = base.copy(alpha = slidAlpha(0.28f, 0.55f) ?: (base.alpha * 0.7f).coerceIn(0.28f, 0.62f)),
                     fill = base.copy(alpha = 1f)
                 )
             )
@@ -216,7 +220,10 @@ fun LiquidGlassSurface(
                 Modifier.matchParentSize().runeGlass(
                     backdrop = source,
                     shape = shape,
-                    tint = base.copy(alpha = if (frosted) (base.alpha + 0.2f).coerceIn(0.4f, 0.75f) else (base.alpha * 0.75f).coerceIn(0.32f, 0.68f)),
+                    tint = base.copy(
+                        alpha = (if (frosted) slidAlpha(0.58f, 0.75f) else slidAlpha(0.32f, 0.59f))
+                            ?: if (frosted) (base.alpha + 0.2f).coerceIn(0.4f, 0.75f) else (base.alpha * 0.75f).coerceIn(0.32f, 0.68f)
+                    ),
                     fallback = base,
                     blur = if (frosted) 18.dp else 6.dp,
                     lens = !frosted,
@@ -508,8 +515,9 @@ fun IosSegmentedControl(
             .background(if (colors.isDark) Color(0xFF2C2C30) else Color(0x1E767680), CircleShape)
             .liquidTabGestures(tabs, onSelected)
     ) {
-        if (items.isNotEmpty()) LiquidTabLens(tabs, resting = if (colors.isDark) Color(0xFF636368) else Color.White)
-        Row(modifier = Modifier.fillMaxSize().padding(3.dp)) {
+        val labels = rememberLensSource()
+        if (items.isNotEmpty()) LiquidTabLens(tabs, resting = if (colors.isDark) Color(0xFF636368) else Color.White, behind = labels)
+        Row(modifier = Modifier.fillMaxSize().lensSource(labels).padding(3.dp)) {
             items.forEachIndexed { idx, label ->
                 Box(
                     modifier = Modifier
@@ -566,6 +574,8 @@ fun IosBottomSheetOverlay(
     SheetColors {
         val colors = SafariTheme.colors
         var dragOffsetY by remember { mutableFloatStateOf(0f) }
+        // The sheet is recorded while a menu is open over it, so the menu can blur it
+        val own = rememberBackdrop(LocalBackdrop.current != null, OpenMenus.count.intValue > 0)
 
         AnimatedVisibility(
             visible = visible,
@@ -606,6 +616,7 @@ fun IosBottomSheetOverlay(
                         .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtLeast(0)) }
                         .shadow(28.dp, RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp))
                         .clip(RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp))
+                        .backdropSource(own)
                         // Full sheets are solid in Safari: no page colour shows through them
                         .background(backgroundColor ?: colors.groupedBackground)
                         .clickable(
@@ -648,7 +659,7 @@ fun IosBottomSheetOverlay(
                         }
                     }
                     val body: @Composable ColumnScope.() -> Unit = {
-                        CompositionLocalProvider(LocalBackdrop provides null) { content() }
+                        CompositionLocalProvider(LocalBackdrop provides own, LocalEnclosingBackdrop provides own) { content() }
                     }
                     if (dragStripOverContent) {
                         Box {
@@ -695,10 +706,7 @@ fun IosAlertDialog(
             modifier = Modifier
                 .liquidPopup()
                 .width(304.dp)
-                .shadow(28.dp, RoundedCornerShape(28.dp))
-                .clip(RoundedCornerShape(28.dp))
-                .backdropBlur()
-                .background(if (LocalBackdrop.current != null) colors.popupTint else colors.glassElevated)
+                .popupGlass(colors, 28.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1067,30 +1075,10 @@ fun IosDropdownMenu(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = com.ios.safari.ui.theme.LocalAppColors.current ?: SafariTheme.colors
-    val blurred = LocalBackdrop.current != null
-    val fill = if (blurred) colors.popupTint else colors.glassElevated.copy(alpha = 0.97f)
     // Where the button is, so the menu can grow from that corner
     var anchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Box(Modifier.onGloballyPositioned { anchor = it.positionOnScreen() })
-    CompositionLocalProvider(LocalEnclosingBackdrop provides null) {
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = onDismissRequest,
-            modifier = modifier
-                .liquidPopup(from = growFrom, anchor = anchor)
-                .clip(RoundedCornerShape(26.dp))
-                .backdropBlur()
-                .background(if (blurred) fill else Color.Transparent)
-                .widthIn(min = 230.dp, max = 286.dp),
-            shape = RoundedCornerShape(26.dp),
-            containerColor = if (blurred) Color.Transparent else fill,
-            tonalElevation = 0.dp,
-            shadowElevation = if (blurred) 3.dp else 24.dp,
-            border = null,
-            content = {
-                CountAsOpenMenu()
-                androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }
-            }
-        )
+    GlassMenuPopup(expanded, onDismissRequest, colors, modifier.liquidPopup(from = growFrom, anchor = anchor)) {
+        androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }
     }
 }

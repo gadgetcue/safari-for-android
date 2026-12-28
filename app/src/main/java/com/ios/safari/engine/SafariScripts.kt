@@ -10,12 +10,53 @@ package com.ios.safari.engine
  */
 object SafariScripts {
 
-    const val EXTRACT_THEME_COLOR_JS = """
+    /**
+     * The colour behind the status bar, chosen as Safari on iOS 26 and later chooses it: a header
+     * fixed or stuck to the top and spanning most of the width, else the page's own background.
+     * The theme-color tag is ignored, as Safari now ignores it. Returns "#rrggbb".
+     */
+    const val TOP_COLOR_JS = """
         (function() {
-            var meta = document.querySelector('meta[name="theme-color"]');
-            if (meta && meta.content) return meta.content;
-            var bg = window.getComputedStyle(document.body || document.documentElement).backgroundColor;
-            return bg || '';
+            var width = window.innerWidth;
+            if (!width) return '';
+            var ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+            // Any CSS colour notation, as red, green, blue and opacity
+            function rgba(css) {
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = 'rgba(0,0,0,0)';
+                ctx.fillStyle = css;
+                ctx.fillRect(0, 0, 1, 1);
+                return ctx.getImageData(0, 0, 1, 1).data;
+            }
+            function over(top, base) {
+                var a = top[3] / 255;
+                return [0, 1, 2].map(function(i) { return Math.round(top[i] * a + base[i] * (1 - a)); });
+            }
+            var page = [255, 255, 255];
+            [document.documentElement, document.body].forEach(function(e) {
+                if (e) page = over(rgba(getComputedStyle(e).backgroundColor), page);
+            });
+            function stuck(e) {
+                for (; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+                    var p = getComputedStyle(e).position;
+                    if (p === 'fixed' || p === 'sticky') return true;
+                }
+                return false;
+            }
+            function header() {
+                var found = document.elementsFromPoint(width / 2, 2);
+                for (var i = 0; i < found.length; i++) {
+                    var box = found[i].getBoundingClientRect();
+                    if (box.top > 4 || box.height <= 4 || box.width < width * 0.8) continue;
+                    var c = rgba(getComputedStyle(found[i]).backgroundColor);
+                    // A faint scrim dims the page but is not a header
+                    if (c[3] > 25 && stuck(found[i])) return c;
+                }
+                return null;
+            }
+            var bar = header();
+            var shown = bar ? over(bar, page) : page;
+            return '#' + shown.map(function(v) { return (v < 16 ? '0' : '') + v.toString(16); }).join('');
         })();
     """
 

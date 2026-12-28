@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.ios.safari.ui.components.backdropBlur
 import com.ios.safari.ui.components.liquidPopup
 import com.ios.safari.ui.components.backdropSource
+import com.ios.safari.ui.components.popupGlass
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -1418,10 +1419,7 @@ private fun SafariContextMenuOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(20.dp, RoundedCornerShape(18.dp))
-                    .clip(RoundedCornerShape(18.dp))
-                    .backdropBlur()
-                    .background(if (com.ios.safari.ui.components.LocalBackdrop.current != null) colors.popupTint else colors.glassElevated)
+                    .popupGlass(colors, 18.dp)
                     .padding(16.dp)
             ) {
                 Text(
@@ -1444,10 +1442,7 @@ private fun SafariContextMenuOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(20.dp, RoundedCornerShape(16.dp))
-                    .clip(RoundedCornerShape(16.dp))
-                    .backdropBlur()
-                    .background(if (com.ios.safari.ui.components.LocalBackdrop.current != null) colors.popupTint else colors.glassElevated)
+                    .popupGlass(colors, 16.dp)
             ) {
                 IosRow("Open", leadingIcon = SafariIcon.ArrowUpRight, leadingIconTint = colors.label, onClick = onOpen)
                 IosDivider()

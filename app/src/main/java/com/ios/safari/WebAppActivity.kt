@@ -47,6 +47,7 @@ class WebAppActivity : ComponentActivity() {
         activity = this,
         evaluate = { script, done -> web.evaluateJavascript(script) { done(it) } },
         tapPage = { tapCentre() },
+        page = { web },
         settings = { settings },
         pageIsOpen = { true },
         mayFloat = { true },

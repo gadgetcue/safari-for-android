@@ -48,6 +48,7 @@ class MainActivity : FragmentActivity() {
         activity = this,
         evaluate = { script, done -> controller.webViewManager.evaluate(controller.activeTab.id, script, done) },
         tapPage = { controller.webViewManager.tapCentre(controller.activeTab.id) },
+        page = { controller.webViewManager.getExistingWebView(controller.activeTab.id) },
         settings = { controller.settings },
         pageIsOpen = { !controller.activeTab.isStartPage },
         // A locked private tab never floats

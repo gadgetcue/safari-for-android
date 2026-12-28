@@ -1,5 +1,9 @@
 # Change log
 
+## 0.17.1
+
+- Picture in Picture from YouTube now shows only the video. The small window could show the whole page and the address bar when YouTube dropped full screen
+
 ## 0.17.0
 
 **Online wallpapers**

@@ -47,6 +47,7 @@ class VideoHost(
     private val activity: ComponentActivity,
     private val evaluate: (String, (String?) -> Unit) -> Unit,
     private val tapPage: () -> Unit,
+    private val page: () -> View?,
     private val settings: () -> SafariSettings,
     private val pageIsOpen: () -> Boolean,
     private val mayFloat: () -> Boolean,
@@ -144,7 +145,6 @@ class VideoHost(
 
     /** A video playing inside the page, which is not full screen, such as on YouTube. */
     private var inlineVideo: Pair<Int, Int>? = null
-    private var fullscreenForSmallWindow = false
 
     // Android needs to know before you leave whether there is something to float, so the page is asked
     private val watchInlineVideo = object : Runnable {
@@ -314,20 +314,77 @@ class VideoHost(
         if (Build.VERSION.SDK_INT < 31 && floatsOnLeaving()) float()
     }
 
+    /** Where the page was taken from while it fills the small window. */
+    private var pageHome: Triple<View, ViewGroup, ViewGroup.LayoutParams>? = null
+    private var filled = false
+
+    /**
+     * Puts only the video in the small window: the page is made to show nothing else, and is laid over
+     * the app's bars. A video in another site's frame cannot be reached that way, so it is asked to go
+     * full screen instead.
+     */
+    private fun fill(play: Boolean) {
+        evaluate(VideoScripts.float(play)) { found ->
+            if (!pip || videoView != null) {
+                evaluate(VideoScripts.UNFLOAT) {}
+            } else if (found == "true") {
+                filled = true
+                liftPage()
+                decor.removeCallbacks(keepFilled)
+                decor.post(keepFilled)
+            } else {
+                fullscreenByTap()
+            }
+        }
+    }
+
+    // Also keeps the window's buttons right, and follows the page if it swaps in another video
+    private val keepFilled = object : Runnable {
+        override fun run() {
+            if (!filled) return
+            evaluate(VideoScripts.float(false)) {}
+            evaluate(VideoScripts.STATE) { if (filled) onVideoState(VideoScripts.parse(it)) }
+            decor.postDelayed(this, 500)
+        }
+    }
+
+    private fun liftPage() {
+        val view = page() ?: return
+        val home = view.parent as? ViewGroup ?: return
+        if (home === decor) return
+        pageHome = Triple(view, home, view.layoutParams)
+        home.removeView(view)
+        decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun unfill() {
+        if (!filled) return
+        filled = false
+        decor.removeCallbacks(keepFilled)
+        pageHome?.let { (view, home, params) ->
+            decor.removeView(view)
+            (view.parent as? ViewGroup)?.removeView(view)
+            home.addView(view, params)
+        }
+        pageHome = null
+        evaluate(VideoScripts.RESTORE) {}
+        evaluate(VideoScripts.UNFLOAT) {}
+        videoState = null
+        updateParams()
+    }
+
     fun onPictureInPictureModeChanged(floating: Boolean) {
         controlsHidden.value = floating
         val stopped = activity.lifecycle.currentState == Lifecycle.State.CREATED
-        if (floating && videoView == null) {
-            // Floated from inside the page: make the video fill the small window
-            fullscreenForSmallWindow = true
-            fullscreenByTap()
-        } else if (!floating && fullscreenForSmallWindow) {
-            // Opening the window again puts the video back in its page, as on iOS
-            fullscreenForSmallWindow = false
-            if (!stopped) exit()
-        }
         // Closing the small window leaves the app stopped, so the video should not play on unseen
         if (!floating && stopped) evaluate(VideoScripts.command("v.pause();")) {}
+        if (floating) {
+            // Floated from inside the page
+            if (videoView == null) fill(play = inlineVideo != null)
+        } else {
+            // Opening the window again puts the video back in its page, as on iOS
+            unfill()
+        }
     }
 
     /**
@@ -335,11 +392,11 @@ class VideoHost(
      * seeing the screen upright again), which leaves the whole page in the small window.
      */
     fun onPageLeftFullscreen() {
+        val playing = videoState?.paused == false
         exit()
         // Given a moment: the page can leave just before Android says the window is small
         decor.postDelayed({
-            // The video element itself this time, which the page does not take back
-            if (pip && videoView == null) fullscreenByTap()
+            if (pip && videoView == null) fill(play = playing)
         }, 400)
     }
 

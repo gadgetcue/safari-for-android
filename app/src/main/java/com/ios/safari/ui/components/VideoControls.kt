@@ -110,7 +110,8 @@ data class VideoState(
 object VideoScripts {
     private const val FIND =
         "var f=document.fullscreenElement||document.webkitFullscreenElement;" +
-            "var v=f&&(f.tagName==='VIDEO'?f:f.querySelector('video'));"
+            "var v=f&&(f.tagName==='VIDEO'?f:f.querySelector('video'));" +
+            "if(!v)v=document.querySelector('video[data-safari-float]');"
 
     /** Null when the video is in a frame from another site, which only its own controls can reach. */
     const val STATE = "(function(){$FIND if(!v)return null;" +
@@ -135,6 +136,36 @@ object VideoScripts {
         "var ask=v.requestFullscreen||v.webkitRequestFullscreen;var p=ask&&ask.call(v);if(p&&p.catch)p.catch(function(){});" +
         "var q=v.play();if(q&&q.catch)q.catch(function(){});});" +
         "document.documentElement.appendChild(o);setTimeout(function(){o.remove();},1500);return true;})()"
+
+    /**
+     * Makes the page nothing but its video, for the small Picture in Picture window, without asking the
+     * page for full screen (YouTube drops that as the window shrinks). Safe to run again, and picks up a
+     * video the page has swapped in. With [play] a video stopped on the way carries on. False when the
+     * page has no video of its own.
+     */
+    fun float(play: Boolean) = "(function(){" +
+        "var v=document.querySelector('video[data-safari-float]');" +
+        "if(!v){function area(e){var r=e.getBoundingClientRect();return r.width*r.height;}" +
+        "var all=Array.prototype.filter.call(document.querySelectorAll('video'),function(e){return e.readyState>0&&area(e)>0;});" +
+        "all.sort(function(a,b){return (a.paused-b.paused)||(area(b)-area(a));});v=all[0];if(!v)return false;" +
+        "v.setAttribute('data-safari-float','');if($play){var q=v.play();if(q&&q.catch)q.catch(function(){});}}" +
+        "for(var p=v.parentElement;p;p=p.parentElement)p.setAttribute('data-safari-float-path','');" +
+        "if(!document.getElementById('safari-float')){var s=document.createElement('style');s.id='safari-float';" +
+        "s.textContent='html,body{overflow:hidden!important;background:#000!important}" +
+        "body *{visibility:hidden!important}" +
+        "[data-safari-float-path]{transform:none!important;translate:none!important;scale:none!important;filter:none!important;" +
+        "perspective:none!important;contain:none!important;container-type:normal!important;will-change:auto!important;" +
+        "clip-path:none!important;opacity:1!important;z-index:2147483647!important}" +
+        "video[data-safari-float]{visibility:visible!important;opacity:1!important;position:fixed!important;left:0!important;top:0!important;" +
+        "width:100vw!important;height:100vh!important;min-width:0!important;min-height:0!important;max-width:none!important;" +
+        "max-height:none!important;margin:0!important;padding:0!important;transform:none!important;object-fit:contain!important;" +
+        "background:#000!important;z-index:2147483647!important}';" +
+        "document.documentElement.appendChild(s);}return true;})()"
+
+    /** Gives the page back after [float]. */
+    const val UNFLOAT = "(function(){var s=document.getElementById('safari-float');if(s)s.remove();" +
+        "['data-safari-float','data-safari-float-path'].forEach(function(n){" +
+        "Array.prototype.forEach.call(document.querySelectorAll('['+n+']'),function(e){e.removeAttribute(n);});});})()"
 
     /**
      * The size of a video that is playing with sound in the page, as "1280x720", or nothing. Such a video

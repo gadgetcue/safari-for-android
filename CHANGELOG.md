@@ -1,5 +1,11 @@
 # Change log
 
+## 0.17.1
+
+- The tab group bar at the bottom of the tab overview now uses the same sliding glass as the Start Page bar: it lifts as soon as you touch it and follows while you drag
+- The Settings and Bookmarks switchers use that glass too
+- The Clear to Tinted slider in Settings now changes the bars over web pages along its whole length, also when they take the page's colour
+
 ## 0.17.0
 
 **Online wallpapers**

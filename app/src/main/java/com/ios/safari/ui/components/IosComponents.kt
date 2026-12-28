@@ -172,6 +172,11 @@ fun LiquidGlassSurface(
 ) {
     val colors = SafariTheme.colors
     val base = tintColor ?: colors.glassSurface
+    // Bars over a page: the Clear to Tinted slider sets how much colour is in the glass, over its whole length
+    // 0 at the slider's default; a bar taking a page's colour (PageTint) starts with more of it
+    val slid = if (tintColor == null) 0.6f * (colors.liquidGlassTint - 0.42f) else null
+    val onPage = base.alpha > 0.75f
+    fun slidAlpha(plain: Float, tinted: Float) = slid?.let { ((if (onPage) tinted else plain) + it).coerceIn(0.05f, 0.95f) }
     // The glass must bend at the same corners the shape has, or a sheet bulges into an oval
     val density = androidx.compose.ui.platform.LocalDensity.current
     val corner = if (shape is androidx.compose.foundation.shape.CornerBasedShape && shape != CircleShape) {
@@ -205,7 +210,7 @@ fun LiquidGlassSurface(
                 Modifier.matchParentSize().glasmioGlass(
                     page = source,
                     shape = shape,
-                    tint = base.copy(alpha = (base.alpha * 0.7f).coerceIn(0.28f, 0.62f)),
+                    tint = base.copy(alpha = slidAlpha(0.28f, 0.55f) ?: (base.alpha * 0.7f).coerceIn(0.28f, 0.62f)),
                     fill = base.copy(alpha = 1f)
                 )
             )
@@ -215,7 +220,10 @@ fun LiquidGlassSurface(
                 Modifier.matchParentSize().runeGlass(
                     backdrop = source,
                     shape = shape,
-                    tint = base.copy(alpha = if (frosted) (base.alpha + 0.2f).coerceIn(0.4f, 0.75f) else (base.alpha * 0.75f).coerceIn(0.32f, 0.68f)),
+                    tint = base.copy(
+                        alpha = (if (frosted) slidAlpha(0.58f, 0.75f) else slidAlpha(0.32f, 0.59f))
+                            ?: if (frosted) (base.alpha + 0.2f).coerceIn(0.4f, 0.75f) else (base.alpha * 0.75f).coerceIn(0.32f, 0.68f)
+                    ),
                     fallback = base,
                     blur = if (frosted) 18.dp else 6.dp,
                     lens = !frosted,
@@ -507,8 +515,9 @@ fun IosSegmentedControl(
             .background(if (colors.isDark) Color(0xFF2C2C30) else Color(0x1E767680), CircleShape)
             .liquidTabGestures(tabs, onSelected)
     ) {
-        if (items.isNotEmpty()) LiquidTabLens(tabs, resting = if (colors.isDark) Color(0xFF636368) else Color.White)
-        Row(modifier = Modifier.fillMaxSize().padding(3.dp)) {
+        val labels = rememberLensSource()
+        if (items.isNotEmpty()) LiquidTabLens(tabs, resting = if (colors.isDark) Color(0xFF636368) else Color.White, behind = labels)
+        Row(modifier = Modifier.fillMaxSize().lensSource(labels).padding(3.dp)) {
             items.forEachIndexed { idx, label ->
                 Box(
                     modifier = Modifier

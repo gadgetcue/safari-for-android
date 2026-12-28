@@ -1,10 +1,30 @@
 # Change log
 
-## 0.17.1
+## 0.17.2
 
+**Video player**
 - Picture in Picture from YouTube now shows only the video. The small window could show the whole page and the address bar when YouTube dropped full screen
 - Full screen shows only the video: sites' own controls no longer show under the player's, in the browser and in web apps
 - Spread two fingers in the player to fill the screen, pinch to see the whole picture again. The player remembers your choice
+
+## 0.17.1
+
+**Liquid Glass menus**
+- Pop-up menus blur what is behind them, bend it at the edge and catch light on their rim, including menus opened over Downloads and the other sheets
+- Fixed the hard rectangle that showed around a menu's shadow, and the darker box that showed inside it
+- Link previews, menus and alerts use the same glass, and the cards in Downloads have a lighter lit edge so menus still sit above them
+
+**Status bar**
+- It now takes the colour of the website, chosen as Safari on iOS 26 and later chooses it: a header stuck to the top of the page, otherwise the page's own background
+- It follows as you scroll or move to another page. A site's theme-color tag is no longer used
+
+**Glass switchers**
+- The tab group bar at the bottom of the tab overview now uses the same sliding glass as the Start Page bar: it lifts as soon as you touch it and follows while you drag
+- The Settings and Bookmarks switchers use that glass too
+- The Clear to Tinted slider in Settings now changes the bars over web pages along its whole length, also when they take the page's colour
+
+**Checked on a phone or not**
+- The automated tests and the release build pass. None of the changes in this version has been confirmed on a phone yet
 
 ## 0.17.0
 

@@ -1,0 +1,196 @@
+package com.ios.safari.ui.components
+
+import android.graphics.Paint
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.ios.safari.ui.theme.SafariColors
+import com.ios.safari.ui.theme.popupTint
+
+/**
+ * A soft shadow drawn only outside [shape]. The platform's elevation shadow also shows through a
+ * translucent fill, as a darker box inside the card.
+ */
+fun Modifier.glassShadow(shape: Shape, blur: Dp, alpha: Float, drop: Dp = blur / 3): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val path = Path().apply { addOutline(outline) }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.BLACK
+        // Android 8 ignores this for shapes, so those phones draw no shadow
+        setShadowLayer(blur.toPx(), 0f, drop.toPx(), Color.Black.copy(alpha = alpha).toArgb())
+    }
+    onDrawBehind {
+        clipPath(path, ClipOp.Difference) {
+            drawIntoCanvas { it.nativeCanvas.drawPath((path as androidx.compose.ui.graphics.AndroidPath).internalPath, paint) }
+        }
+    }
+}
+
+/** Light caught on the edge of a piece of glass: bright above and below, a faint line down the sides. */
+fun Modifier.glassRim(shape: Shape, dark: Boolean): Modifier = drawWithCache {
+    val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+    val side = if (dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.07f)
+    val brush = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = if (dark) 0.28f else 1f),
+        0.3f to side,
+        0.7f to side,
+        1f to Color.White.copy(alpha = if (dark) 0.14f else 0.9f)
+    )
+    // Half of the stroke falls outside the clipped shape
+    val width = Stroke(1.6.dp.toPx())
+    onDrawWithContent {
+        drawContent()
+        drawPath(path, brush, style = width)
+    }
+}
+
+/** True where a pop-up has something behind it that it can blur. */
+@Composable
+fun popupBlurs(): Boolean = LocalBackdrop.current.let { it != null && it !== LocalEnclosingBackdrop.current }
+
+/**
+ * Liquid Glass for menus and pop-up cards: the screen behind, blurred and bent at the edge, a thin
+ * tint, a lit rim and a shadow that lifts it above the cards under it.
+ */
+@Composable
+fun Modifier.popupGlass(colors: SafariColors, corner: Dp): Modifier {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
+    val blurs = popupBlurs()
+    val frosted = LocalFrostedGlass.current
+    val fill = when {
+        !blurs -> colors.glassElevated.copy(alpha = 0.98f)
+        frosted -> colors.popupTint
+        else -> colors.popupTint.copy(alpha = 0.7f)
+    }
+    return glassShadow(shape, blur = 24.dp, alpha = if (colors.isDark) 0.5f else 0.2f)
+        .clip(shape)
+        .backdropBlur(lensCornerDp = if (frosted) null else corner.value)
+        .background(fill)
+        .glassRim(shape, colors.isDark)
+}
+
+/** A card resting on a sheet: the same lit edge as a pop-up, with a much lower shadow. */
+fun Modifier.glassCardShadow(shape: Shape, dark: Boolean): Modifier =
+    glassShadow(shape, blur = 10.dp, alpha = if (dark) 0.35f else 0.09f)
+
+fun Modifier.glassCard(shape: Shape, colors: SafariColors): Modifier {
+    val base = colors.cardBackground
+    val top = if (colors.isDark) lerp(base, Color.White, 0.06f) else base
+    val bottom = if (colors.isDark) base else lerp(base, colors.groupedBackground, 0.35f)
+    return clip(shape).background(Brush.verticalGradient(listOf(top, bottom))).glassRim(shape, colors.isDark)
+}
+
+/** Room left round a menu inside its window, so that the window's edge never cuts the shadow. */
+private val SHADOW_ROOM = 36.dp
+
+private class MenuPosition(private val room: Int, private val margin: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val width = popupContentSize.width - 2 * room
+        val height = popupContentSize.height - 2 * room
+        val x = listOf(anchorBounds.left, anchorBounds.right - width)
+            .firstOrNull { it >= 0 && it + width <= windowSize.width }
+            ?: (windowSize.width - width).coerceAtLeast(0)
+        val y = listOf(anchorBounds.bottom, anchorBounds.top - height)
+            .firstOrNull { it >= margin && it + height <= windowSize.height - margin }
+            ?: (windowSize.height - margin - height).coerceAtLeast(margin)
+        return IntOffset(x - room, y - room)
+    }
+}
+
+/**
+ * The menu's own window. Material's DropdownMenu makes a window hardly larger than the menu, which
+ * cuts its shadow off in a visible rectangle.
+ */
+@Composable
+internal fun GlassMenuPopup(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    colors: SafariColors,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shown = remember { MutableTransitionState(false) }
+    shown.targetState = expanded
+    if (!shown.currentState && !shown.targetState) return
+    val density = LocalDensity.current
+    val position = remember(density) {
+        with(density) { MenuPosition(SHADOW_ROOM.roundToPx(), 48.dp.roundToPx()) }
+    }
+    val tallest = (LocalConfiguration.current.screenHeightDp - 96).dp
+    CompositionLocalProvider(LocalEnclosingBackdrop provides null) {
+        Popup(
+            popupPositionProvider = position,
+            onDismissRequest = onDismissRequest,
+            properties = PopupProperties(focusable = true, clippingEnabled = false)
+        ) {
+            val alpha by rememberTransition(shown, "menu").animateFloat({ tween(if (targetState) 90 else 130) }, label = "alpha") { if (it) 1f else 0f }
+            Box(
+                Modifier
+                    .graphicsLayer { this.alpha = alpha }
+                    .pointerInput(onDismissRequest) { detectTapGestures { onDismissRequest() } }
+                    .padding(SHADOW_ROOM)
+            ) {
+                Column(
+                    modifier = modifier
+                        .popupGlass(colors, 26.dp)
+                        // Taps between rows stay in the menu
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .padding(vertical = 8.dp)
+                        .widthIn(min = 230.dp, max = 286.dp)
+                        .width(IntrinsicSize.Max)
+                        .heightIn(max = tallest)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    CountAsOpenMenu()
+                    content()
+                }
+            }
+        }
+    }
+}

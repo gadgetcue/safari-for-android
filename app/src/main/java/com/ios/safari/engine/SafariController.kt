@@ -1554,6 +1554,8 @@ class SafariController(
     }
 
     override fun onThemeColorDetected(tabId: String, hexColor: String?) {
+        // Sampled again and again while a page scrolls
+        if (persistedState.tabs.any { it.id == tabId && it.themeColorHex == hexColor }) return
         updateTab(tabId) { it.copy(themeColorHex = hexColor) }
         if (tabId == activeTab.id) {
             currentSiteThemeColor = BrowserUtils.parseHexColor(hexColor)

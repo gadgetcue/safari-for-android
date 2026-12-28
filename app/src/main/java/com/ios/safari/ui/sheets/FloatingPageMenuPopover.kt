@@ -455,7 +455,7 @@ fun FloatingPageMenuPopover(
                         translationX = bounds.center.x - panel.center.x
                         translationY = if (fromTop) bounds.top - panel.top else bounds.bottom - panel.bottom
                     }
-                    .width(250.dp)
+                    .width(270.dp)
                     .heightIn(max = 520.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

@@ -74,6 +74,8 @@ class WebAppActivity : ComponentActivity() {
         }
         applyWebTheme(resources.configuration)
         web = WebView(this)
+        // Drawn as Safari's pages are: without its own layer a video stops decoding in the small window
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         video.create()
         val frame = FrameLayout(this).apply { addView(web) }
         setContentView(frame)

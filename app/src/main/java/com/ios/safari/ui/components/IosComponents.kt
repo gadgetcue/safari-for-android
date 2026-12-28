@@ -28,7 +28,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -566,6 +565,8 @@ fun IosBottomSheetOverlay(
     SheetColors {
         val colors = SafariTheme.colors
         var dragOffsetY by remember { mutableFloatStateOf(0f) }
+        // The sheet is recorded while a menu is open over it, so the menu can blur it
+        val own = rememberBackdrop(LocalBackdrop.current != null, OpenMenus.count.intValue > 0)
 
         AnimatedVisibility(
             visible = visible,
@@ -606,6 +607,7 @@ fun IosBottomSheetOverlay(
                         .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtLeast(0)) }
                         .shadow(28.dp, RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp))
                         .clip(RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp))
+                        .backdropSource(own)
                         // Full sheets are solid in Safari: no page colour shows through them
                         .background(backgroundColor ?: colors.groupedBackground)
                         .clickable(
@@ -648,7 +650,7 @@ fun IosBottomSheetOverlay(
                         }
                     }
                     val body: @Composable ColumnScope.() -> Unit = {
-                        CompositionLocalProvider(LocalBackdrop provides null) { content() }
+                        CompositionLocalProvider(LocalBackdrop provides own, LocalEnclosingBackdrop provides own) { content() }
                     }
                     if (dragStripOverContent) {
                         Box {
@@ -695,10 +697,7 @@ fun IosAlertDialog(
             modifier = Modifier
                 .liquidPopup()
                 .width(304.dp)
-                .shadow(28.dp, RoundedCornerShape(28.dp))
-                .clip(RoundedCornerShape(28.dp))
-                .backdropBlur()
-                .background(if (LocalBackdrop.current != null) colors.popupTint else colors.glassElevated)
+                .popupGlass(colors, 28.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1067,30 +1066,10 @@ fun IosDropdownMenu(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = com.ios.safari.ui.theme.LocalAppColors.current ?: SafariTheme.colors
-    val blurred = LocalBackdrop.current != null
-    val fill = if (blurred) colors.popupTint else colors.glassElevated.copy(alpha = 0.97f)
     // Where the button is, so the menu can grow from that corner
     var anchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Box(Modifier.onGloballyPositioned { anchor = it.positionOnScreen() })
-    CompositionLocalProvider(LocalEnclosingBackdrop provides null) {
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = onDismissRequest,
-            modifier = modifier
-                .liquidPopup(from = growFrom, anchor = anchor)
-                .clip(RoundedCornerShape(26.dp))
-                .backdropBlur()
-                .background(if (blurred) fill else Color.Transparent)
-                .widthIn(min = 230.dp, max = 286.dp),
-            shape = RoundedCornerShape(26.dp),
-            containerColor = if (blurred) Color.Transparent else fill,
-            tonalElevation = 0.dp,
-            shadowElevation = if (blurred) 3.dp else 24.dp,
-            border = null,
-            content = {
-                CountAsOpenMenu()
-                androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }
-            }
-        )
+    GlassMenuPopup(expanded, onDismissRequest, colors, modifier.liquidPopup(from = growFrom, anchor = anchor)) {
+        androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }
     }
 }

@@ -461,6 +461,8 @@ class SafariWebViewManager(
         webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
             scrollPositions[tabId] = scrollY
             callbacks.onScrollChanged(tabId, scrollY, scrollY - oldScrollY)
+            // A header can stick, hide or change as the page moves
+            if (topColorPending.add(tabId)) sampleTopColor(tabId, webView, 150L)
         }
 
         webView.setFindListener { activeOrdinal, count, isDone ->
@@ -640,13 +642,17 @@ class SafariWebViewManager(
                     tabUrls[tabId] = url
                     callbacks.onPageUrlChanged(tabId, url, isPrivate)
                     checkBottomBar(tabId, view)
+                    sampleTopColor(tabId, view, 600L)
                 }
                 saveHistory(tabId)
             }
 
             // Darkening starts with the first paint: a slow page can take long to finish
             override fun onPageCommitVisible(view: WebView?, url: String?) {
-                view?.let { applyAdaptiveDark(it, BrowserUtils.extractHost(url.orEmpty())) }
+                view?.let {
+                    applyAdaptiveDark(it, BrowserUtils.extractHost(url.orEmpty()))
+                    sampleTopColor(tabId, it, 100L)
+                }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -691,12 +697,8 @@ class SafariWebViewManager(
 
                 view?.let { applyAdaptiveDark(it, host) }
 
-                // Inject theme-color extractor for Safari Website Tinting
-                view?.evaluateJavascript(SafariScripts.EXTRACT_THEME_COLOR_JS) { result ->
-                    val cleaned = result?.trim()?.removeSurrounding("\"")
-                        ?.takeIf { it.isNotBlank() && it != "null" && it != "rgba(0, 0, 0, 0)" }
-                    callbacks.onThemeColorDetected(tabId, cleaned)
-                }
+                // The status bar takes the page's colour; pages built by script paint theirs late
+                view?.let { web -> longArrayOf(0L, 800L, 2500L).forEach { sampleTopColor(tabId, web, it) } }
 
                 // Re-apply hidden distraction CSS rules for this host
                 val selectors = callbacks.getHiddenSelectorsForHost(host)
@@ -984,6 +986,25 @@ class SafariWebViewManager(
         if (darken && native) webView.postDelayed({
             if (shouldDarken(BrowserUtils.extractHost(webView.url.orEmpty()))) webView.evaluateJavascript(script, null)
         }, 1500)
+    }
+
+    private val topColorPending = HashSet<String>()
+
+    private fun sampleTopColor(tabId: String, webView: WebView, delayMs: Long) {
+        mainHandler.postDelayed({
+            topColorPending.remove(tabId)
+            // The tab may have closed while this waited
+            if (webViews[tabId] !== webView) return@postDelayed
+            webView.evaluateJavascript(SafariScripts.TOP_COLOR_JS) { result ->
+                var color = result?.trim()?.removeSurrounding("\"")?.takeIf { it.startsWith("#") }
+                    ?: return@evaluateJavascript
+                // The engine's darkening recolours what is drawn, not the styles the script reads
+                if (shouldDarken(BrowserUtils.extractHost(webView.url.orEmpty())) &&
+                    WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)
+                ) color = darkenedColor(color)
+                callbacks.onThemeColorDetected(tabId, color)
+            }
+        }, delayMs)
     }
 
     /** Called when the phone or Safari switches between light and dark. */
@@ -1362,4 +1383,11 @@ class SafariWebViewManager(
         val current = liveStates[tabId] ?: TabLiveState()
         liveStates[tabId] = transform(current)
     }
+}
+
+/** A light "#rrggbb" as the engine's darkening would show it; dark ones are left alone. */
+internal fun darkenedColor(hex: String): String {
+    val rgb = hex.drop(1).toIntOrNull(16) ?: return hex
+    val light = (0.299 * (rgb shr 16 and 255) + 0.587 * (rgb shr 8 and 255) + 0.114 * (rgb and 255)) / 255
+    return if (light < 0.5) hex else "#121212"
 }

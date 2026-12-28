@@ -1,5 +1,9 @@
 # Change log
 
+## 0.18.1
+
+- The Liquid Glass slider now makes a clear difference on long-press and drop-down menus
+
 ## 0.18.0
 
 **Protected video and music**

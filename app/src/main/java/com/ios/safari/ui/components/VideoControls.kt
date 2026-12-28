@@ -146,9 +146,10 @@ object VideoScripts {
      * under ours. It does not ask the page for full screen (YouTube drops that as the window shrinks).
      * Safe to run again, and follows a video the page swaps in. Subtitles a site draws itself stay.
      * With [play] a video stopped on the way carries on; with [cover] it fills the screen, cropped.
-     * False when the page has no video of its own.
+     * With [stay] the page is not told it was hidden, which makes some players pause for good: set for
+     * the small window only. False when the page has no video of its own.
      */
-    fun float(play: Boolean, cover: Boolean = false) = "(function(){" +
+    fun float(play: Boolean, cover: Boolean = false, stay: Boolean = false) = "(function(){" +
         "function area(e){var r=e.getBoundingClientRect();return r.width*r.height;}" +
         "var f=document.fullscreenElement||document.webkitFullscreenElement;" +
         "var within=f&&f.tagName==='VIDEO'?[f]:(f||document).querySelectorAll('video');" +
@@ -160,6 +161,15 @@ object VideoScripts {
         "function(e){e.removeAttribute('data-safari-float');e.removeAttribute('data-safari-float-path');});" +
         "v.setAttribute('data-safari-float','');if($play){var q=v.play();if(q&&q.catch)q.catch(function(){});}}" +
         "for(var p=v.parentElement;p;p=p.parentElement)p.setAttribute('data-safari-float-path','');" +
+        "if($stay)document.documentElement.setAttribute('data-safari-stay','');" +
+        "else document.documentElement.removeAttribute('data-safari-stay');" +
+        "if(!window.__safariStay){window.__safariStay=true;" +
+        "var on=function(){return document.documentElement.hasAttribute('data-safari-stay');};" +
+        "['visibilitychange','webkitvisibilitychange'].forEach(function(n){" +
+        "window.addEventListener(n,function(e){if(on())e.stopImmediatePropagation();},true);});" +
+        "[['hidden',false],['visibilityState','visible'],['webkitHidden',false],['webkitVisibilityState','visible']].forEach(function(d){" +
+        "var g=Object.getOwnPropertyDescriptor(Document.prototype,d[0]);if(g&&g.get)Object.defineProperty(document,d[0]," +
+        "{configurable:true,get:function(){return on()?d[1]:g.get.call(document);}});});}" +
         "if($cover)document.documentElement.setAttribute('data-safari-cover','');" +
         "else document.documentElement.removeAttribute('data-safari-cover');" +
         "if(!document.getElementById('safari-float')){var s=document.createElement('style');s.id='safari-float';" +
@@ -180,6 +190,7 @@ object VideoScripts {
     /** Gives the page back after [float]. */
     const val UNFLOAT = "(function(){var s=document.getElementById('safari-float');if(s)s.remove();" +
         "document.documentElement.removeAttribute('data-safari-cover');" +
+        "document.documentElement.removeAttribute('data-safari-stay');" +
         "['data-safari-float','data-safari-float-path'].forEach(function(n){" +
         "Array.prototype.forEach.call(document.querySelectorAll('['+n+']'),function(e){e.removeAttribute(n);});});})()"
 

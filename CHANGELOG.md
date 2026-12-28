@@ -5,8 +5,6 @@
 **Tabs**
 - Reader and Find on Page close when you close all tabs, change tab group or switch to Private
 - Undo Close Tab puts the tab back where it was
-- Ad blocking turned back on applies to a page that stayed open
-- Looking for TVs carries on if one of them fails to answer
 
 **Opening from outside**
 - A link or download notification closes any sheet or search field in the way
@@ -15,6 +13,8 @@
 **Privacy and data**
 - Notify Me waits while the VPN is switched on but not connected
 - If saved data can't be read, a copy is kept instead of being written over
+- Ad blocking turned back on applies to a page that stayed open
+- Looking for TVs carries on if one of them fails to answer
 
 **Web apps**
 - Sites can ask for your location, camera or microphone, and Android's prompt follows

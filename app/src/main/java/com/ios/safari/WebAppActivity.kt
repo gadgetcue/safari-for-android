@@ -76,7 +76,8 @@ class WebAppActivity : ComponentActivity() {
         activity = this,
         evaluate = { script, done -> web.evaluateJavascript(script) { done(it) } },
         tapPage = { tapCentre() },
-        page = { web },
+        // There are no bars to cover here, and taking the page out of its window to lay it on top stopped playback
+        page = { null },
         settings = { settings },
         pageIsOpen = { true },
         mayFloat = { true },
@@ -102,6 +103,8 @@ class WebAppActivity : ComponentActivity() {
         }
         applyWebTheme(resources.configuration)
         web = WebView(this)
+        // Drawn as Safari's pages are: without its own layer a video stops decoding in the small window
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         video.create()
         val frame = FrameLayout(this).apply { addView(web) }
         setContentView(frame)

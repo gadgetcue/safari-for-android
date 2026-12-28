@@ -19,7 +19,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import com.ios.safari.ui.theme.SafariMotion
 
 /**
- * ColorOS 17 "Condensed Light" + "Flexible Feedback":
+ * "Condensed Light" and "Flexible Feedback":
  * Adds a subtle touch-tracking diffuse light bloom and elastic compression on press.
  */
 @Composable
@@ -51,7 +51,7 @@ fun Modifier.condensedLightPress(
 }
 
 /**
- * ColorOS 17 subtle Contour Glow rim overlay drawn around floating liquid glass cards.
+ * Subtle Contour Glow rim overlay drawn around floating liquid glass cards.
  */
 @Composable
 fun ContourGlowOverlay(

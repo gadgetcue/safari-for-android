@@ -184,7 +184,7 @@ data class SafariSettings(
     val appearanceMode: String = "auto", // "auto", "light", "dark"
     // iOS 27 Liquid Glass transparency slider: 0.0 (ultra clear) -> 1.0 (frosted/tinted)
     val liquidGlassTint: Float = 0.42f,
-    // ColorOS 17 manual blur toggle for performance/battery choice
+    // Manual blur toggle for performance/battery choice
     val glassBlurEnabled: Boolean = true,
     val downloadCleanup: String = "manual",
     // "liquid" refracts the page, "frosted" blurs it heavily

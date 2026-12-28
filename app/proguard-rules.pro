@@ -29,3 +29,6 @@
 -keep class androidx.webkit.** { *; }
 -dontwarn androidx.webkit.**
 -keep class androidx.biometric.** { *; }
+
+# Glasmio's icon pack (Apple's SF Symbols) is left out; only screens the app never shows ask for it
+-dontwarn io.github.neoruaa.glasmio.icons.**

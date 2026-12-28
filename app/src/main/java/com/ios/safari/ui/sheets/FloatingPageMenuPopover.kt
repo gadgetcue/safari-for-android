@@ -1,5 +1,8 @@
 package com.ios.safari.ui.sheets
 
+import com.ios.safari.ui.components.dropFrom
+import com.ios.safari.ui.components.dropRows
+import androidx.compose.ui.layout.layout
 import com.ios.safari.util.BrowserUtils
 import com.ios.safari.engine.ContentBlocker
 import com.ios.safari.ui.components.stiffness
@@ -157,6 +160,160 @@ fun FloatingPageMenuPopover(
         }
     }
 
+    val rows: @Composable () -> Unit = {
+        fun run(action: () -> Unit): () -> Unit = { onDismiss(); action() }
+        fun toggle(id: String) { open = if (open == id) "" else id; inner = "" }
+        // Everything but the unfolded submenu steps back
+        fun dim(id: String) = Modifier.alpha(if (open.isEmpty() || open == id) 1f else 0.7f)
+
+        @Composable
+        fun submenu(id: String, icon: SafariIcon, label: String, subtitle: String? = null, content: @Composable () -> Unit) {
+            val expanded = open == id
+            val reveal = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+            androidx.compose.runtime.LaunchedEffect(expanded) {
+                if (expanded) {
+                    // Once it has finished unfolding
+                    kotlinx.coroutines.delay(320)
+                    reveal.bringIntoView()
+                }
+            }
+            Column(
+                dim(id).bringIntoViewRequester(reveal).then(
+                    if (expanded) Modifier.padding(horizontal = 6.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.label.copy(alpha = 0.08f))
+                    else Modifier
+                )
+            ) {
+                PopoverRow(icon, label, subtitle = subtitle, chevron = if (expanded) SafariIcon.ChevronDown else SafariIcon.ChevronRight) { toggle(id) }
+                AnimatedVisibility(expanded) {
+                    Column {
+                        PopoverGroupDivider()
+                        content()
+                    }
+                }
+            }
+        }
+
+        @Composable
+        fun row(action: MenuAction) {
+            // Rows inside the unfolded submenu stay at full strength
+            val d = if (action.section == open || (open == "tabs" && action.section == "Tab Actions") || (open == "privacy" && action.section == "Privacy & Security") || (open == "more" && action.section == "More")) Modifier else dim(action.id)
+            when (action) {
+                MenuAction.FIND -> PopoverRow(action.icon, action.label, modifier = d, onClick = onFindOnPage)
+                MenuAction.ZOOM -> submenu(action.id, action.icon, action.label, "$zoomPercent%") { PopoverZoomRow(zoomPercent, onAdjustZoom) }
+                MenuAction.LISTEN -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onListenToPage))
+                MenuAction.NOTIFY -> if (canWatch) submenu(action.id, action.icon, action.label, if (watchHours == null) null else "On") {
+                    listOf(1 to "Check hourly", 24 to "Check daily", 168 to "Check weekly").forEach { (hours, label) ->
+                        PopoverRow(SafariIcon.Eye, label, checked = watchHours == hours, onClick = run { onSetWatch(hours) })
+                    }
+                    if (watchHours != null) PopoverRow(SafariIcon.Stop, "Turn Off", onClick = run { onSetWatch(null) })
+                }
+                MenuAction.HIDE -> {
+                    PopoverRow(action.icon, action.label, modifier = d, onClick = onHideDistractions)
+                    if (hiddenItemsCount > 0) PopoverRow(SafariIcon.Eye, "Show Hidden ($hiddenItemsCount)", modifier = d, onClick = run(onRestoreDistractions))
+                }
+                MenuAction.MOVE -> if (!tab.isPrivate) {
+                    PopoverRow(action.icon, action.label, modifier = d, chevron = if (inner == "move") SafariIcon.ChevronDown else SafariIcon.ChevronRight) {
+                        inner = if (inner == "move") "" else "move"
+                    }
+                    AnimatedVisibility(inner == "move") {
+                        Column(Modifier.padding(start = 22.dp)) {
+                            groups.groups.forEach { group ->
+                                PopoverRow(SafariIcon.TabGroups, group.name, checked = group.id == tab.groupId, onClick = run { groups.onMoveToGroup(group.id) })
+                            }
+                        }
+                    }
+                }
+                MenuAction.PIP -> if (android.os.Build.VERSION.SDK_INT >= 26 && !tab.isStartPage && !tab.isReaderMode) {
+                    PopoverRow(action.icon, action.label, modifier = d, onClick = run(onPictureInPicture))
+                }
+                MenuAction.PIN -> PopoverRow(action.icon, if (tab.isPinned) "Unpin Tab" else "Pin Tab", modifier = d, onClick = run(onTogglePin))
+                MenuAction.FAVORITE -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onQuickAddBookmark))
+                MenuAction.READING -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onAddToReadingList))
+                MenuAction.REPORT -> PopoverRow(
+                    action.icon, action.label, modifier = d,
+                    subtitle = if (blockedOnPageCount == 0) "No Trackers Contacted" else "$blockedOnPageCount Trackers Blocked",
+                    onClick = onOpenPrivacyReport
+                )
+                MenuAction.CONNECTION -> PopoverRow(
+                    action.icon, action.label, modifier = d,
+                    subtitle = if (isSecure) "Secure Connection" else "Not Secure",
+                    onClick = onConnectionDetails
+                )
+                MenuAction.REDUCE -> PopoverRow(
+                    action.icon, if (isAdBlockPaused) "Restore Privacy Protections" else "Reduce Privacy Protections",
+                    modifier = d, onClick = onToggleAdBlockSite
+                )
+                MenuAction.DESKTOP -> PopoverRow(
+                    if (tab.isDesktopMode) SafariIcon.Mobile else SafariIcon.Desktop,
+                    if (tab.isDesktopMode) "Request Mobile Website" else action.label,
+                    modifier = d, onClick = run(onToggleDesktop)
+                )
+                MenuAction.DARK -> submenu(action.id, action.icon, action.label, if (isAdaptiveDarkActive) "On" else "Off") {
+                    PopoverRow(SafariIcon.MoonStars, "On", checked = isAdaptiveDarkActive, onClick = { if (!isAdaptiveDarkActive) onToggleAdaptiveDark() })
+                    PopoverRow(SafariIcon.Stop, "Off", checked = !isAdaptiveDarkActive, onClick = { if (isAdaptiveDarkActive) onToggleAdaptiveDark() })
+                    PopoverRow(SafariIcon.Warning, "Report an Issue", onClick = run(onReportIssue))
+                }
+                MenuAction.TOOLBAR -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onHideToolbar))
+                MenuAction.READER -> PopoverRow(action.icon, if (tab.isReaderMode) "Hide Reader" else "Show Reader", modifier = d, onClick = run(onToggleReader))
+                MenuAction.TRANSLATE -> submenu(action.id, action.icon, action.label) {
+                    listOf("en" to "English", "hi" to "Hindi", "es" to "Spanish", "fr" to "French", "de" to "German", "ja" to "Japanese").forEach { (code, label) ->
+                        PopoverRow(SafariIcon.Translate, label, onClick = run { onTranslate(code) })
+                    }
+                }
+                MenuAction.HIGHLIGHTS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onSummarize)
+                MenuAction.DOWNLOADS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onDownloads)
+                MenuAction.HOME -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onAddToHomeScreen))
+                MenuAction.PRINT -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onPrint))
+                MenuAction.PASSWORDS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onPasswords)
+                MenuAction.SETTINGS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onOpenSettings)
+            }
+        }
+
+        // An action kept in Favorites leaves the place it came from
+        val chosen = favourites.mapNotNull { MenuAction.byId(it) }
+        fun rest(section: String) = MenuAction.entries.filter { it.section == section && it !in chosen }
+
+        PopoverRow(SafariIcon.Assistant, "Ask Assistant", modifier = dim(""), onClick = run(askAssistant))
+        PopoverGroupDivider()
+        PopoverRow(SafariIcon.Share, "Share", modifier = dim(""), onClick = run(onShare))
+        PopoverRow(SafariIcon.BookmarkRibbon, "Add to Bookmarks", modifier = dim(""), onClick = run(onAddBookmark))
+        PopoverRow(SafariIcon.AddBookmark, "Add Bookmark to...", modifier = dim(""), onClick = onAddBookmarkTo)
+        PopoverGroupDivider()
+        // Near the top, so it is seen without scrolling
+        if (!tab.isStartPage && tab.url.startsWith("http")) {
+            PopoverRow(
+                SafariIcon.ShieldBan, "Shield", modifier = dim(""),
+                subtitle = (if (isAdBlockPaused) "Off for " else "On for ") +
+                    ContentBlocker.extractRootDomain(BrowserUtils.extractHost(tab.url)),
+                checked = !isAdBlockPaused,
+                onClick = run(onToggleAdBlockSite)
+            )
+        }
+        chosen.forEach { row(it) }
+        rest("Page").forEach { row(it) }
+        PopoverGroupDivider()
+        PopoverRow(SafariIcon.PlusSquare, "Describe Extension", modifier = dim(""), onClick = onExtensions)
+        PopoverRow(SafariIcon.Puzzle, "Manage Extensions", modifier = dim(""), onClick = onExtensions)
+        PopoverGroupDivider()
+        submenu("tabs", SafariIcon.ExternalLink, "Tab Actions") { rest("Tab Actions").forEach { row(it) } }
+        submenu("privacy", SafariIcon.ShieldHalf, "Privacy & Security") { rest("Privacy & Security").forEach { row(it) } }
+        rest("Website").forEach { row(it) }
+        submenu("site", SafariIcon.Gear, "Website Settings...") {
+            PopoverRow(SafariIcon.Desktop, "Desktop Website", checked = tab.isDesktopMode, onClick = onToggleDesktop)
+            PopoverRow(SafariIcon.ShieldBan, "Content Blockers", checked = !isAdBlockPaused, onClick = onToggleAdBlockSite)
+            PopoverZoomRow(zoomPercent, onAdjustZoom)
+        }
+        PopoverRow(SafariIcon.ReportBubble, "Report Website Issue", modifier = dim(""), onClick = run(onReportIssue))
+        submenu("more", SafariIcon.EllipsisCircle, "More") { rest("More").forEach { row(it) } }
+        PopoverGroupDivider()
+        PopoverRow(SafariIcon.Sliders, "Customize Menu", modifier = dim(""), onClick = onCustomize)
+    }
+
+    // A tablet shows the menu as a card beside its button, not as the phone's drop from the bar
+    val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
+
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(150)),
@@ -171,6 +328,66 @@ fun FloatingPageMenuPopover(
                     onClick = onDismiss
                 )
         )
+    }
+
+    if (tablet) {
+        val drop = com.ios.safari.ui.components.rememberDrop(visible)
+        val gone by remember { derivedStateOf { drop.value <= 0.004f } }
+        if (visible || !gone) {
+            var origin by remember { mutableStateOf(Offset.Zero) }
+            var room by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(12.dp)
+                    .onGloballyPositioned { origin = it.positionInWindow(); room = it.size }
+            ) {
+                // Under the button when the bar is at the top, above it otherwise, left edges together
+                Box(
+                    Modifier.layout { measurable, constraints ->
+                        val card = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                        val button = MenuMorph.buttonBounds
+                        val gap = 8.dp.roundToPx()
+                        val x = (button.left - origin.x).toInt().coerceIn(0, (room.width - card.width).coerceAtLeast(0))
+                        val y = if (fromTop) (button.bottom - origin.y).toInt() + gap
+                            else (button.top - origin.y).toInt() - gap - card.height
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            card.place(x, y.coerceIn(0, (room.height - card.height).coerceAtLeast(0)))
+                        }
+                    }
+                ) {
+                LiquidGlassSurface(
+                    shape = shape,
+                    elevation = 32.dp,
+                    cornerRadiusDp = 34f,
+                    popupBlur = true,
+                    enableLiveBlur = com.ios.safari.ui.components.LocalBackdrop.current == null,
+                    tintColor = colors.popupTint,
+                    modifier = Modifier
+                        .dropFrom(MenuMorph.buttonBounds, { drop.value }, 34.dp)
+                        .width(270.dp)
+                        .heightIn(max = 560.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                ) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .dropRows({ drop.value }, { !visible })
+                            .animateContentSize(SafariMotion.iosSpring(0.82f, 400f))
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 8.dp)
+                    ) { rows() }
+                }
+                }
+            }
+        }
+        return
     }
 
     // One spring drives the drop; retargeted mid-flight it keeps its speed
@@ -262,154 +479,7 @@ fun FloatingPageMenuPopover(
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 8.dp)
                 ) {
-                    fun run(action: () -> Unit): () -> Unit = { onDismiss(); action() }
-                    fun toggle(id: String) { open = if (open == id) "" else id; inner = "" }
-                    // Everything but the unfolded submenu steps back
-                    fun dim(id: String) = Modifier.alpha(if (open.isEmpty() || open == id) 1f else 0.7f)
-
-                    @Composable
-                    fun submenu(id: String, icon: SafariIcon, label: String, subtitle: String? = null, content: @Composable () -> Unit) {
-                        val expanded = open == id
-                        val reveal = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-                        androidx.compose.runtime.LaunchedEffect(expanded) {
-                            if (expanded) {
-                                // Once it has finished unfolding
-                                kotlinx.coroutines.delay(320)
-                                reveal.bringIntoView()
-                            }
-                        }
-                        Column(
-                            dim(id).bringIntoViewRequester(reveal).then(
-                                if (expanded) Modifier.padding(horizontal = 6.dp)
-                                    .clip(RoundedCornerShape(24.dp))
-                                    .background(colors.label.copy(alpha = 0.08f))
-                                else Modifier
-                            )
-                        ) {
-                            PopoverRow(icon, label, subtitle = subtitle, chevron = if (expanded) SafariIcon.ChevronDown else SafariIcon.ChevronRight) { toggle(id) }
-                            AnimatedVisibility(expanded) {
-                                Column {
-                                    PopoverGroupDivider()
-                                    content()
-                                }
-                            }
-                        }
-                    }
-
-                    @Composable
-                    fun row(action: MenuAction) {
-                        // Rows inside the unfolded submenu stay at full strength
-                        val d = if (action.section == open || (open == "tabs" && action.section == "Tab Actions") || (open == "privacy" && action.section == "Privacy & Security") || (open == "more" && action.section == "More")) Modifier else dim(action.id)
-                        when (action) {
-                            MenuAction.FIND -> PopoverRow(action.icon, action.label, modifier = d, onClick = onFindOnPage)
-                            MenuAction.ZOOM -> submenu(action.id, action.icon, action.label, "$zoomPercent%") { PopoverZoomRow(zoomPercent, onAdjustZoom) }
-                            MenuAction.LISTEN -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onListenToPage))
-                            MenuAction.NOTIFY -> if (canWatch) submenu(action.id, action.icon, action.label, if (watchHours == null) null else "On") {
-                                listOf(1 to "Check hourly", 24 to "Check daily", 168 to "Check weekly").forEach { (hours, label) ->
-                                    PopoverRow(SafariIcon.Eye, label, checked = watchHours == hours, onClick = run { onSetWatch(hours) })
-                                }
-                                if (watchHours != null) PopoverRow(SafariIcon.Stop, "Turn Off", onClick = run { onSetWatch(null) })
-                            }
-                            MenuAction.HIDE -> {
-                                PopoverRow(action.icon, action.label, modifier = d, onClick = onHideDistractions)
-                                if (hiddenItemsCount > 0) PopoverRow(SafariIcon.Eye, "Show Hidden ($hiddenItemsCount)", modifier = d, onClick = run(onRestoreDistractions))
-                            }
-                            MenuAction.MOVE -> if (!tab.isPrivate) {
-                                PopoverRow(action.icon, action.label, modifier = d, chevron = if (inner == "move") SafariIcon.ChevronDown else SafariIcon.ChevronRight) {
-                                    inner = if (inner == "move") "" else "move"
-                                }
-                                AnimatedVisibility(inner == "move") {
-                                    Column(Modifier.padding(start = 22.dp)) {
-                                        groups.groups.forEach { group ->
-                                            PopoverRow(SafariIcon.TabGroups, group.name, checked = group.id == tab.groupId, onClick = run { groups.onMoveToGroup(group.id) })
-                                        }
-                                    }
-                                }
-                            }
-                            MenuAction.PIP -> if (android.os.Build.VERSION.SDK_INT >= 26 && !tab.isStartPage && !tab.isReaderMode) {
-                                PopoverRow(action.icon, action.label, modifier = d, onClick = run(onPictureInPicture))
-                            }
-                            MenuAction.PIN -> PopoverRow(action.icon, if (tab.isPinned) "Unpin Tab" else "Pin Tab", modifier = d, onClick = run(onTogglePin))
-                            MenuAction.FAVORITE -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onQuickAddBookmark))
-                            MenuAction.READING -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onAddToReadingList))
-                            MenuAction.REPORT -> PopoverRow(
-                                action.icon, action.label, modifier = d,
-                                subtitle = if (blockedOnPageCount == 0) "No Trackers Contacted" else "$blockedOnPageCount Trackers Blocked",
-                                onClick = onOpenPrivacyReport
-                            )
-                            MenuAction.CONNECTION -> PopoverRow(
-                                action.icon, action.label, modifier = d,
-                                subtitle = if (isSecure) "Secure Connection" else "Not Secure",
-                                onClick = onConnectionDetails
-                            )
-                            MenuAction.REDUCE -> PopoverRow(
-                                action.icon, if (isAdBlockPaused) "Restore Privacy Protections" else "Reduce Privacy Protections",
-                                modifier = d, onClick = onToggleAdBlockSite
-                            )
-                            MenuAction.DESKTOP -> PopoverRow(
-                                if (tab.isDesktopMode) SafariIcon.Mobile else SafariIcon.Desktop,
-                                if (tab.isDesktopMode) "Request Mobile Website" else action.label,
-                                modifier = d, onClick = run(onToggleDesktop)
-                            )
-                            MenuAction.DARK -> submenu(action.id, action.icon, action.label, if (isAdaptiveDarkActive) "On" else "Off") {
-                                PopoverRow(SafariIcon.MoonStars, "On", checked = isAdaptiveDarkActive, onClick = { if (!isAdaptiveDarkActive) onToggleAdaptiveDark() })
-                                PopoverRow(SafariIcon.Stop, "Off", checked = !isAdaptiveDarkActive, onClick = { if (isAdaptiveDarkActive) onToggleAdaptiveDark() })
-                                PopoverRow(SafariIcon.Warning, "Report an Issue", onClick = run(onReportIssue))
-                            }
-                            MenuAction.TOOLBAR -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onHideToolbar))
-                            MenuAction.READER -> PopoverRow(action.icon, if (tab.isReaderMode) "Hide Reader" else "Show Reader", modifier = d, onClick = run(onToggleReader))
-                            MenuAction.TRANSLATE -> submenu(action.id, action.icon, action.label) {
-                                listOf("en" to "English", "hi" to "Hindi", "es" to "Spanish", "fr" to "French", "de" to "German", "ja" to "Japanese").forEach { (code, label) ->
-                                    PopoverRow(SafariIcon.Translate, label, onClick = run { onTranslate(code) })
-                                }
-                            }
-                            MenuAction.HIGHLIGHTS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onSummarize)
-                            MenuAction.DOWNLOADS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onDownloads)
-                            MenuAction.HOME -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onAddToHomeScreen))
-                            MenuAction.PRINT -> PopoverRow(action.icon, action.label, modifier = d, onClick = run(onPrint))
-                            MenuAction.PASSWORDS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onPasswords)
-                            MenuAction.SETTINGS -> PopoverRow(action.icon, action.label, modifier = d, onClick = onOpenSettings)
-                        }
-                    }
-
-                    // An action kept in Favorites leaves the place it came from
-                    val chosen = favourites.mapNotNull { MenuAction.byId(it) }
-                    fun rest(section: String) = MenuAction.entries.filter { it.section == section && it !in chosen }
-
-                    PopoverRow(SafariIcon.Assistant, "Ask Assistant", modifier = dim(""), onClick = run(askAssistant))
-                    PopoverGroupDivider()
-                    PopoverRow(SafariIcon.Share, "Share", modifier = dim(""), onClick = run(onShare))
-                    PopoverRow(SafariIcon.BookmarkRibbon, "Add to Bookmarks", modifier = dim(""), onClick = run(onAddBookmark))
-                    PopoverRow(SafariIcon.AddBookmark, "Add Bookmark to...", modifier = dim(""), onClick = onAddBookmarkTo)
-                    PopoverGroupDivider()
-                    // Near the top, so it is seen without scrolling
-                    if (!tab.isStartPage && tab.url.startsWith("http")) {
-                        PopoverRow(
-                            SafariIcon.ShieldBan, "Shield", modifier = dim(""),
-                            subtitle = (if (isAdBlockPaused) "Off for " else "On for ") +
-                                ContentBlocker.extractRootDomain(BrowserUtils.extractHost(tab.url)),
-                            checked = !isAdBlockPaused,
-                            onClick = run(onToggleAdBlockSite)
-                        )
-                    }
-                    chosen.forEach { row(it) }
-                    rest("Page").forEach { row(it) }
-                    PopoverGroupDivider()
-                    PopoverRow(SafariIcon.PlusSquare, "Describe Extension", modifier = dim(""), onClick = onExtensions)
-                    PopoverRow(SafariIcon.Puzzle, "Manage Extensions", modifier = dim(""), onClick = onExtensions)
-                    PopoverGroupDivider()
-                    submenu("tabs", SafariIcon.ExternalLink, "Tab Actions") { rest("Tab Actions").forEach { row(it) } }
-                    submenu("privacy", SafariIcon.ShieldHalf, "Privacy & Security") { rest("Privacy & Security").forEach { row(it) } }
-                    rest("Website").forEach { row(it) }
-                    submenu("site", SafariIcon.Gear, "Website Settings...") {
-                        PopoverRow(SafariIcon.Desktop, "Desktop Website", checked = tab.isDesktopMode, onClick = onToggleDesktop)
-                        PopoverRow(SafariIcon.ShieldBan, "Content Blockers", checked = !isAdBlockPaused, onClick = onToggleAdBlockSite)
-                        PopoverZoomRow(zoomPercent, onAdjustZoom)
-                    }
-                    PopoverRow(SafariIcon.ReportBubble, "Report Website Issue", modifier = dim(""), onClick = run(onReportIssue))
-                    submenu("more", SafariIcon.EllipsisCircle, "More") { rest("More").forEach { row(it) } }
-                    PopoverGroupDivider()
-                    PopoverRow(SafariIcon.Sliders, "Customize Menu", modifier = dim(""), onClick = onCustomize)
+                    rows()
                 }
             }
             }

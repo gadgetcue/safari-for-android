@@ -110,6 +110,13 @@ class MainActivity : FragmentActivity() {
         permissionLauncher.launch(permissions.toTypedArray())
     }
 
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            com.ios.safari.ui.components.LastTouch.at = androidx.compose.ui.geometry.Offset(event.rawX, event.rawY)
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),

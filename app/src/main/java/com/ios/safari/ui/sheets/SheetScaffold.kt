@@ -74,7 +74,9 @@ internal fun SheetFrame(
         // Clipped, or the blurred copy of the whole list spills down over the rows
         Box(Modifier.fillMaxWidth().height(HEADER).clipToBounds().backdropBlur(behind)) {
             // Thinner when the blur is there to show through it
-            Box(Modifier.matchParentSize().background(colors.groupedBackground.copy(alpha = if (behind != null) 0.78f else 1f)))
+            Box(Modifier.matchParentSize().background(colors.groupedBackground.copy(
+                alpha = if (behind != null) (0.78f + 0.4f * (colors.liquidGlassTint - 0.42f)).coerceIn(0.6f, 0.96f) else 1f
+            )))
             Box(Modifier.matchParentSize().padding(top = 8.dp)) {
                 Text(title, style = SafariTypography.headline, color = colors.label, modifier = Modifier.align(Alignment.Center))
                 button(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))

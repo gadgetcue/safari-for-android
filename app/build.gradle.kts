@@ -12,8 +12,8 @@ android {
         applicationId = "com.safari.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 111
-        versionName = "0.18.1"
+        versionCode = 112
+        versionName = "0.19.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -79,6 +79,11 @@ android {
     }
 }
 
+// Glasmio's icon pack is Apple's SF Symbols: it must never be packaged
+configurations.all {
+    exclude(group = "io.github.neoruaa.glasmio", module = "glasmio-icons")
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
@@ -100,9 +105,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.google.zxing:core:3.5.3")
     // Glasmio glass (Apache 2.0). Its icon pack holds Apple's SF Symbols, so it is left out.
-    implementation("io.github.neoruaa.glasmio:glasmio-glass:0.1.7") {
-        exclude(group = "io.github.neoruaa.glasmio", module = "glasmio-icons")
-    }
+    // glasmio-ui has its switch, slider, segmented control and menus
+    implementation("io.github.neoruaa.glasmio:glasmio-ui:0.1.7")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     // The official WireGuard tunnel (Apache 2.0), for the VPN switch

@@ -1017,7 +1017,11 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
             Box(Modifier.fillMaxSize().onSizeChanged { trackWidth = it.width.toFloat() })
             val behind = rememberLensSource()
             // The lens: a pill at rest, clear and taller than the bar while held, as on the Start Page
-            val resting = if (colors.isDark) Color(0x42FFFFFF) else Color(0xCCFFFFFF)
+            // The Clear to Tinted slider sets how solid the pill is
+            val resting = Color.White.copy(
+                alpha = ((if (colors.isDark) 0.26f else 0.8f) + (if (colors.isDark) 0.3f else 0.6f) * (colors.liquidGlassTint - 0.42f))
+                    .coerceIn(0.08f, 1f)
+            )
             Box(
                 Modifier
                     .align(Alignment.Center)

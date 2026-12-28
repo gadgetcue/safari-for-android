@@ -1,10 +1,17 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalWindowInfo
 import android.graphics.Paint
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.rememberTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -111,6 +118,12 @@ fun Modifier.popupGlass(colors: SafariColors, corner: Dp): Modifier {
             alpha = (colors.popupTint.alpha * 0.7f + 0.35f * (colors.liquidGlassTint - 0.42f)).coerceIn(0.35f, 0.9f)
         )
     }
+    val screen = LocalBackdrop.current?.takeIf { blurs }
+    if (screen != null && usesGlasmio() && android.os.Build.VERSION.SDK_INT >= 31) {
+        return glassShadow(shape, blur = 24.dp, alpha = if (colors.isDark) 0.5f else 0.2f)
+            .clip(shape)
+            .glasmioOver(screen, shape, fill, colors.background, 16.dp)
+    }
     return glassShadow(shape, blur = 24.dp, alpha = if (colors.isDark) 0.5f else 0.2f)
         .clip(shape)
         .backdropBlur(lensCornerDp = if (frosted) null else corner.value)
@@ -129,70 +142,76 @@ fun Modifier.glassCard(shape: Shape, colors: SafariColors): Modifier {
     return clip(shape).background(Brush.verticalGradient(listOf(top, bottom))).glassRim(shape, colors.isDark)
 }
 
-/** Room left round a menu inside its window, so that the window's edge never cuts the shadow. */
-private val SHADOW_ROOM = 36.dp
-
-private class MenuPosition(private val room: Int, private val margin: Int) : PopupPositionProvider {
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-        val width = popupContentSize.width - 2 * room
-        val height = popupContentSize.height - 2 * room
-        val x = listOf(anchorBounds.left, anchorBounds.right - width)
-            .firstOrNull { it >= 0 && it + width <= windowSize.width }
-            ?: (windowSize.width - width).coerceAtLeast(0)
-        val y = listOf(anchorBounds.bottom, anchorBounds.top - height)
-            .firstOrNull { it >= margin && it + height <= windowSize.height - margin }
-            ?: (windowSize.height - margin - height).coerceAtLeast(margin)
-        return IntOffset(x - room, y - room)
-    }
+/** The menu's window covers the screen, so the drop can travel from the button to the menu. */
+private object WholeScreen : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero
 }
 
 /**
- * The menu's own window. Material's DropdownMenu makes a window hardly larger than the menu, which
- * cuts its shadow off in a visible rectangle.
+ * The menu's own window. It pours out of [source] (the button or row, on screen) as the search bar's
+ * menu does, and goes back into it.
  */
 @Composable
 internal fun GlassMenuPopup(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     colors: SafariColors,
+    source: Rect,
     modifier: Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shown = remember { MutableTransitionState(false) }
-    shown.targetState = expanded
-    if (!shown.currentState && !shown.targetState) return
+    val drop = rememberDrop(expanded)
+    val gone by remember { derivedStateOf { drop.value <= 0.004f } }
+    if (!expanded && gone) return
+    val window = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
-    val position = remember(density) {
-        with(density) { MenuPosition(SHADOW_ROOM.roundToPx(), 48.dp.roundToPx()) }
-    }
     val tallest = (LocalConfiguration.current.screenHeightDp - 96).dp
+    val closing by rememberUpdatedState(!expanded)
     CompositionLocalProvider(LocalEnclosingBackdrop provides null) {
         Popup(
-            popupPositionProvider = position,
+            popupPositionProvider = WholeScreen,
             onDismissRequest = onDismissRequest,
-            properties = PopupProperties(focusable = true, clippingEnabled = false)
+            properties = PopupProperties(focusable = expanded, clippingEnabled = false)
         ) {
-            val alpha by rememberTransition(shown, "menu").animateFloat({ tween(if (targetState) 90 else 130) }, label = "alpha") { if (it) 1f else 0f }
-            Box(
-                Modifier
-                    .graphicsLayer { this.alpha = alpha }
+            var origin by remember { mutableStateOf(Offset.Zero) }
+            Layout(
+                content = {
+                    Column(
+                        modifier = modifier
+                            .dropFrom(source, { drop.value })
+                            .popupGlass(colors, 26.dp)
+                            // Taps between rows stay in the menu
+                            .pointerInput(Unit) { detectTapGestures { } }
+                            .dropRows({ drop.value }, { closing })
+                            .padding(vertical = 8.dp)
+                            .widthIn(min = 230.dp, max = 286.dp)
+                            .width(IntrinsicSize.Max)
+                            .heightIn(max = tallest)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        CountAsOpenMenu()
+                        content()
+                    }
+                },
+                modifier = Modifier
+                    .size(with(density) { window.width.toDp() }, with(density) { window.height.toDp() })
+                    .onGloballyPositioned { origin = it.positionOnScreen() }
                     .pointerInput(onDismissRequest) { detectTapGestures { onDismissRequest() } }
-                    .padding(SHADOW_ROOM)
-            ) {
-                Column(
-                    modifier = modifier
-                        .popupGlass(colors, 26.dp)
-                        // Taps between rows stay in the menu
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .padding(vertical = 8.dp)
-                        .widthIn(min = 230.dp, max = 286.dp)
-                        .width(IntrinsicSize.Max)
-                        .heightIn(max = tallest)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    CountAsOpenMenu()
-                    content()
-                }
+            ) { measurables, constraints ->
+                val menu = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+                val anchor = source.translate(-origin.x, -origin.y)
+                val margin = 48.dp.roundToPx()
+                val side = 8.dp.roundToPx()
+                val wide = constraints.maxWidth
+                val high = constraints.maxHeight
+                // Under the button and left edges together, else right edges; above it where there is no room
+                val x = listOf(anchor.left.toInt(), anchor.right.toInt() - menu.width)
+                    .firstOrNull { it >= side && it + menu.width <= wide - side }
+                    ?: (wide - menu.width - side).coerceAtLeast(0)
+                val y = listOf(anchor.bottom.toInt(), anchor.top.toInt() - menu.height)
+                    .firstOrNull { it >= margin && it + menu.height <= high - margin }
+                    ?: (high - margin - menu.height).coerceAtLeast(margin)
+                layout(wide, high) { menu.place(x, y) }
             }
         }
     }

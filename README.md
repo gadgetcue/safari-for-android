@@ -16,13 +16,13 @@ If you like it, please **subscribe to GadgetCue on YouTube** and follow on Insta
 
 ## Download
 
-[**Download Safari 0.18.0 (APK)**](releases/Safari-0.18.0.apk?raw=true) · [All releases](https://github.com/gadgetcue/safari-for-android/releases) · [Change log](CHANGELOG.md)
+[**Download Safari 0.19.0 (APK)**](releases/Safari-0.19.0.apk?raw=true) · [All releases](https://github.com/gadgetcue/safari-for-android/releases) · [Change log](CHANGELOG.md)
 
 - Android 8.0 or newer, about 7.7 MB, free and no account needed
 - Open the APK on your phone and allow your browser or file manager to install unknown apps when Android asks
 - The package is `com.safari.browser`. It installs as a separate app from builds older than 0.9.1, so their data does not carry over
 
-SHA-256: `a15eef90ba0457aa5a955241f9735d64d7d90b5ae0f30c7e770c4373915219c3`
+SHA-256: `d4a65beb0822f593c7aa320cecc5269d887cfdbb9d20e84bd804dbfc2a28a701`
 
 ## Screenshots
 
@@ -36,6 +36,7 @@ SHA-256: `a15eef90ba0457aa5a955241f9735d64d7d90b5ae0f30c7e770c4373915219c3`
 
 ### Look and motion
 - Floating toolbar that shrinks to a small capsule as you scroll, with compact, bottom and top layouts
+- In landscape, an iPad-style toolbar on top, with a row of tabs on tablets
 - Three glass styles: Liquid, Frosted and Glasmio. Blur needs Android 12 or later, and the edge bend Android 13
 - Page menu that grows out of the address bar, clear glass lens on switchers, lifting tab cards and pull to refresh
 - The status bar takes the colour of the website, and menus are Liquid Glass

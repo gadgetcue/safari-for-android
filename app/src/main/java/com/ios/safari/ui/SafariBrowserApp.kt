@@ -1,5 +1,7 @@
 package com.ios.safari.ui
 
+import com.ios.safari.ui.components.dropFrom
+import com.ios.safari.ui.components.dropRows
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
@@ -245,7 +247,7 @@ fun SafariBrowserApp(
         }
 
         // Smart Android back navigation
-        val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+        val activity = androidx.compose.ui.platform.LocalView.current.context as? android.app.Activity
         BackHandler(enabled = true) {
             when {
                 controller.isPrivateLocked -> controller.switchToPrivateMode(false)
@@ -266,16 +268,24 @@ fun SafariBrowserApp(
             }
         }
 
-        val layoutMode = settings.tabBarPosition
-        val isTopLayout = layoutMode == "top"
+        // Landscape is laid out as Safari on iPad, whatever the toolbar setting says
+        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+        val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val layoutMode = if (landscape) "ipad" else settings.tabBarPosition
+        val isTopLayout = layoutMode == "top" || layoutMode == "ipad"
+        val tabStrip = layoutMode == "ipad" && configuration.smallestScreenWidthDp >= 600 && controller.visibleTabs.size > 1
+        // Room the page leaves for a bar above it
+        val topBar = if (tabStrip) com.ios.safari.ui.components.PAD_BAR + com.ios.safari.ui.components.PAD_TABS
+            else com.ios.safari.ui.components.PAD_BAR
         val isVerticalLayout = layoutMode == "vertical"
         val railPad = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 206.dp else 66.dp
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val topChromePad = if (isTopLayout) 62.dp else 0.dp
+        val topChromePad = if (isTopLayout) topBar + 2.dp else 0.dp
         val bottomChromePad = when (layoutMode) {
             "bottom" -> 124.dp + navBarBottom
             "top" -> 72.dp + navBarBottom
+            "ipad" -> 12.dp + navBarBottom
             else -> 82.dp + navBarBottom
         }
 
@@ -493,13 +503,13 @@ fun SafariBrowserApp(
                                 onDark = (pageColor ?: colors.background).luminance() < 0.5f,
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
-                                    .padding(top = if (isTopLayout) 60.dp else 0.dp)
+                                    .padding(top = if (isTopLayout) topBar else 0.dp)
                             )
                         }
                         AndroidView(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(top = if (isTopLayout) 60.dp else 0.dp),
+                                .padding(top = if (isTopLayout) topBar else 0.dp),
                             factory = { ctx ->
                                 val wv = controller.webViewManager.getOrCreateWebView(
                                     tabId = activeTab.id,
@@ -531,7 +541,7 @@ fun SafariBrowserApp(
                                 webView = web,
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
-                                    .padding(top = if (isTopLayout) 66.dp else 8.dp, bottom = 8.dp)
+                                    .padding(top = if (isTopLayout) topBar + 6.dp else 8.dp, bottom = 8.dp)
                             )
                         }
                     }
@@ -617,14 +627,14 @@ fun SafariBrowserApp(
                         // With no earlier page, Back still leads to the opening tab or the Start Page
                         canGoBack = !activeTab.isStartPage,
                         canGoForward = liveState?.canGoForward ?: false,
-                        isCompacted = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage,
+                        isCompacted = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage && layoutMode != "ipad",
                         blockedOnPageCount = liveState?.trackersBlocked ?: 0,
                         downloadBadgeCount = controller.recentDownloadCount.intValue,
                         downloadProgress = state.downloads.filter { it.isActive }.takeIf { it.isNotEmpty() }?.let { active ->
                             active.sumOf { it.downloadedBytes }.toFloat() / active.sumOf { it.sizeBytes }.coerceAtLeast(1L)
                         }?.coerceIn(0f, 1f),
                         onAddressTap = {
-                            if (controller.isBarCompacted) {
+                            if (controller.isBarCompacted && layoutMode != "ipad") {
                                 controller.isBarCompacted = false
                             } else {
                                 controller.addressDraft = if (activeTab.isStartPage) "" else activeTab.url
@@ -728,6 +738,16 @@ fun SafariBrowserApp(
                             onDone = { controller.exitDistractionControl() },
                             modifier = Modifier.navigationBarsPadding()
                         )
+                    } else if (tabStrip) {
+                        Column {
+                            chromeBar()
+                            com.ios.safari.ui.components.PadTabStrip(
+                                tabs = controller.visibleTabs,
+                                activeId = activeTab.id,
+                                onSelect = { controller.selectTab(it) },
+                                onClose = { controller.closeTab(it) }
+                            )
+                        }
                     } else {
                         chromeBar()
                     }
@@ -735,7 +755,7 @@ fun SafariBrowserApp(
                 }
 
                 // In Top expanded layout, float the sleek 5-button Liquid Glass pill at bottom
-                if (isTopLayout && !controller.isBarCompacted) {
+                if (layoutMode == "top" && !controller.isBarCompacted) {
                     BottomNavigationGlassPill(
                         tabsMenu = tabsMenu,
                         canGoBack = liveState?.canGoBack == true || !activeTab.isStartPage,
@@ -813,7 +833,7 @@ fun SafariBrowserApp(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = if (isTopLayout) 70.dp else 12.dp)
+                    .padding(top = if (isTopLayout) topBar + 10.dp else 12.dp)
             )
 
             // 6. Full-Screen Omnibox Overlay
@@ -1273,9 +1293,17 @@ fun SafariBrowserApp(
             }
 
             // 9. Long-Press Link/Image Context Menu Preview Card
-            val ctxTarget = controller.contextMenuTarget
+            // Kept while it closes, so it can go back into the spot that was held
+            var shownTarget by remember { mutableStateOf<ContextMenuTarget?>(null) }
+            val openTarget = controller.contextMenuTarget
+            if (openTarget != null) shownTarget = openTarget
+            val contextDrop = com.ios.safari.ui.components.rememberDrop(openTarget != null)
+            val contextGone by remember { androidx.compose.runtime.derivedStateOf { contextDrop.value <= 0.004f } }
+            val ctxTarget = openTarget ?: shownTarget?.takeUnless { contextGone }
             if (ctxTarget != null) {
                 SafariContextMenuOverlay(
+                    progress = { contextDrop.value },
+                    closing = openTarget == null,
                     target = ctxTarget,
                     onOpen = { controller.contextMenuTarget = null; controller.openUrlInActiveTab(ctxTarget.url) },
                     onOpenNewTab = {
@@ -1383,6 +1411,8 @@ fun SafariBrowserApp(
 
 @Composable
 private fun SafariContextMenuOverlay(
+    progress: () -> Float,
+    closing: Boolean,
     target: ContextMenuTarget,
     onOpen: () -> Unit,
     onOpenNewTab: () -> Unit,
@@ -1398,10 +1428,12 @@ private fun SafariContextMenuOverlay(
     onShare: () -> Unit
 ) {
     val colors = SafariTheme.colors
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val source = remember(target) { com.ios.safari.ui.components.LastTouch.spot(density) }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.scrim)
+            .drawBehind { drawRect(colors.scrim, alpha = progress().coerceIn(0f, 1f)) }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1411,7 +1443,8 @@ private fun SafariContextMenuOverlay(
     ) {
         Column(
             modifier = Modifier
-                .liquidPopup()
+                .dropFrom(source, progress)
+                .dropRows(progress) { closing }
                 .fillMaxWidth()
                 .systemBarsPadding()
                 // A long menu must still be reachable on a small or sideways screen

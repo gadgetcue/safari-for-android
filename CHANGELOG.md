@@ -1,8 +1,27 @@
 # Change log
 
-## 0.18.1
+## 0.19.1
 
-- The Liquid Glass slider now makes a clear difference on long-press and drop-down menus
+- The Liquid Glass slider now makes a clear difference on long-press and drop-down menus, the tab group pill in the tab overview and the title bar of sheets such as Bookmarks
+
+## 0.19.0
+
+**Landscape**
+- Safari is laid out as on iPad: one bar on top with Back, Forward and Bookmarks, the address in the middle, then Share, New Tab and Tabs
+- Tablets also get a row of open tabs under the bar
+
+**Menus and pop-ups**
+- Long-press menus and other menus pour out of what you pressed and go back into it, as the page menu does. Alerts open the same way
+- On a tablet the page menu opens beside its button
+
+**Glasmio**
+- Switches, sliders and segmented controls are now Glasmio's own, with its lens and its animations
+- Menus, pop-up cards and the Start Page's bars use Glasmio's glass
+- Glasmio's icon pack and artwork (Apple's) are still left out
+
+**Good to know**
+- Built and checked with automated tests and off-device renders, not yet on a phone or tablet
+- The tab group switcher in the tab overview still uses the app's own glass
 
 ## 0.18.0
 

@@ -3,6 +3,8 @@
 ## 0.17.1
 
 - Picture in Picture from YouTube now shows only the video. The small window could show the whole page and the address bar when YouTube dropped full screen
+- Full screen shows only the video: sites' own controls no longer show under the player's, in the browser and in web apps
+- Spread two fingers in the player to fill the screen, pinch to see the whole picture again. The player remembers your choice
 
 ## 0.17.0
 

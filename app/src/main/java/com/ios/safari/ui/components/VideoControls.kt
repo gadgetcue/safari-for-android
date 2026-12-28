@@ -1,5 +1,8 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
@@ -138,19 +141,29 @@ object VideoScripts {
         "document.documentElement.appendChild(o);setTimeout(function(){o.remove();},1500);return true;})()"
 
     /**
-     * Makes the page nothing but its video, for the small Picture in Picture window, without asking the
-     * page for full screen (YouTube drops that as the window shrinks). Safe to run again, and picks up a
-     * video the page has swapped in. With [play] a video stopped on the way carries on. False when the
-     * page has no video of its own.
+     * Makes the page nothing but its video: in the small Picture in Picture window, and in the full
+     * screen player, where a site that puts its own box full screen would otherwise show its controls
+     * under ours. It does not ask the page for full screen (YouTube drops that as the window shrinks).
+     * Safe to run again, and follows a video the page swaps in. Subtitles a site draws itself stay.
+     * With [play] a video stopped on the way carries on; with [cover] it fills the screen, cropped.
+     * False when the page has no video of its own.
      */
-    fun float(play: Boolean) = "(function(){" +
-        "var v=document.querySelector('video[data-safari-float]');" +
-        "if(!v){function area(e){var r=e.getBoundingClientRect();return r.width*r.height;}" +
-        "var all=Array.prototype.filter.call(document.querySelectorAll('video'),function(e){return e.readyState>0&&area(e)>0;});" +
-        "all.sort(function(a,b){return (a.paused-b.paused)||(area(b)-area(a));});v=all[0];if(!v)return false;" +
+    fun float(play: Boolean, cover: Boolean = false) = "(function(){" +
+        "function area(e){var r=e.getBoundingClientRect();return r.width*r.height;}" +
+        "var f=document.fullscreenElement||document.webkitFullscreenElement;" +
+        "var within=f&&f.tagName==='VIDEO'?[f]:(f||document).querySelectorAll('video');" +
+        "var all=Array.prototype.filter.call(within,function(e){return e.readyState>0&&area(e)>0;});" +
+        "all.sort(function(a,b){return (a.paused-b.paused)||(area(b)-area(a));});" +
+        "var old=document.querySelector('video[data-safari-float]'),v=all[0]||old;if(!v)return false;" +
+        "if(old&&old!==v&&!old.paused&&all.indexOf(old)>=0)v=old;" +
+        "if(v!==old){Array.prototype.forEach.call(document.querySelectorAll('[data-safari-float],[data-safari-float-path]')," +
+        "function(e){e.removeAttribute('data-safari-float');e.removeAttribute('data-safari-float-path');});" +
         "v.setAttribute('data-safari-float','');if($play){var q=v.play();if(q&&q.catch)q.catch(function(){});}}" +
         "for(var p=v.parentElement;p;p=p.parentElement)p.setAttribute('data-safari-float-path','');" +
+        "if($cover)document.documentElement.setAttribute('data-safari-cover','');" +
+        "else document.documentElement.removeAttribute('data-safari-cover');" +
         "if(!document.getElementById('safari-float')){var s=document.createElement('style');s.id='safari-float';" +
+        "var text='.ytp-caption-window-container,.vjs-text-track-display,.jw-captions,.plyr__captions,.shaka-text-container,.art-subtitle';" +
         "s.textContent='html,body{overflow:hidden!important;background:#000!important}" +
         "body *{visibility:hidden!important}" +
         "[data-safari-float-path]{transform:none!important;translate:none!important;scale:none!important;filter:none!important;" +
@@ -159,11 +172,14 @@ object VideoScripts {
         "video[data-safari-float]{visibility:visible!important;opacity:1!important;position:fixed!important;left:0!important;top:0!important;" +
         "width:100vw!important;height:100vh!important;min-width:0!important;min-height:0!important;max-width:none!important;" +
         "max-height:none!important;margin:0!important;padding:0!important;transform:none!important;object-fit:contain!important;" +
-        "background:#000!important;z-index:2147483647!important}';" +
+        "background:#000!important;z-index:2147483647!important}" +
+        "html[data-safari-cover] video[data-safari-float]{object-fit:cover!important}'" +
+        "+':is('+text+'),:is('+text+') *{visibility:visible!important;z-index:2147483647!important}';" +
         "document.documentElement.appendChild(s);}return true;})()"
 
     /** Gives the page back after [float]. */
     const val UNFLOAT = "(function(){var s=document.getElementById('safari-float');if(s)s.remove();" +
+        "document.documentElement.removeAttribute('data-safari-cover');" +
         "['data-safari-float','data-safari-float-path'].forEach(function(n){" +
         "Array.prototype.forEach.call(document.querySelectorAll('['+n+']'),function(e){e.removeAttribute(n);});});})()"
 
@@ -446,7 +462,9 @@ fun VideoControls(
     onClose: () -> Unit,
     onPictureInPicture: () -> Unit,
     castList: @Composable (Modifier) -> Unit,
-    onState: (VideoState?) -> Unit = {}
+    onState: (VideoState?) -> Unit = {},
+    zoomed: Boolean = false,
+    onZoom: (Boolean) -> Unit = {}
 ) {
     val audio = LocalContext.current.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     val loudest = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
@@ -458,6 +476,18 @@ fun VideoControls(
     var speeds by remember { mutableStateOf(false) }
     var turning by remember { mutableStateOf(false) }
     var menuUp by remember { mutableStateOf(false) }
+    // What the last pinch did, said for a moment as YouTube says it
+    var said by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(said) {
+        if (said != null) {
+            delay(1200)
+            said = null
+        }
+    }
+    val zoomTo by rememberUpdatedState<(Boolean) -> Unit> {
+        onZoom(it)
+        said = it
+    }
     var tvs by remember { mutableStateOf(false) }
     var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / loudest) }
 
@@ -492,6 +522,24 @@ fun VideoControls(
 
     Box(
         Modifier.fillMaxSize().pointerInput(Unit) {
+            // Spread two fingers to fill the screen, pinch to see the whole picture again
+            awaitEachGesture {
+                var zoom = 1f
+                var done = false
+                awaitFirstDown(requireUnconsumed = false)
+                do {
+                    val event = awaitPointerEvent()
+                    if (event.changes.count { it.pressed } >= 2) {
+                        zoom *= event.calculateZoom()
+                        event.changes.forEach { it.consume() }
+                        if (!done && (zoom > 1.15f || zoom < 0.87f)) {
+                            done = true
+                            zoomTo(zoom > 1f)
+                        }
+                    }
+                } while (event.changes.any { it.pressed })
+            }
+        }.pointerInput(Unit) {
             // Tap shows or hides; double tap on a side skips
             detectTapGestures(
                 onTap = { if (tvs) tvs = false else if (speeds) speeds = false else shown = !shown },
@@ -499,6 +547,14 @@ fun VideoControls(
             )
         }
     ) {
+        said?.let { filled ->
+            PlayerGlass(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 70.dp)) {
+                Text(
+                    if (filled) "Zoomed to Fill" else "Original",
+                    color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                )
+            }
+        }
         AnimatedVisibility(shown, enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = others }.background(Color(0x66000000)))

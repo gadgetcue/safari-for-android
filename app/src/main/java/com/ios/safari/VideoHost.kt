@@ -86,7 +86,9 @@ class VideoHost(
                         onClose = { exit() },
                         onPictureInPicture = { float() },
                         castList = { place -> CastPanel(tvCast, place, onPick = { sendToTv(it) }, onMirror = { cast() }) },
-                        onState = { onVideoState(it) }
+                        onState = { onVideoState(it) },
+                        zoomed = zoomed.value,
+                        onZoom = { setZoomed(it) }
                     )
                 }
             }
@@ -94,6 +96,9 @@ class VideoHost(
         videoControls = controls
         controlsHidden.value = pip
         decor.addView(controls)
+        // A site may put its own box full screen, controls and all: only its video is left showing
+        decor.removeCallbacks(keepFilled)
+        decor.post(keepFilled)
         // Asked for from the page menu: float it as soon as it has been laid out
         if (floatWhenFullscreen) {
             floatWhenFullscreen = false
@@ -106,6 +111,15 @@ class VideoHost(
     }
 
     private var videoControls: View? = null
+    // Remembered, so the next video opens the way the last one was left
+    private val choices by lazy { activity.getSharedPreferences("video_player", Context.MODE_PRIVATE) }
+    private val zoomed by lazy { mutableStateOf(choices.getBoolean("fill", false)) }
+
+    private fun setZoomed(fill: Boolean) {
+        zoomed.value = fill
+        choices.edit().putBoolean("fill", fill).apply()
+        evaluate(VideoScripts.float(false, fill)) {}
+    }
     private val controlsHidden = mutableStateOf(false)
 
     private val fullscreenBack = object : OnBackPressedCallback(true) {
@@ -341,9 +355,11 @@ class VideoHost(
     // Also keeps the window's buttons right, and follows the page if it swaps in another video
     private val keepFilled = object : Runnable {
         override fun run() {
-            if (!filled) return
-            evaluate(VideoScripts.float(false)) {}
-            evaluate(VideoScripts.STATE) { if (filled) onVideoState(VideoScripts.parse(it)) }
+            if (!filled && videoView == null) return
+            // The small window always shows the whole picture
+            evaluate(VideoScripts.float(false, zoomed.value && !pip)) {}
+            // The full-screen player reads the video for itself
+            if (videoView == null) evaluate(VideoScripts.STATE) { if (filled) onVideoState(VideoScripts.parse(it)) }
             decor.postDelayed(this, 500)
         }
     }
@@ -360,7 +376,7 @@ class VideoHost(
     private fun unfill() {
         if (!filled) return
         filled = false
-        decor.removeCallbacks(keepFilled)
+        if (videoView == null) decor.removeCallbacks(keepFilled)
         pageHome?.let { (view, home, params) ->
             decor.removeView(view)
             (view.parent as? ViewGroup)?.removeView(view)
@@ -402,7 +418,9 @@ class VideoHost(
 
     private fun exit() {
         if (videoView != null) {
+            decor.removeCallbacks(keepFilled)
             evaluate(VideoScripts.RESTORE) {}
+            evaluate(VideoScripts.UNFLOAT) {}
             WindowInsetsControllerCompat(activity.window, decor).show(WindowInsetsCompat.Type.systemBars())
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }

@@ -104,7 +104,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Exact iOS 27.3 Safari Liquid Glass Floating Chrome + ColorOS 17 Luminous/Flexible Feedback:
+ * Exact iOS 27.3 Safari Liquid Glass Floating Chrome with luminous and flexible feedback:
  * - "compact" (iOS 27.3 default): Floating trio of sculpted glass bubbles:
  *       [  <  ]   [ PageMenu   lock domain.com   Reload ]   [ All Tabs ]
  *   Long-press All Tabs reveals New Tab, Private Tab, Share, Bookmarks, Reading List, History, Close!
@@ -220,7 +220,7 @@ fun SafariAddressChrome(
         label = "pillEdge"
     )
 
-    // Ultra-subtle ColorOS 17 progressive scroll-edge mist (NO solid opaque slab!)
+    // Ultra-subtle progressive scroll-edge mist (NO solid opaque slab!)
     Box(
         modifier = modifier
             .fillMaxWidth()

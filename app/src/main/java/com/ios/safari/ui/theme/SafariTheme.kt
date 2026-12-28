@@ -308,7 +308,7 @@ fun ProvideSafariTheme(
         else -> LightSafariColors
     }
 
-    // Drive real ColorOS 17 / iOS 27 Liquid Glass translucency directly from the slider
+    // Drive real iOS 27 Liquid Glass translucency directly from the slider
     val surfaceAlpha = (0.18f + clampedTint * 0.48f).coerceIn(0.16f, 0.74f)
     val elevatedAlpha = (0.36f + clampedTint * 0.46f).coerceIn(0.34f, 0.86f)
     val backdropAlpha = (0.26f + clampedTint * 0.46f).coerceIn(0.24f, 0.78f)

@@ -118,7 +118,7 @@ class VideoHost(
     private fun setZoomed(fill: Boolean) {
         zoomed.value = fill
         choices.edit().putBoolean("fill", fill).apply()
-        evaluate(VideoScripts.float(false, fill)) {}
+        evaluate(VideoScripts.float(false, fill, stay = pip)) {}
     }
     private val controlsHidden = mutableStateOf(false)
 
@@ -338,7 +338,7 @@ class VideoHost(
      * full screen instead.
      */
     private fun fill(play: Boolean) {
-        evaluate(VideoScripts.float(play)) { found ->
+        evaluate(VideoScripts.float(play, stay = true)) { found ->
             if (!pip || videoView != null) {
                 evaluate(VideoScripts.UNFLOAT) {}
             } else if (found == "true") {
@@ -346,6 +346,10 @@ class VideoHost(
                 liftPage()
                 decor.removeCallbacks(keepFilled)
                 decor.post(keepFilled)
+                // Some players stop as the window shrinks, a moment after they were last told to play
+                if (play) listOf(700L, 1800L).forEach { wait ->
+                    decor.postDelayed({ if (filled && pip) evaluate(VideoScripts.command("if(v.paused)v.play();")) {} }, wait)
+                }
             } else {
                 fullscreenByTap()
             }
@@ -357,7 +361,7 @@ class VideoHost(
         override fun run() {
             if (!filled && videoView == null) return
             // The small window always shows the whole picture
-            evaluate(VideoScripts.float(false, zoomed.value && !pip)) {}
+            evaluate(VideoScripts.float(false, zoomed.value && !pip, stay = pip)) {}
             // The full-screen player reads the video for itself
             if (videoView == null) evaluate(VideoScripts.STATE) { if (filled) onVideoState(VideoScripts.parse(it)) }
             decor.postDelayed(this, 500)

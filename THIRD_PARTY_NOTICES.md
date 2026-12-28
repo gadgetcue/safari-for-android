@@ -26,12 +26,12 @@ is from [LiquidDroid](https://github.com/NiladriHazra/LiquidDroid), Apache Licen
 
 ## Glasmio
 
-The "Glasmio" glass style uses `glasmio-glass` and `glasmio-core` 0.1.7 from
+The "Glasmio" glass style uses `glasmio-ui`, `glasmio-glass` and `glasmio-core` 0.1.7 from
 [Glasmio](https://github.com/NEORUAA/Glasmio), Copyright 2026 NEORUAA, Apache License 2.0
 ([licenses/Glasmio-LICENSE](licenses/Glasmio-LICENSE)). Its renderer is adapted from
 [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant (Apache 2.0), and it uses
 Kyant's [Shapes](https://github.com/Kyant0/Shapes) (Apache 2.0). `glasmio-icons`, which holds Apple's
-SF Symbols, is not included.
+SF Symbols, is not included, and the Apple artwork in `glasmio-ui` is left out of the APK.
 
 ## Filter lists and libraries
 

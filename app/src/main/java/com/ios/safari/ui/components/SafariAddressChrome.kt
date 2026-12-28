@@ -1,5 +1,6 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -220,6 +221,24 @@ fun SafariAddressChrome(
         label = "pillEdge"
     )
 
+    if (layoutMode == "ipad") {
+        PadToolbar(
+            tab = tab, address = domainText,
+            canGoBack = canGoBack || !tab.isStartPage, canGoForward = canGoForward,
+            isLoading = isLoading, progress = animatedProgress,
+            downloading = downloadBadgeCount > 0 || downloadProgress != null,
+            onAddressTap = onAddressTap,
+            onBack = onBack, onBackLongPress = onBackLongPress,
+            onForward = onForward, onForwardLongPress = onForwardLongPress,
+            onBookmarks = onBookmarks, onBookmarksLongPress = onBookmarksLongPress,
+            onPageMenu = onPageMenu, onReloadOrStop = onReloadOrStop, onVoiceSearch = onVoiceSearch,
+            onDownloads = onDownloads, onDownloadButtonPlaced = onDownloadButtonPlaced,
+            onShare = onShare, onNewTab = onNewTab, onTabs = onTabs, tabsMenu = tabsMenu,
+            modifier = modifier
+        )
+        return
+    }
+
     // Ultra-subtle progressive scroll-edge mist (NO solid opaque slab!)
     Box(
         modifier = modifier
@@ -389,7 +408,10 @@ fun SafariAddressChrome(
                                         Box(
                                             modifier = Modifier
                                                 .size(34.dp)
-                                                .onGloballyPositioned { MenuMorph.buttonX = it.positionInWindow().x + it.size.width / 2f }
+                                                .onGloballyPositioned {
+                                                    MenuMorph.buttonX = it.positionInWindow().x + it.size.width / 2f
+                                                    MenuMorph.buttonBounds = it.boundsInWindow()
+                                                }
                                                 .clip(CircleShape)
                                                 .iosBounceClick { onPageMenu() },
                                             contentAlignment = Alignment.Center
@@ -1125,6 +1147,7 @@ fun DistractionControlBar(
  */
 fun webBottomInset(layoutMode: String, navBar: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp = navBar + when (layoutMode) {
     "top" -> 68.dp
+    "ipad" -> 0.dp
     "bottom" -> 122.dp
     else -> 62.dp
 }
@@ -1170,6 +1193,6 @@ private fun SuggestionRow(text: String, typed: String, lit: Boolean, onClick: ()
 
 /** The same once the toolbar has shrunk on scroll: the small capsule and no more. */
 fun compactBarInset(layoutMode: String, navBar: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp = when {
-    layoutMode == "top" -> navBar
+    layoutMode == "top" || layoutMode == "ipad" -> navBar
     else -> (if (navBar > 32.dp) navBar + 2.dp else if (navBar < 12.dp) navBar else 12.dp) + 32.dp
 }

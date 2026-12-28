@@ -1,5 +1,9 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.ui.unit.toSize
+import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
+import io.github.neoruaa.glasmio.ui.GlasmioSlider
+import io.github.neoruaa.glasmio.ui.GlasmioSwitch
 import com.ios.safari.engine.OnlineWallpapers
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.ClipOp
@@ -190,6 +194,11 @@ fun LiquidGlassSurface(
 
     // Toolbar buttons and pills; menus, sheets and custom borders keep their own edge
     val bars = !popupBlur && borderColor == null
+    // What Glasmio looks through where there is no web page: the screen under a pop-up or under the bars
+    val enclosing = LocalEnclosingBackdrop.current
+    val screen = if (usesGlasmio() && source == null) {
+        (if (popupBlur) LocalBackdrop.current else chrome)?.takeIf { it !== enclosing }
+    } else null
 
     Box(
         modifier = modifier
@@ -201,8 +210,8 @@ fun LiquidGlassSurface(
                 spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.48f else 0.18f)
             )
             .clip(shape)
-            .then(if (popupBlur && source == null) Modifier.backdropBlur() else Modifier)
-            .then(if (chrome != null) Modifier.backdropBlur(chrome, if (frosted) null else corner) else Modifier)
+            .then(if (popupBlur && source == null && screen == null) Modifier.backdropBlur() else Modifier)
+            .then(if (chrome != null && screen == null) Modifier.backdropBlur(chrome, if (frosted) null else corner) else Modifier)
     ) {
         val seeThrough = popupBlur && LocalBackdrop.current != null && LocalBackdrop.current !== LocalEnclosingBackdrop.current
         if (glasmio && source != null && android.os.Build.VERSION.SDK_INT >= 31) {
@@ -212,6 +221,16 @@ fun LiquidGlassSurface(
                     shape = shape,
                     tint = base.copy(alpha = slidAlpha(0.28f, 0.55f) ?: (base.alpha * 0.7f).coerceIn(0.28f, 0.62f)),
                     fill = base.copy(alpha = 1f)
+                )
+            )
+        } else if (screen != null && android.os.Build.VERSION.SDK_INT >= 31) {
+            Box(
+                Modifier.matchParentSize().glasmioOver(
+                    screen = screen,
+                    shape = shape,
+                    tint = base.copy(alpha = if (popupBlur) 0.6f else (base.alpha * 0.7f).coerceIn(0.28f, 0.62f)),
+                    fill = colors.background,
+                    frost = if (popupBlur) 16.dp else 5.dp
                 )
             )
         } else if (source != null) {
@@ -245,7 +264,7 @@ fun LiquidGlassSurface(
             // Dark glass sits a clear step lighter than a black page
             if (colors.isDark) Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.09f)))
             // Glasmio draws its own rim light
-            if (!glasmio || android.os.Build.VERSION.SDK_INT < 33) {
+            if (!(glasmio || screen != null) || android.os.Build.VERSION.SDK_INT < 33) {
                 Box(Modifier.matchParentSize().toolbarRim(shape, colors.isDark))
             }
         }
@@ -332,6 +351,20 @@ fun IosToggleSwitch(
     val scope = rememberCoroutineScope()
     val latestChecked by rememberUpdatedState(checked)
     val latestChange by rememberUpdatedState(onCheckedChange)
+    if (usesGlasmio()) {
+        GlasmioSkin {
+            GlasmioSwitch(
+                checked = checked,
+                onCheckedChange = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    latestChange(it)
+                },
+                modifier = modifier,
+                onTintColor = activeColor
+            )
+        }
+        return
+    }
     val position = remember { Animatable(if (checked) 1f else 0f) }
     var pressed by remember { mutableStateOf(false) }
     // Liquid Glass UI's switch: springs of speed 15 to travel, 40 to follow a finger, 16 to swell
@@ -434,6 +467,10 @@ fun IosGlassSlider(
 ) {
     val colors = SafariTheme.colors
     val latestChange by rememberUpdatedState(onValueChange)
+    if (usesGlasmio()) {
+        GlasmioSkin { GlasmioSlider(value = value, onValueChange = onValueChange, modifier = modifier) }
+        return
+    }
     var pressed by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
@@ -505,6 +542,18 @@ fun IosSegmentedControl(
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
+    if (usesGlasmio() && items.isNotEmpty()) {
+        GlasmioSkin {
+            GlasmioSegmentedControl(
+                items = items.indices.map { it to items[it] },
+                selected = selectedIndex,
+                onSelected = onSelected,
+                modifier = modifier.fillMaxWidth(),
+                height = 36.dp
+            )
+        }
+        return
+    }
     val tabs = rememberLiquidTabs(items.size.coerceAtLeast(1), selectedIndex)
 
     Box(
@@ -691,6 +740,9 @@ fun IosAlertDialog(
     customContent: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     val colors = SafariTheme.colors
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val source = remember { LastTouch.spot(density) }
+    val drop = rememberDrop(true)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -704,8 +756,8 @@ fun IosAlertDialog(
     ) {
         Column(
             modifier = Modifier
-                .liquidPopup()
                 .width(304.dp)
+                .dropFrom(source, { drop.value }, 28.dp)
                 .popupGlass(colors, 28.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -1071,14 +1123,18 @@ fun IosDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    growFrom: Float = 0.7f,
+    @Suppress("UNUSED_PARAMETER") growFrom: Float = 0.7f,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = com.ios.safari.ui.theme.LocalAppColors.current ?: SafariTheme.colors
-    // Where the button is, so the menu can grow from that corner
-    var anchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    Box(Modifier.onGloballyPositioned { anchor = it.positionOnScreen() })
-    GlassMenuPopup(expanded, onDismissRequest, colors, modifier.liquidPopup(from = growFrom, anchor = anchor)) {
+    // Where the button is, so the menu can pour out of it
+    var button by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    Box(Modifier.onGloballyPositioned {
+        it.parentLayoutCoordinates?.let { parent ->
+            button = androidx.compose.ui.geometry.Rect(parent.positionOnScreen(), parent.size.toSize())
+        }
+    })
+    GlassMenuPopup(expanded, onDismissRequest, colors, button, modifier) {
         androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }
     }
 }

@@ -26,6 +26,7 @@ object MenuMorph {
 
     /** Where the page menu button is, in window pixels. NaN until the toolbar has been laid out. */
     var buttonX = Float.NaN
+    var buttonBounds = androidx.compose.ui.geometry.Rect.Zero
 
     fun smooth(from: Float, to: Float, x: Float): Float {
         val t = ((x - from) / (to - from)).coerceIn(0f, 1f)

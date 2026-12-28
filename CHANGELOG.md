@@ -64,6 +64,13 @@
 - Full screen shows only the video: sites' own controls no longer show under the player's, in the browser and in web apps
 - Spread two fingers in the player to fill the screen, pinch to see the whole picture again. The player remembers your choice
 
+**Known issue**
+- In a YouTube web app added to the Home Screen, the Picture in Picture window stops on one frame after a few seconds. YouTube in Safari keeps playing
+
+**Checked on a phone or not**
+- Checked on a phone: YouTube Picture in Picture in Safari, the player's Picture in Picture button, and full screen showing only the video in Safari and in a web app
+- Not checked on a phone: pinch to fill and volume above 100%
+
 ## 0.17.1
 
 **Liquid Glass menus**

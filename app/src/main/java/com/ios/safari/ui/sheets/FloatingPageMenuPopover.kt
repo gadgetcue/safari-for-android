@@ -437,7 +437,7 @@ fun FloatingPageMenuPopover(
                 },
             contentAlignment = if (fromTop) Alignment.TopCenter else Alignment.BottomCenter
         ) {
-            Box(Modifier.width(250.dp).onPlaced { panel = it.boundsInParent() }) {
+            Box(Modifier.width(270.dp).onPlaced { panel = it.boundsInParent() }) {
             LiquidGlassSurface(
                 shape = shape,
                 elevation = 32.dp,
@@ -512,7 +512,7 @@ private fun PopoverRow(
         SafariGlyph(icon, colors.label, size = 18.dp, strokeWidth = 1.7f)
         Spacer(Modifier.width(22.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, style = SafariTypography.callout, color = colors.label)
+            Text(label, style = SafariTypography.body, color = colors.label)
             if (subtitle != null) Text(subtitle, style = SafariTypography.caption, color = colors.secondaryLabel)
         }
         if (checked) SafariGlyph(SafariIcon.Check, colors.label, size = 15.dp, strokeWidth = 2.4f)
@@ -534,7 +534,7 @@ private fun PopoverZoomRow(percent: Int, onAdjust: (Int) -> Unit) {
             contentAlignment = Alignment.Center
         ) { Text(label, color = colors.label, fontSize = size.sp) }
         step("A", 14, -15)
-        Text("$percent%", style = SafariTypography.callout, color = colors.secondaryLabel)
+        Text("$percent%", style = SafariTypography.body, color = colors.secondaryLabel)
         step("A", 22, 15)
     }
 }

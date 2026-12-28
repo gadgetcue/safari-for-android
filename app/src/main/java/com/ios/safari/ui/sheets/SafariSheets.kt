@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ios.safari.data.BookmarkFolder
@@ -77,33 +78,24 @@ internal fun SheetHeader(
     trailingText: String = "Done",
     onTrailingClick: () -> Unit,
     leadingText: String? = null,
-    onLeadingClick: (() -> Unit)? = null
+    onLeadingClick: (() -> Unit)? = null,
+    // None where the sheet already insets everything in it
+    inset: Dp = 16.dp
 ) {
     val colors = SafariTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 6.dp),
+        contentAlignment = Alignment.Center
     ) {
         if (leadingText != null && onLeadingClick != null) {
-            Text(
-                text = leadingText,
-                style = SafariTypography.body,
-                color = colors.accent,
-                modifier = Modifier.iosBounceClick { onLeadingClick() }
-            )
-        } else {
-            Spacer(Modifier.width(48.dp))
+            val at = Modifier.align(Alignment.CenterStart)
+            if (leadingText == "+") SheetIconButton(SafariIcon.Plus, "Add", at, onClick = onLeadingClick)
+            else SheetTextButton(leadingText, at, onClick = onLeadingClick)
         }
-        Text(title, style = SafariTypography.headline.copy(fontSize = 17.sp), color = colors.label)
-        Text(
-            text = trailingText,
-            style = SafariTypography.headline.copy(fontSize = 16.sp),
-            color = colors.accent,
-            modifier = Modifier.iosBounceClick { onTrailingClick() }
-        )
+        Text(title, style = SafariTypography.headline, color = colors.label)
+        val at = Modifier.align(Alignment.CenterEnd)
+        if (trailingText == "Done") SheetIconButton(SafariIcon.Check, "Done", at, prominent = true, onClick = onTrailingClick)
+        else SheetTextButton(trailingText, at, prominent = true, onClick = onTrailingClick)
     }
 }
 
@@ -554,9 +546,18 @@ fun BookmarksSheetContent(
                             it.folderId == folder.id &&
                                 (q.isEmpty() || it.title.lowercase().contains(q) || it.url.lowercase().contains(q))
                         }
-                        if (items.isNotEmpty()) {
+                        // A folder just made has nothing in it yet and still has to show
+                        if (items.isNotEmpty() || (q.isEmpty() && !folder.isSystem)) {
                             item {
-                                IosInsetGroup(header = folder.name) {
+                                IosInsetGroup(header = if (folder.id == BookmarkItem.ROOT_FOLDER_ID) "Bookmarks" else folder.name) {
+                                    if (items.isEmpty()) {
+                                        Text(
+                                            "No bookmarks yet",
+                                            style = SafariTypography.footnote,
+                                            color = colors.secondaryLabel,
+                                            modifier = Modifier.fillMaxWidth().padding(14.dp)
+                                        )
+                                    }
                                     items.forEachIndexed { idx, bm ->
                                         val host = BrowserUtils.extractHost(bm.url)
                                         Row(
@@ -642,7 +643,7 @@ fun BookmarksSheetContent(
                                             .padding(horizontal = 14.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        SiteMonogramAvatar(rl.title, rl.url, size = 40.dp, cornerRadius = 10.dp)
+                                        SiteMonogramAvatar(rl.title, rl.url, size = 40.dp, cornerRadius = 10.dp, favicon = faviconsByHost[BrowserUtils.extractHost(rl.url)])
                                         Spacer(Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1036,7 +1037,7 @@ fun SslInfoSheetContent(details: SslDetails, onDismiss: () -> Unit) {
                         Text(details.host, style = SafariTypography.title3, color = colors.label)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            if (details.isSecure) "Connection is Secure (HTTPS)" else "Connection is Not Secure (HTTP)",
+                            if (details.isSecure) "Connection is Secure (HTTPS)" else "Connection is Not Secure",
                             style = SafariTypography.footnote,
                             color = if (details.isSecure) colors.green else colors.orange
                         )
@@ -1070,7 +1071,7 @@ fun QrCodeSheetContent(url: String, title: String, onCopyLink: () -> Unit, onDis
     val colors = SafariTheme.colors
     val qrBitmap = remember(url) { BrowserUtils.generateQrCodeBitmap(url, 560) }
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         SheetHeader(title = "Share QR Code", onTrailingClick = onDismiss)
@@ -1091,7 +1092,7 @@ fun QrCodeSheetContent(url: String, title: String, onCopyLink: () -> Unit, onDis
         Text(title, style = SafariTypography.headline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(BrowserUtils.formatDisplayDomain(url), style = SafariTypography.footnote, color = colors.secondaryLabel)
         Spacer(Modifier.height(20.dp))
-        IosInsetGroup {
+        IosInsetGroup(modifier = Modifier.padding(horizontal = 24.dp)) {
             IosRow("Copy Link", leadingIcon = SafariIcon.Copy, leadingIconTint = colors.accent, onClick = { onCopyLink(); onDismiss() })
         }
     }
@@ -1111,7 +1112,7 @@ fun ReaderOptionsSheetContent(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SheetHeader(title = "Reader Options", onTrailingClick = onDismiss)
+        SheetHeader(title = "Reader Options", onTrailingClick = onDismiss, inset = 0.dp)
         // Themes
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(
@@ -1182,9 +1183,9 @@ fun ClearHistorySheetContent(
     val colors = SafariTheme.colors
     val now = System.currentTimeMillis()
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SheetHeader(title = "Clear History", onTrailingClick = onDismiss)
+        SheetHeader(title = "Clear History", onTrailingClick = onDismiss, inset = 0.dp)
         Text(
-            "Clearing removes history, cookies, and other browsing data from Safari.",
+            "Clearing removes history from Safari. Cookies and website data are removed only with All Time.",
             style = SafariTypography.footnote,
             color = colors.secondaryLabel,
             modifier = Modifier.padding(horizontal = 8.dp)

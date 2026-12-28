@@ -188,6 +188,10 @@ object Vpn {
         connect(app)
     }
 
+    /** True while the VPN is meant to be on but is not up, so background work must not go online. */
+    fun holdsBackgroundTraffic(context: Context): Boolean =
+        prefs(context.applicationContext).getBoolean("on", false) && status != VpnStatus.ON
+
     /** Runs [action] once a restore that is under way has finished, or straight away. */
     fun whenReady(action: () -> Unit) {
         if (restoring) waiting += action else action()

@@ -37,6 +37,8 @@ class SafariStore(private val context: Context) {
                 ensureMinimumState(withoutPrivateTabs(decoded))
             }
         } catch (_: Exception) {
+            // Kept aside, as the next save would otherwise write over everything the person had
+            runCatching { stateFile.copyTo(File(context.filesDir, "safari_state_v1.unreadable"), overwrite = true) }
             createDefaultState()
         }
     }

@@ -78,16 +78,7 @@ fun SafariSettingsSheetContent(
         title = "Safari Settings",
         scrolled = list.canScrollBackward,
         button = { place ->
-            Box(
-                modifier = place
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent)
-                    .iosBounceClick { onDismiss() },
-                contentAlignment = Alignment.Center
-            ) {
-                SafariGlyph(SafariIcon.Check, Color.White, size = 18.dp, strokeWidth = 2.4f)
-            }
+            SheetIconButton(SafariIcon.Check, "Done", place, prominent = true, onClick = onDismiss)
         }
     ) { behind, top ->
         LazyColumn(

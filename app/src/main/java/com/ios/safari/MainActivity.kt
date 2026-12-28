@@ -182,18 +182,20 @@ class MainActivity : FragmentActivity() {
                 SafariWidgets.read(intent)?.let { (action, url) -> controller.openFromWidget(action, url) }
             }
             com.ios.safari.engine.DownloadService.ACTION_SHOW -> {
+                controller.dismissOverlays()
                 controller.activeSheet = com.ios.safari.engine.SafariSheet.DOWNLOADS
             }
             Intent.ACTION_VIEW -> {
                 val url = intent.dataString
                 if (!url.isNullOrBlank() && (url.startsWith("http://") || url.startsWith("https://"))) {
+                    controller.dismissOverlays()
                     controller.openNewTab(url, isPrivate = false, selectImmediately = true)
                 }
             }
             Intent.ACTION_WEB_SEARCH -> {
                 val q = intent.getStringExtra(SearchManager.QUERY)
                 if (!q.isNullOrBlank()) {
-                    controller.openUrlInActiveTab(q)
+                    controller.searchFromOutside(q)
                 }
             }
         }

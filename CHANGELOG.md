@@ -1,5 +1,28 @@
 # Change log
 
+## 0.17.3
+
+**Tabs**
+- Reader and Find on Page close when you close all tabs, change tab group or switch to Private
+- Undo Close Tab puts the tab back where it was
+
+**Opening from outside**
+- A link or download notification closes any sheet or search field in the way
+- A search from another app opens in a normal tab instead of replacing your page
+
+**Privacy and data**
+- Notify Me waits while the VPN is switched on but not connected
+- Web apps follow your content blocker and tracking settings
+- If saved data can't be read, a copy is kept instead of being written over
+
+**Look and wording**
+- Every sheet has the same round title bar buttons
+- New bookmark folders show straight away, and Reading List shows site icons
+- Clearer wording in Clear History, bookmark folders and certificate details
+
+**Checked on a phone or not**
+- The automated tests and the release build pass. These changes have not been confirmed on a phone yet
+
 ## 0.17.2
 
 **Video player**

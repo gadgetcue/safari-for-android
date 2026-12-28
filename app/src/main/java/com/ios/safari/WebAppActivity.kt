@@ -91,7 +91,7 @@ class WebAppActivity : ComponentActivity() {
             loadWithOverviewMode = true
             mediaPlaybackRequiresUserGesture = false
         }
-        if (!shieldOff("youtube.com") &&
+        if (settings.contentBlockerEnabled && !shieldOff("youtube.com") &&
             androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
         ) {
             androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
@@ -135,8 +135,8 @@ class WebAppActivity : ComponentActivity() {
                 val blocked = ContentBlocker.inspectRequest(
                     requestUrl = request.url.toString(),
                     pageHost = page,
-                    blockAds = true,
-                    preventCrossSite = true,
+                    blockAds = settings.contentBlockerEnabled,
+                    preventCrossSite = settings.preventCrossSiteTracking,
                     blockCookieBanners = false,
                     allowlistedDomains = unshielded,
                     customBlockedDomains = emptyList<String>().toSet(),

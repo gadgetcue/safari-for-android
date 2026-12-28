@@ -71,10 +71,7 @@ fun CustomizeMenuSheetContent(favourites: List<String>, onChange: (List<String>)
     SheetScaffold(
         "Customize Menu",
         button = { at ->
-            Box(
-                at.size(44.dp).clip(CircleShape).background(colors.accent).iosBounceClick(onClick = onDone),
-                contentAlignment = Alignment.Center
-            ) { SafariGlyph(SafariIcon.Check, Color.White, size = 20.dp, strokeWidth = 2.4f) }
+            SheetIconButton(SafariIcon.Check, "Done", at, prominent = true, onClick = onDone)
         }
     ) {
             MenuCard("Favorites") {

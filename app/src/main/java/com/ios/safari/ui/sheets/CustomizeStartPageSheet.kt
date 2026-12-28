@@ -125,10 +125,7 @@ fun CustomizeStartPageSheetContent(
     SheetScaffold(
         "Customize Start Page",
         button = { at ->
-            Box(
-                at.size(44.dp).clip(CircleShape).background(colors.cardBackground).iosBounceClick(onClick = onDismiss),
-                contentAlignment = Alignment.Center
-            ) { SafariGlyph(SafariIcon.Close, colors.label, size = 16.dp, strokeWidth = 2.2f) }
+            SheetIconButton(SafariIcon.Close, "Close", at, onClick = onDismiss)
         }
     ) {
         Column(

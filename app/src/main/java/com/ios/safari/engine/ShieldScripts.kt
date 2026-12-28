@@ -52,6 +52,9 @@ object ShieldScripts {
     fun socialOrigins(isAllowlisted: (String) -> Boolean): Set<String> =
         SOCIAL_SITES.filterNot(isAllowlisted).flatMap { listOf("https://$it", "https://*.$it") }.toSet()
 
+    /** assets/spotify_shield.js runs here, unless the person turned the shield off for Spotify. */
+    val SPOTIFY_ORIGINS = setOf("https://open.spotify.com")
+
     private val trackingParameters = setOf(
         "fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "yclid", "twclid", "ttclid",
         "igshid", "mc_eid", "mkt_tok", "_hsenc", "_hsmi", "oly_enc_id", "oly_anon_id", "vero_id"

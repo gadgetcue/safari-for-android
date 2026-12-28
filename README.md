@@ -57,12 +57,14 @@ SHA-256: `a15eef90ba0457aa5a955241f9735d64d7d90b5ae0f30c7e770c4373915219c3`
 ### Privacy and security
 - Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists, with a Shield switch for each website
 - Promoted posts removed on Reddit, X and other social sites
+- Adverts in the Spotify web player silenced and skipped
 - A VPN for the browser alone, using a WireGuard file, for example from a free Proton VPN account
 - Passwords saved, filled and generated, encrypted on the device with an Android Keystore key
 
 ### Media and files
 - Full screen video player styled after Safari, with Picture in Picture, Google Cast, playback speed and volume up to 200%
 - Downloads over several connections, with pause and resume, speed, time left and Copy Link
+- Licensed (DRM) video and music playback through Android's Widevine
 
 ### Widgets and backup
 - Liquid Glass Home Screen widgets for Search, Favorites, Reading List and the Privacy Report

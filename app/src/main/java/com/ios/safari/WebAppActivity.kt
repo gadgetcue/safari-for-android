@@ -137,12 +137,20 @@ class WebAppActivity : ComponentActivity() {
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web, script, social)
             }
         }
+        if (settings.contentBlockerEnabled && !shieldOff("spotify.com") &&
+            androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
+        ) {
+            val script = assets.open("spotify_shield.js").bufferedReader().use { it.readText() }
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web, script, com.ios.safari.engine.ShieldScripts.SPOTIFY_ORIGINS)
+        }
         // The same cookie and sign-in rules as a tab in Safari
         CookieManager.getInstance().setAcceptCookie(!settings.blockAllCookies)
         CookieManager.getInstance().setAcceptThirdPartyCookies(
             web, (!settings.preventCrossSiteTracking || settings.fixSignIn) && !settings.blockAllCookies
         )
-        if (settings.fixSignIn || BrowserUtils.isGoogleHost(start.host.orEmpty())) {
+        if (settings.fixSignIn || BrowserUtils.isGoogleHost(start.host.orEmpty()) ||
+            SitePermissions.isStreamingSite(start.host.orEmpty())
+        ) {
             web.settings.userAgentString = web.settings.userAgentString.replace("; wv", "").replace(Regex(" Version/\\d+\\.\\d+"), "")
         }
         applyDarkening()
@@ -253,6 +261,9 @@ class WebAppActivity : ComponentActivity() {
 
             override fun onPermissionRequest(request: PermissionRequest?) {
                 request ?: return
+                // Licensed video and music; a web app has no private browsing to ask for
+                val drm = SitePermissions.protectedMedia(request.resources)
+                if (drm.isNotEmpty()) return request.grant(drm)
                 val wanted = SitePermissions.supported(request.resources)
                 if (wanted.isEmpty()) return request.deny()
                 val host = request.origin?.host ?: request.origin.toString()

@@ -1,5 +1,14 @@
 # Change log
 
+## 0.18.0
+
+**Protected video and music**
+- Sites can play licensed (DRM) content. A private tab asks first
+- Streaming sites such as Spotify and Netflix are told the browser's real name instead of iPhone, so they offer a format Android can play
+
+**Spotify**
+- Adverts in the web player are muted and run to their end, and picture adverts are hidden. This follows the content blocker and the Shield switch for the site
+
 ## 0.17.3
 
 **Tabs**

@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -101,11 +100,14 @@ fun ReaderModeView(
         else -> FontFamily.Serif
     }
 
-    val listState = rememberLazyListState()
-    val readProgress by remember {
+    // A different article starts at its top
+    val listState = remember(article) { androidx.compose.foundation.lazy.LazyListState() }
+    val readProgress by remember(article) {
         derivedStateOf {
             val total = article.blocks.size.coerceAtLeast(1)
-            ((listState.firstVisibleItemIndex + 1).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+            // The last screenful never brings the final block to the top, so the end counts as full
+            if (!listState.canScrollForward && listState.layoutInfo.totalItemsCount > 0) 1f
+            else (listState.firstVisibleItemIndex.toFloat() / total.toFloat()).coerceIn(0f, 1f)
         }
     }
 

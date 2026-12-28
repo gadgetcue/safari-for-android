@@ -5,6 +5,8 @@
 **Tabs**
 - Reader and Find on Page close when you close all tabs, change tab group or switch to Private
 - Undo Close Tab puts the tab back where it was
+- Ad blocking turned back on applies to a page that stayed open
+- Looking for TVs carries on if one of them fails to answer
 
 **Opening from outside**
 - A link or download notification closes any sheet or search field in the way
@@ -12,13 +14,22 @@
 
 **Privacy and data**
 - Notify Me waits while the VPN is switched on but not connected
-- Web apps follow your content blocker and tracking settings
 - If saved data can't be read, a copy is kept instead of being written over
+
+**Web apps**
+- Sites can ask for your location, camera or microphone, and Android's prompt follows
+- Downloads made inside the page (not from a web address) are now saved
+- Choosing a file only offers the kinds the page asks for, and one file unless it takes several
+- Links that open another app now work
+- Your content blocker, custom blocked sites, social ad blocking, cookie, sign-in, JavaScript and text size settings apply
+- Switching the phone between light and dark updates the page's darkening
 
 **Look and wording**
 - Every sheet has the same round title bar buttons
 - New bookmark folders show straight away, and Reading List shows site icons
 - Clearer wording in Clear History, bookmark folders and certificate details
+- The gray Reader theme button shows the colour you actually get
+- The Reader progress line reaches the end, and each article starts at its top
 
 **Checked on a phone or not**
 - The automated tests and the release build pass. These changes have not been confirmed on a phone yet

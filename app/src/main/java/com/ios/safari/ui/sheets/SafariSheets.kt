@@ -1118,7 +1118,7 @@ fun ReaderOptionsSheetContent(
             listOf(
                 Triple("white", Color.White, Color.Black),
                 Triple("sepia", Color(0xFFF6EFE2), Color(0xFF3E3224)),
-                Triple("gray", Color(0xFF5A5A5E), Color.White),
+                Triple("gray", Color(0xFFE5E5EA), Color(0xFF1C1C1E)),
                 Triple("dark", Color(0xFF141416), Color.White)
             ).forEach { (id, bg, fg) ->
                 val selected = settings.readerTheme == id

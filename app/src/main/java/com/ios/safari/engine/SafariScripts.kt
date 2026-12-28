@@ -104,7 +104,12 @@ object SafariScripts {
         val list = org.json.JSONArray(selectors).toString()
         return """
             (function() {
-                if (window.__safariFilters) return;
+                if (window.__safariFilters) {
+                    // Blocking was turned off and on again while this page stayed open
+                    var kept = document.getElementById('__safari_filter_lists');
+                    if (kept) kept.disabled = false;
+                    return;
+                }
                 window.__safariFilters = true;
                 var style = document.createElement('style');
                 style.id = '__safari_filter_lists';

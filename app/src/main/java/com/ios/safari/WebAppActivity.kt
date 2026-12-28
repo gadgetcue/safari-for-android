@@ -2,8 +2,12 @@ package com.ios.safari
 
 import android.webkit.RenderProcessGoneDetail
 import android.view.ViewGroup
+import android.Manifest
 import android.app.ActivityManager
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
@@ -12,6 +16,10 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -24,22 +32,43 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.ios.safari.data.SafariSettings
 import com.ios.safari.data.SafariStore
 import com.ios.safari.engine.ContentBlocker
+import com.ios.safari.engine.DownloadNames
+import com.ios.safari.util.FileTypes
+import com.ios.safari.engine.LocalDownload
+import com.ios.safari.engine.SitePermissions
+import com.ios.safari.util.BrowserUtils
 import java.io.ByteArrayInputStream
 
 /** A site added to the Home Screen: its own window and task, with no browser bars. */
 class WebAppActivity : ComponentActivity() {
     private lateinit var web: WebView
     private var files: ValueCallback<Array<Uri>>? = null
-    private val pickFiles = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { picked ->
+    private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data.takeIf { result.resultCode == RESULT_OK }
+        val clip = data?.clipData
+        val picked = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri }
+        else listOfNotNull(data?.data)
         files?.onReceiveValue(picked.toTypedArray())
         files = null
     }
+
+    // A site's request for the camera, microphone or location waits here for Android's own prompt
+    private var whenGranted: ((Set<String>) -> Unit)? = null
+    private val askSystem = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val waiting = whenGranted
+        whenGranted = null
+        waiting?.invoke(granted(result.keys))
+    }
+
+    // Only the script injected for a blob: download knows its token, so a page can't write files itself
+    private val blobNames = mutableMapOf<String, String>()
 
     // The full-screen player, Picture in Picture and casting, the same as in Safari
     private var settings = SafariSettings()
@@ -85,7 +114,8 @@ class WebAppActivity : ComponentActivity() {
         }
 
         web.settings.apply {
-            javaScriptEnabled = true
+            javaScriptEnabled = settings.javaScriptEnabled
+            textZoom = settings.defaultZoomPercent
             domStorageEnabled = true
             useWideViewPort = true
             loadWithOverviewMode = true
@@ -98,8 +128,21 @@ class WebAppActivity : ComponentActivity() {
                 web, com.ios.safari.engine.ShieldScripts.YOUTUBE_JS, setOf("https://youtube.com", "https://*.youtube.com")
             )
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, settings.fixSignIn && !settings.blockAllCookies)
-        if (settings.fixSignIn) {
+        if (settings.contentBlockerEnabled &&
+            androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
+        ) {
+            val social = com.ios.safari.engine.ShieldScripts.socialOrigins(shieldOff)
+            if (social.isNotEmpty()) {
+                val script = assets.open("social_shield.js").bufferedReader().use { it.readText() }
+                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web, script, social)
+            }
+        }
+        // The same cookie and sign-in rules as a tab in Safari
+        CookieManager.getInstance().setAcceptCookie(!settings.blockAllCookies)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(
+            web, (!settings.preventCrossSiteTracking || settings.fixSignIn) && !settings.blockAllCookies
+        )
+        if (settings.fixSignIn || BrowserUtils.isGoogleHost(start.host.orEmpty())) {
             web.settings.userAgentString = web.settings.userAgentString.replace("; wv", "").replace(Regex(" Version/\\d+\\.\\d+"), "")
         }
         applyDarkening()
@@ -137,9 +180,9 @@ class WebAppActivity : ComponentActivity() {
                     pageHost = page,
                     blockAds = settings.contentBlockerEnabled,
                     preventCrossSite = settings.preventCrossSiteTracking,
-                    blockCookieBanners = false,
+                    blockCookieBanners = settings.blockCookieBanners,
                     allowlistedDomains = unshielded,
-                    customBlockedDomains = emptyList<String>().toSet(),
+                    customBlockedDomains = saved.customBlockedDomains.toSet(),
                     accept = request.requestHeaders?.get("Accept").orEmpty()
                 )
                 return blocked?.let { WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0))) }
@@ -150,6 +193,10 @@ class WebAppActivity : ComponentActivity() {
                 val url = request?.url ?: return false
                 val web = url.scheme == "http" || url.scheme == "https"
                 if (web && (!request.isForMainFrame || !request.hasGesture() || sameSite(url.host, start.host))) return false
+                if (url.scheme == "intent") {
+                    openAppLink(url.toString())
+                    return true
+                }
                 val target = Intent(Intent.ACTION_VIEW, url)
                 if (web) target.setClass(this@WebAppActivity, MainActivity::class.java)
                 else target.addCategory(Intent.CATEGORY_BROWSABLE)
@@ -179,12 +226,66 @@ class WebAppActivity : ComponentActivity() {
             override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>, params: FileChooserParams?): Boolean {
                 files?.onReceiveValue(null)
                 files = callback
-                pickFiles.launch("*/*")
+                val types = FileTypes.accepted(params?.acceptTypes ?: emptyArray()) {
+                    MimeTypeMap.getSingleton().getMimeTypeFromExtension(it)
+                }
+                val pick = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = types.singleOrNull() ?: "*/*"
+                    if (types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params?.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                }
+                runCatching { pickFiles.launch(Intent.createChooser(pick, "Choose File")) }.onFailure {
+                    files?.onReceiveValue(null)
+                    files = null
+                }
                 return true
             }
+
+            override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
+                val host = Uri.parse(origin.orEmpty()).host ?: origin.orEmpty()
+                confirm("\"$host\" would like to use your current location.", { callback?.invoke(origin, false, false) }) {
+                    withPermissions(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) {
+                        callback?.invoke(origin, it.isNotEmpty(), false)
+                    }
+                }
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                request ?: return
+                val wanted = SitePermissions.supported(request.resources)
+                if (wanted.isEmpty()) return request.deny()
+                val host = request.origin?.host ?: request.origin.toString()
+                confirm("\"$host\" would like to use your ${SitePermissions.describe(wanted)}.", { request.deny() }) {
+                    withPermissions(wanted.values.toList()) { granted ->
+                        val allowed = SitePermissions.grantable(wanted, granted)
+                        if (allowed.isEmpty()) request.deny() else request.grant(allowed)
+                    }
+                }
+            }
         }
-        web.setDownloadListener { url, _, _, _, _ ->
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url), this, MainActivity::class.java))
+        web.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun saveBlob(token: String, dataUrl: String, pageName: String) {
+                runOnUiThread {
+                    val name = blobNames.remove(token) ?: return@runOnUiThread
+                    val chosen = if (pageName.isBlank()) name else DownloadNames.sanitize(pageName)
+                    save(chosen, LocalDownload.parseDataUrl(dataUrl))
+                }
+            }
+        }, "SafariBridge")
+        web.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+            val fileName = DownloadNames.resolve(url, contentDisposition.orEmpty(), mimeType.orEmpty())
+            when {
+                // These live in this page, so Safari could not fetch them
+                url.startsWith("data:") -> save(fileName, LocalDownload.parseDataUrl(url))
+                url.startsWith("blob:") -> {
+                    val token = java.util.UUID.randomUUID().toString()
+                    blobNames[token] = fileName
+                    web.evaluateJavascript(LocalDownload.blobReaderJs(url, token), null)
+                }
+                else -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url), this, MainActivity::class.java))
+            }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -199,6 +300,50 @@ class WebAppActivity : ComponentActivity() {
         // Waits for the VPN when it was left on
         com.ios.safari.engine.Vpn.whenReady {
             if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(start.toString())
+        }
+    }
+
+    private fun granted(permissions: Collection<String>): Set<String> = permissions.filter {
+        ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+    }.toSet()
+
+    private fun withPermissions(permissions: List<String>, then: (Set<String>) -> Unit) {
+        val have = granted(permissions)
+        if (have.size == permissions.size) return then(have)
+        // Only one system prompt can be up at a time
+        whenGranted?.invoke(emptySet())
+        whenGranted = then
+        askSystem.launch(permissions.toTypedArray())
+    }
+
+    private fun confirm(message: String, deny: () -> Unit, allow: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setMessage(message)
+            .setPositiveButton("Allow") { _, _ -> allow() }
+            .setNegativeButton("Don\u2019t Allow") { _, _ -> deny() }
+            .setOnCancelListener { deny() }
+            .show()
+    }
+
+    private fun save(name: String, data: LocalDownload.Data?) {
+        val saved = data != null && runCatching { LocalDownload.save(this, name, data) }.isSuccess
+        Toast.makeText(this, if (saved) "Downloaded $name" else "Couldn\u2019t download $name", Toast.LENGTH_SHORT).show()
+    }
+
+    /** An intent: link names an app, with a web page to fall back on. */
+    private fun openAppLink(link: String) {
+        runCatching {
+            val intent = Intent.parseUri(link, Intent.URI_INTENT_SCHEME)
+            val fallback = intent.getStringExtra("browser_fallback_url")
+            intent.addCategory(Intent.CATEGORY_BROWSABLE)
+            intent.component = null
+            intent.selector = null
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                startActivity(intent)
+            } catch (_: ActivityNotFoundException) {
+                if (fallback?.startsWith("http") == true) web.loadUrl(fallback)
+            }
         }
     }
 
@@ -278,9 +423,10 @@ class WebAppActivity : ComponentActivity() {
     private fun applyDarkening() {
         val night = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        darken = night && settings.adaptiveDarkMode &&
-            androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING) &&
-            runCatching { androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, true) }.isSuccess
+        val wanted = night && settings.adaptiveDarkMode
+        darken = androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING) &&
+            runCatching { androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, wanted) }.isSuccess &&
+            wanted
     }
 
     private fun applyWebTheme(config: android.content.res.Configuration) {
@@ -291,6 +437,7 @@ class WebAppActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         applyWebTheme(newConfig)
         super.onConfigurationChanged(newConfig)
+        if (::web.isInitialized) applyDarkening()
         barColor = null
         rematch.run()
     }

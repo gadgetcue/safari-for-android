@@ -9,8 +9,6 @@
 **Spotify**
 - Adverts in the web player are muted and run to their end, and picture adverts are hidden. This follows the content blocker and the Shield switch for the site
 
-## 0.17.3
-
 **Settings**
 - Turning off Lock Private Browsing now asks for your fingerprint or PIN
 - A site's own desktop or mobile choice wins over Request Desktop Website, and the menus show what the page is really using
@@ -68,7 +66,7 @@
 - The Reader progress line reaches the end, and each article starts at its top
 
 **Checked on a phone or not**
-- The automated tests and the release build pass. An earlier build of this version was checked on a phone; the fixes made after that check have not been
+- The automated tests and the release build pass. This release has not been tested on a phone, including protected playback and the Spotify advert blocking
 
 ## 0.17.2
 

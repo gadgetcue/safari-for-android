@@ -16,7 +16,7 @@ If you like it, please **subscribe to GadgetCue on YouTube** and follow on Insta
 
 ## Download
 
-[**Download Safari 0.17.1 (APK)**](releases/Safari-0.17.1.apk?raw=true) · [All releases](https://github.com/gadgetcue/safari-for-android/releases) · [Change log](CHANGELOG.md)
+[**Download Safari 0.18.0 (APK)**](releases/Safari-0.18.0.apk?raw=true) · [All releases](https://github.com/gadgetcue/safari-for-android/releases) · [Change log](CHANGELOG.md)
 
 - Android 8.0 or newer, about 7.7 MB, free and no account needed
 - Open the APK on your phone and allow your browser or file manager to install unknown apps when Android asks

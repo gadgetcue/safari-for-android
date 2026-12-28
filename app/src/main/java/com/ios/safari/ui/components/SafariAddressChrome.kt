@@ -440,6 +440,8 @@ fun SafariAddressChrome(
                                         text = domainText,
                                         style = if (isCompacted) {
                                             compactStyle
+                                        } else if (tab.isStartPage) {
+                                            SafariTypography.subheadline.copy(fontWeight = FontWeight.Medium)
                                         } else {
                                             SafariTypography.callout.copy(fontWeight = FontWeight.Medium)
                                         },

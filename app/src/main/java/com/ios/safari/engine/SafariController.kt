@@ -1180,6 +1180,17 @@ class SafariController(
         updateState { state -> state.copy(bookmarks = state.bookmarks.filterNot { it.id == id }) }
     }
 
+    /** The folder goes with what is in it, as in Safari. The built-in folders stay. */
+    fun deleteBookmarkFolder(id: String) {
+        updateState { state ->
+            if (state.bookmarkFolders.none { it.id == id && !it.isSystem }) state
+            else state.copy(
+                bookmarkFolders = state.bookmarkFolders.filterNot { it.id == id },
+                bookmarks = state.bookmarks.filterNot { it.folderId == id }
+            )
+        }
+    }
+
     fun createBookmarkFolder(name: String): String {
         val folder = com.ios.safari.data.BookmarkFolder(name = name)
         updateState { it.copy(bookmarkFolders = it.bookmarkFolders + folder) }
@@ -1229,6 +1240,7 @@ class SafariController(
             webViewManager.clearAllWebsiteData()
         }
         webViewManager.clearSavedHistory()
+        webViewManager.clearSavedIcons()
         onToast("History & Data Cleared")
     }
 

@@ -56,7 +56,7 @@ enum class MenuAction(val id: String, val label: String, val icon: SafariIcon, v
     DOWNLOADS("downloads", "Downloads", SafariIcon.Download, "More"),
     HOME("home", "Add to Home Screen", SafariIcon.HomeAdd, "More"),
     PASSWORDS("passwords", "Passwords", SafariIcon.Key, "More"),
-    PRINT("print", "Print", SafariIcon.Copy, "More"),
+    PRINT("print", "Print", SafariIcon.Print, "More"),
     SETTINGS("settings", "Settings", SafariIcon.Gear, "More");
 
     companion object {

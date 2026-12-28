@@ -115,6 +115,8 @@ class SafariWebViewManager(
     private val callbacks: SafariWebViewCallbacks
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    fun clearSavedIcons() = com.ios.safari.data.SiteIcons.clear(context)
     private val webViews = mutableMapOf<String, WebView>()
     private val youTubeShields = HashMap<String, androidx.webkit.ScriptHandler>()
     private val socialShields = HashMap<String, Pair<Set<String>, androidx.webkit.ScriptHandler>>()
@@ -169,6 +171,10 @@ class SafariWebViewManager(
     val thumbnails = mutableStateMapOf<String, Bitmap>()
     val faviconsByTab = mutableStateMapOf<String, Bitmap>()
     val faviconsByHost = mutableStateMapOf<String, Bitmap>()
+
+    init {
+        com.ios.safari.data.SiteIcons.load(context) { host, icon -> mainHandler.post { faviconsByHost.putIfAbsent(host, icon) } }
+    }
     val scrollPositions = mutableStateMapOf<String, Int>()
 
     companion object {
@@ -531,6 +537,12 @@ class SafariWebViewManager(
         })
 
         webView.webViewClient = object : WebViewClient() {
+            private var failed: String? = null
+
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                if (request?.isForMainFrame == true) failed = request.url.toString()
+            }
+
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                 view?.let { dropDeadWebView(tabId, it) }
                 return true
@@ -675,6 +687,10 @@ class SafariWebViewManager(
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 val safeUrl = url ?: view?.url.orEmpty()
+                if (safeUrl == failed) {
+                    view?.evaluateJavascript(SafariScripts.buildErrorPageJs(safeUrl), null)
+                    failed = null
+                }
                 val title = view?.title?.takeIf { it.isNotBlank() } ?: BrowserUtils.formatDisplayDomain(safeUrl)
                 tabUrls[tabId] = safeUrl
                 syncHistoryStacks(tabId, view)
@@ -783,7 +799,10 @@ class SafariWebViewManager(
                     val copy = icon.copy(Bitmap.Config.ARGB_8888, false)
                     faviconsByTab[tabId] = copy
                     val host = BrowserUtils.extractHost(view?.url.orEmpty())
-                    if (host.isNotBlank()) faviconsByHost[host] = copy
+                    if (host.isNotBlank()) {
+                        faviconsByHost[host] = copy
+                        if (!isPrivate) com.ios.safari.data.SiteIcons.save(context, host, copy)
+                    }
                 }
             }
 

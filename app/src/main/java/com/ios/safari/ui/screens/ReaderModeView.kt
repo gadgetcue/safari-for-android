@@ -124,7 +124,7 @@ fun ReaderModeView(
             contentPadding = PaddingValues(
                 start = 24.dp,
                 end = 24.dp,
-                top = topPadding + 52.dp,
+                top = topPadding + 72.dp,
                 bottom = bottomPadding + 96.dp
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -260,7 +260,7 @@ fun ReaderModeView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(bgColor.copy(alpha = 0.94f))
+                .background(bgColor)
                 .statusBarsPadding()
                 .padding(top = topPadding)
         ) {

@@ -398,6 +398,7 @@ fun SafariBrowserApp(
                                                 controller.activeSheet = SafariSheet.EDIT_FAVORITE
                                             },
                                             onDeleteBookmark = { controller.deleteBookmark(it) },
+                                            onDeleteFolder = { controller.deleteBookmarkFolder(it) },
                                             onMoveFavorite = { id, to -> controller.moveFavorite(id, to) },
                                             onOpenInNewTab = { controller.openNewTab(it) },
                                             onToggleReadingRead = { controller.toggleReadingListRead(it) },
@@ -1107,6 +1108,7 @@ fun SafariBrowserApp(
                         faviconsByHost = controller.webViewManager.faviconsByHost,
                         onOpenUrl = { controller.openUrlInActiveTab(it) },
                         onDeleteBookmark = { controller.deleteBookmark(it) },
+                        onDeleteFolder = { controller.deleteBookmarkFolder(it) },
                         onAddBookmarkHere = {
                             controller.editingBookmark = BookmarkItem(
                                 title = if (activeTab.isStartPage) "" else activeTab.title,

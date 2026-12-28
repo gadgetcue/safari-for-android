@@ -4,7 +4,6 @@ import android.webkit.RenderProcessGoneDetail
 import android.view.ViewGroup
 import android.Manifest
 import android.app.ActivityManager
-import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -30,6 +29,10 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.addCallback
+import androidx.compose.ui.platform.ComposeView
+import com.ios.safari.ui.components.IosAlertDialog
+import com.ios.safari.ui.theme.ProvideSafariTheme
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -76,7 +79,8 @@ class WebAppActivity : ComponentActivity() {
         activity = this,
         evaluate = { script, done -> web.evaluateJavascript(script) { done(it) } },
         tapPage = { tapCentre() },
-        page = { web },
+        // There are no bars to cover here, and taking the page out of its window to lay it on top stopped playback
+        page = { null },
         settings = { settings },
         pageIsOpen = { true },
         mayFloat = { true },
@@ -102,6 +106,8 @@ class WebAppActivity : ComponentActivity() {
         }
         applyWebTheme(resources.configuration)
         web = WebView(this)
+        // Drawn as Safari's pages are: without its own layer a video stops decoding in the small window
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         video.create()
         val frame = FrameLayout(this).apply { addView(web) }
         setContentView(frame)
@@ -168,9 +174,19 @@ class WebAppActivity : ComponentActivity() {
                 return true
             }
 
+            private var failed: String? = null
+
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                if (request?.isForMainFrame == true) failed = request.url.toString()
+            }
+
             override fun onPageCommitVisible(view: WebView?, url: String?) = matchBars(frame)
 
             override fun onPageFinished(view: WebView?, url: String?) {
+                if (url != null && url == failed) {
+                    view?.evaluateJavascript(com.ios.safari.engine.SafariScripts.buildErrorPageJs(url), null)
+                    failed = null
+                }
                 if (darken && url != null) {
                     view?.evaluateJavascript(com.ios.safari.engine.SafariScripts.DARKEN_IF_LEFT_LIGHT_JS) { matchBars(frame) }
                 }
@@ -285,7 +301,7 @@ class WebAppActivity : ComponentActivity() {
                 }
             }
         }, "SafariBridge")
-        web.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+        web.setDownloadListener { url, userAgent, contentDisposition, mimeType, length ->
             val fileName = DownloadNames.resolve(url, contentDisposition.orEmpty(), mimeType.orEmpty())
             when {
                 // These live in this page, so Safari could not fetch them
@@ -295,7 +311,12 @@ class WebAppActivity : ComponentActivity() {
                     blobNames[token] = fileName
                     web.evaluateJavascript(LocalDownload.blobReaderJs(url, token), null)
                 }
-                else -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url), this, MainActivity::class.java))
+                else -> {
+                    // Safari's own downloader takes it, so it is listed there and goes through the VPN.
+                    // It is handed over inside the app: an intent from outside can't name a file to fetch
+                    handOver = Download(url, fileName, mimeType.orEmpty(), userAgent, length, contentDisposition.orEmpty())
+                    startActivity(Intent(this, MainActivity::class.java).setAction(ACTION_DOWNLOAD))
+                }
             }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -327,14 +348,34 @@ class WebAppActivity : ComponentActivity() {
         askSystem.launch(permissions.toTypedArray())
     }
 
+    // Safari's own alert, laid over the page
     private fun confirm(message: String, deny: () -> Unit, allow: () -> Unit) {
-        AlertDialog.Builder(this)
-            .setMessage(message)
-            .setPositiveButton("Allow") { _, _ -> allow() }
-            .setNegativeButton("Don\u2019t Allow") { _, _ -> deny() }
-            .setOnCancelListener { deny() }
-            .show()
+        val host = web.parent as? FrameLayout ?: return deny()
+        val view = ComposeView(this)
+        var answered = false
+        fun answer(then: () -> Unit) {
+            if (answered) return
+            answered = true
+            back?.remove()
+            host.removeView(view)
+            then()
+        }
+        back = onBackPressedDispatcher.addCallback(this) { answer(deny) }
+        view.setContent {
+            ProvideSafariTheme(appearanceMode = settings.appearanceMode, isPrivate = false, liquidGlassTint = settings.liquidGlassTint) {
+                IosAlertDialog(
+                    title = message,
+                    confirmText = "Allow",
+                    dismissText = "Don\u2019t Allow",
+                    onConfirm = { answer(allow) },
+                    onDismiss = { answer(deny) }
+                )
+            }
+        }
+        host.addView(view)
     }
+
+    private var back: OnBackPressedCallback? = null
 
     private fun save(name: String, data: LocalDownload.Data?) {
         val saved = data != null && runCatching { LocalDownload.save(this, name, data) }.isSuccess
@@ -468,6 +509,15 @@ class WebAppActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_NAME = "web_app_name"
+        const val ACTION_DOWNLOAD = "com.safari.browser.WEB_APP_DOWNLOAD"
+
+        class Download(
+            val url: String, val fileName: String, val mimeType: String,
+            val userAgent: String?, val length: Long, val disposition: String
+        )
+
+        /** A web app's download, waiting for Safari to take it. */
+        var handOver: Download? = null
 
         /** When the renderer last went, kept across the restart it causes. */
         private var lastRendererLoss = -60_000L

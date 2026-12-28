@@ -268,7 +268,7 @@ data class PersistedSafariState(
     val bookmarks: List<BookmarkItem> = emptyList(),
     val bookmarkFolders: List<BookmarkFolder> = listOf(
         BookmarkFolder(BookmarkItem.FAVORITES_FOLDER_ID, "Favorites", isSystem = true),
-        BookmarkFolder(BookmarkItem.ROOT_FOLDER_ID, "General", isSystem = true)
+        BookmarkFolder(BookmarkItem.ROOT_FOLDER_ID, "Bookmarks", isSystem = true)
     ),
     val readingList: List<ReadingListItem> = emptyList(),
     val history: List<HistoryItem> = emptyList(),

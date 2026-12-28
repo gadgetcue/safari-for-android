@@ -147,7 +147,7 @@ class SafariStore(private val context: Context) {
 
         fun defaultFolders(): List<BookmarkFolder> = listOf(
             BookmarkFolder(BookmarkItem.FAVORITES_FOLDER_ID, "Favorites", isSystem = true),
-            BookmarkFolder(BookmarkItem.ROOT_FOLDER_ID, "General", isSystem = true)
+            BookmarkFolder(BookmarkItem.ROOT_FOLDER_ID, "Bookmarks", isSystem = true)
         )
 
         fun defaultBookmarks(): List<BookmarkItem> = listOf(

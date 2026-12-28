@@ -1,5 +1,13 @@
 package com.ios.safari.ui.screens
 
+import com.ios.safari.ui.components.TAB_MAGNIFY
+import com.ios.safari.ui.components.rememberLiquidTabs
+import com.ios.safari.ui.components.liquidBar
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import com.ios.safari.ui.components.lensGlass
 import com.ios.safari.ui.components.lensSource
 import com.ios.safari.ui.components.rememberLensSource
@@ -943,7 +951,20 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
     val at = center(from) + (center(to) - center(from)) * part
     val lensWidth = width(from) + (width(to) - width(from)) * part
     val motion = 1f - abs(part - 0.5f) * 2f // 0 at rest, 1 half way
-    val lift by animateFloatAsState(if (pager.isScrollInProgress) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "lens")
+
+    // The same glass as the Start Page's bar: it lifts as soon as a finger is down, or while pages turn
+    val glass = rememberLiquidTabs(1, 0)
+    val frame = glass.frame
+    var finger by remember { mutableStateOf<Offset?>(null) }
+    val turning by pager.interactionSource.collectIsDraggedAsState()
+    val held = finger != null || turning
+    LaunchedEffect(glass, held) {
+        val at = finger ?: Offset.Zero
+        with(density) {
+            if (held) glass.motion.press(at.x.toDp().value, at.y.toDp().value) else glass.motion.release(true)
+        }
+        glass.kick()
+    }
 
     val drag = rememberDraggableState { delta ->
         // One name's width of finger travel turns one whole page
@@ -951,10 +972,32 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
         pager.dispatchRawDelta(-delta * (pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing) / step)
     }
 
-    LiquidGlassSurface(shape = CircleShape, elevation = 12.dp, modifier = modifier.height(48.dp)) {
+    Box(
+        modifier.height(48.dp).liquidBar(glass)
+            .onSizeChanged { with(density) { glass.motion.layout(it.width.toDp().value, it.height.toDp().value); glass.show() } }
+    ) {
+        LiquidGlassSurface(shape = CircleShape, elevation = 12.dp, modifier = Modifier.matchParentSize()) {}
         Box(
             Modifier
                 .fillMaxSize()
+                // Only watches: the drag and the taps below still get the finger
+                .pointerInput(glass) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        finger = down.position
+                        try {
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                event.changes.firstOrNull { it.id == down.id }?.let {
+                                    glass.motion.move(it.position.x.toDp().value, it.position.y.toDp().value)
+                                    glass.kick()
+                                }
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            finger = null
+                        }
+                    }
+                }
                 .draggable(
                     state = drag,
                     orientation = Orientation.Horizontal,
@@ -973,30 +1016,37 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
             var trackWidth by remember { mutableFloatStateOf(0f) }
             Box(Modifier.fillMaxSize().onSizeChanged { trackWidth = it.width.toFloat() })
             val behind = rememberLensSource()
-            // The lens
+            // The lens: a pill at rest, clear and taller than the bar while held, as on the Start Page
+            val resting = if (colors.isDark) Color(0x42FFFFFF) else Color(0xCCFFFFFF)
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .zIndex(if (lift > 0.05f) 1f else -1f)
-                    .width(with(density) { lensWidth.toDp() })
-                    .height(40.dp)
-                    .graphicsLayer {
-                        scaleX = 1f + 0.28f * motion + 0.04f * lift
-                        scaleY = 1f - 0.06f * motion + 0.08f * lift
+                    .zIndex(if (frame.up > 0.05f) 1f else -1f)
+                    .layout { measurable, constraints ->
+                        val grow = frame.lensGrow.dp.toPx()
+                        val w = (lensWidth + grow).roundToInt().coerceAtLeast(0)
+                        val h = (42.dp.toPx() + grow).roundToInt().coerceAtLeast(0)
+                        val placeable = measurable.measure(Constraints.fixed(w, h))
+                        // Takes no more room than the bar, so it can stand proud of it
+                        val tall = h.coerceAtMost(constraints.maxHeight)
+                        layout(w, tall) { placeable.place(0, (tall - h) / 2) }
                     }
+                    .graphicsLayer {
+                        scaleX = 1f + 0.1f * motion
+                        scaleY = 1f - 0.05f * motion
+                    }
+                    .shadow((8f * frame.up).dp, CircleShape)
                     .clip(CircleShape)
-                    .background(
-                        if (colors.isDark) Color.White.copy(alpha = 0.22f)
-                        else Color.White.copy(alpha = 0.85f)
-                    )
-                    .lensGlass(behind, { lift }, if (colors.isDark) Color(0xFF45454A) else Color(0xFFF4F4F6))
+                    .background(resting.copy(alpha = resting.alpha * (1f - 0.8f * frame.up)))
+                    .lensGlass(behind, { glass.frame.up }, if (colors.isDark) Color(0xFF3A3A3E) else Color(0xFFF4F4F6))
                     .border(
-                        (0.6f + lift * 0.8f).dp,
-                        Brush.linearGradient(listOf(Color.White.copy(0.85f), Color(0x3364B5FF), Color.White.copy(0.45f))),
+                        (0.6f + 0.6f * frame.up).dp,
+                        Color.White.copy(alpha = ((if (colors.isDark) 0.2f else 0.55f) + 0.35f * frame.up).coerceAtMost(1f)),
                         CircleShape
                     )
             )
-            Box(Modifier.fillMaxSize().lensSource(behind)) {
+            // Names are cut at the ends of the bar; the lens is not
+            Box(Modifier.fillMaxSize().clip(CircleShape).lensSource(behind)) {
                 labels.forEachIndexed { i, label ->
                     val x = trackWidth / 2f + center(i) - at
                     val selected = abs(position - i) < 0.5f
@@ -1010,6 +1060,10 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
                                 // Names fade out as they reach the ends of the pill
                                 val edge = if (trackWidth > 0f) (abs(x - trackWidth / 2f) / (trackWidth / 2f)) else 0f
                                 alpha = (1.6f - edge * 1.3f).coerceIn(0f, 1f)
+                                // What the lens is over is magnified by it
+                                val swell = if (selected) 1f + TAB_MAGNIFY * glass.frame.lift else 1f
+                                scaleX = swell
+                                scaleY = swell
                             }
                             .height(40.dp)
                             .clip(CircleShape)

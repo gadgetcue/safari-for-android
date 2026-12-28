@@ -11,6 +11,19 @@
 
 ## 0.17.3
 
+**Settings**
+- Turning off Lock Private Browsing now asks for your fingerprint or PIN
+- A site's own desktop or mobile choice wins over Request Desktop Website, and the menus show what the page is really using
+- Close Tabs also applies when you come back to Safari
+- Web apps follow the Light or Dark appearance setting
+- The Liquid Glass slider now reaches menus and pop-ups, and its far end is called Tinted everywhere
+- Set homepage confirms, a mistyped blocked domain is kept with a message, and mismatched backup passwords say so
+- Resume on a paused website reloads the open page
+- Customize Start Page returns to Settings, and your wallpaper is remembered when you switch it back on
+
+**Reader**
+- Moving through history closes Reader; Listen to Page marks the page as being in Reader
+
 **Tabs**
 - Reader and Find on Page close when you close all tabs, change tab group or switch to Private
 - Undo Close Tab puts the tab back where it was

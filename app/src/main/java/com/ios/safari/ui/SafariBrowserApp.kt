@@ -225,6 +225,8 @@ fun SafariBrowserApp(
             }
         }
 
+        var customizeFromSettings by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+
         // Live debounced search suggestions
         LaunchedEffect(controller.addressDraft, controller.isEditingAddress, settings.searchSuggestions) {
             if (!controller.isEditingAddress || !settings.searchSuggestions) {
@@ -418,7 +420,7 @@ fun SafariBrowserApp(
                                                 controller.showTabOverview = true
                                             },
                                             onHideTopic = { id -> controller.updateStartPage { it.copy(hiddenTopics = it.hiddenTopics + id) } },
-                                            onOpenCustomize = { controller.activeSheet = SafariSheet.CUSTOMIZE_START },
+                                            onOpenCustomize = { customizeFromSettings = false; controller.activeSheet = SafariSheet.CUSTOMIZE_START },
                                             onOpenSettings = { controller.activeSheet = SafariSheet.SETTINGS },
                                             onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS }
                                         )
@@ -607,7 +609,7 @@ fun SafariBrowserApp(
             if (!controller.isEditingAddress && !controller.showTabOverview) {
                 val chromeBar = @Composable {
                     SafariAddressChrome(
-                        tab = activeTab,
+                        tab = controller.asShown(activeTab),
                         tabCount = controller.visibleTabs.size,
                         layoutMode = layoutMode,
                         progress = liveState?.progress ?: 0f,
@@ -911,7 +913,7 @@ fun SafariBrowserApp(
             // 7b. Exact photo-2.png Floating Translucent Liquid Glass Page Menu Popover
             FloatingPageMenuPopover(
                 visible = controller.activeSheet == SafariSheet.PAGE_MENU,
-                tab = activeTab,
+                tab = controller.asShown(activeTab),
                 fromTop = isTopLayout,
                 watchHours = controller.watchHoursFor(activeTab.url),
                 canWatch = !activeTab.isPrivate && !activeTab.isStartPage,
@@ -1023,7 +1025,7 @@ fun SafariBrowserApp(
                 onDismiss = { controller.activeSheet = SafariSheet.NONE }
             ) {
                     ShareSheetContent(
-                        tab = activeTab,
+                        tab = controller.asShown(activeTab),
                         favicon = controller.webViewManager.faviconsByTab[activeTab.id],
                         onCopyLink = {
                             clipboard.setText(AnnotatedString(activeTab.url))
@@ -1160,7 +1162,7 @@ fun SafariBrowserApp(
                         onRemoveAllowlistedDomain = { controller.removeAllowlistedDomain(it) },
                         onAddCustomBlockedDomain = { controller.addCustomBlockedDomain(it) },
                         onRemoveCustomBlockedDomain = { controller.removeCustomBlockedDomain(it) },
-                        onOpenCustomizeStart = { controller.activeSheet = SafariSheet.CUSTOMIZE_START },
+                        onOpenCustomizeStart = { customizeFromSettings = true; controller.activeSheet = SafariSheet.CUSTOMIZE_START },
                         onOpenPasswords = { controller.openPasswords() },
                         onOpenLink = { url -> controller.activeSheet = SafariSheet.NONE; controller.openNewTab(url, controller.isPrivateMode, true) },
                         onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
@@ -1173,7 +1175,7 @@ fun SafariBrowserApp(
                         config = settings.startPage,
                         onUpdate = { controller.updateStartPage(it) },
                         onReset = { controller.resetStartPageDefaults() },
-                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                        onDismiss = { controller.activeSheet = if (customizeFromSettings) SafariSheet.SETTINGS else SafariSheet.NONE }
                     )
 
                     SafariSheet.TAB_GROUPS -> TabGroupsSheetContent(
@@ -1203,7 +1205,7 @@ fun SafariBrowserApp(
                     SafariSheet.HISTORY_STACK -> HistoryStackSheetContent(
                         isForward = controller.historyStackIsForward,
                         items = if (controller.historyStackIsForward) liveState?.forwardHistory.orEmpty() else liveState?.backHistory.orEmpty(),
-                        onJumpSteps = { controller.webViewManager.goToHistoryIndex(activeTab.id, it) },
+                        onJumpSteps = { controller.jumpHistory(it) },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }
                     )
 

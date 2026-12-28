@@ -852,7 +852,13 @@ class SafariController(
         }
     }
 
+    fun jumpHistory(steps: Int) {
+        leavePageTools()
+        webViewManager.goToHistoryIndex(activeTab.id, steps)
+    }
+
     fun goForward() {
+        leavePageTools()
         webViewManager.goForward(activeTab.id)
     }
 
@@ -913,6 +919,7 @@ class SafariController(
                 if (tabId != activeTab.id) return@extractReaderArticle
                 if (extracted != null && extracted.blocks.isNotEmpty()) {
                     readerArticle = extracted
+                    updateTab(tabId) { it.copy(isReaderMode = true) }
                     val fullText = buildString {
                         append(extracted.title).append(". ")
                         extracted.blocks.filter { it.text.isNotBlank() }.forEach { append(it.text).append(". ") }
@@ -1085,6 +1092,10 @@ class SafariController(
         val host = BrowserUtils.extractHost(activeTab.url)
         return if (host.isNotBlank()) getZoomForHost(host) else settings.defaultZoomPercent
     }
+
+    /** The tab as the menus should describe it, with "All Websites" and per-site choices counted. */
+    fun asShown(tab: TabItem): TabItem =
+        tab.copy(isDesktopMode = getDesktopForHost(BrowserUtils.extractHost(tab.url), tab.isDesktopMode))
 
     fun toggleDesktopSite() {
         val tab = activeTab
@@ -1391,6 +1402,13 @@ class SafariController(
     // --- Settings Updates ---
 
     fun updateSettings(transform: (SafariSettings) -> SafariSettings) {
+        // Taking the lock off Private Browsing needs the same proof as getting past it
+        if (settings.requireBiometricForPrivate && !transform(settings).requireBiometricForPrivate) {
+            onRequestBiometric { success -> if (success) applySettings(transform) }
+        } else applySettings(transform)
+    }
+
+    private fun applySettings(transform: (SafariSettings) -> SafariSettings) {
         updateState { state -> state.copy(settings = transform(state.settings)) }
         webViewManager.applyAllSettings()
         webViewManager.syncShieldScripts()
@@ -1440,11 +1458,17 @@ class SafariController(
             state.copy(allowlistedAdBlockDomains = state.allowlistedAdBlockDomains.filterNot { it == domain })
         }
         webViewManager.syncShieldScripts()
+        if (!activeTab.isStartPage && ContentBlocker.extractRootDomain(BrowserUtils.extractHost(activeTab.url)) ==
+            ContentBlocker.extractRootDomain(domain)
+        ) webViewManager.reload(activeTab.id)
     }
 
     fun addCustomBlockedDomain(domain: String) {
         val clean = domain.trim().lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/')
-        if (clean.isBlank() || !clean.contains('.')) return
+        if (clean.isBlank() || !clean.contains('.') || clean.any { it.isWhitespace() }) {
+            onToast("Enter a site such as ads.example.com")
+            return
+        }
         updateState { state ->
             state.copy(customBlockedDomains = (state.customBlockedDomains + clean).distinct())
         }
@@ -1534,6 +1558,7 @@ class SafariController(
         }
         val expired = persistedState.tabs.filter { !it.isPinned && !it.isStartPage && now - it.lastAccessed > maxAge }
         if (expired.isEmpty()) return
+        expired.forEach { webViewManager.destroyTabWebView(it.id) }
         updateState { state ->
             val kept = state.tabs.filterNot { t -> expired.any { it.id == t.id } }
             val active = kept.firstOrNull { it.id == state.activeTabId }
@@ -1717,7 +1742,12 @@ class SafariController(
     }
 
     /** Called when the app leaves the screen. */
+    /** Tabs left longer than "Close Tabs" allows go when Safari is opened again. */
+    fun onAppForeground() = applyAutoClosePolicy()
+
     fun onAppBackgrounded() {
+        // The page on screen was in use until now, however long ago it loaded
+        updateTab(activeTab.id) { it.copy(lastAccessed = System.currentTimeMillis()) }
         if (isPrivateMode && settings.requireBiometricForPrivate) {
             isPrivateLocked = true
             onExitFullscreen()

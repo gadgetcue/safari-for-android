@@ -996,7 +996,8 @@ class SafariWebViewManager(
         ws.mediaPlaybackRequiresUserGesture = false
         ws.cacheMode = if (isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
         // Set only when it differs, and for the page that is open (Google hosts get their own)
-        val desktop = desktopMode || settings.defaultDesktopMode
+        // A choice made for this site wins over "All Websites"
+        val desktop = callbacks.getDesktopForHost(BrowserUtils.extractHost(webView.url.orEmpty()), desktopMode)
         val userAgent = webView.url?.takeIf { it.startsWith("http") }?.let { userAgentFor(it, desktop) }
             ?: userAgentFor("", desktop)
         changeUserAgent(webView, userAgent)

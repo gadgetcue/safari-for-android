@@ -284,7 +284,11 @@ val LocalAppColors = androidx.compose.runtime.compositionLocalOf<SafariColors?> 
 
 /** The one glass every menu and alert is tinted with: neutral, so only a hint of the page shows. */
 val SafariColors.popupTint: Color
-    get() = if (isDark) Color(0xC7232325) else Color(0xD6F6F6F8)
+    get() {
+        // The Clear to Tinted slider reaches menus too, within what keeps their labels readable
+        val base = if (isDark) Color(0xC7232325) else Color(0xD6F6F6F8)
+        return base.copy(alpha = (base.alpha + 0.35f * (liquidGlassTint - 0.42f)).coerceIn(0.6f, 0.97f))
+    }
 
 @Composable
 fun ProvideSafariTheme(

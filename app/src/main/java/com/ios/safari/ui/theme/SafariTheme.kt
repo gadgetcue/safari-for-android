@@ -286,7 +286,8 @@ val LocalAppColors = androidx.compose.runtime.compositionLocalOf<SafariColors?> 
 val SafariColors.popupTint: Color
     get() {
         // The Clear to Tinted slider reaches menus too, within what keeps their labels readable
-        val base = if (isDark) Color(0xC7232325) else Color(0xD6F6F6F8)
+        // Over a dark page, how thick the glass is barely shows, so there the slider moves its shade too
+        val base = if (isDark) lerp(Color(0xFF0E0E10), Color(0xFF404044), liquidGlassTint).copy(alpha = 0.78f) else Color(0xD6F6F6F8)
         return base.copy(alpha = (base.alpha + 0.35f * (liquidGlassTint - 0.42f)).coerceIn(0.6f, 0.97f))
     }
 

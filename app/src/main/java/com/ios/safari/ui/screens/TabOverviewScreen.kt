@@ -471,7 +471,8 @@ fun TabOverviewScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(bg.copy(0.86f), bg.copy(0.45f), Color.Transparent)))
+                    // Solid behind the clock and status icons, so cards don't crowd them
+                    .background(Brush.verticalGradient(0f to bg, 0.4f to bg.copy(0.9f), 1f to Color.Transparent))
                     .statusBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)

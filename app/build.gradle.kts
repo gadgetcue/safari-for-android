@@ -21,9 +21,27 @@ android {
         }
     }
 
+    // "github" is the sideloaded Safari; "play" is Modern Browser, without what Google Play forbids
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            isDefault = true
+            buildConfigField("boolean", "PLAY", "false")
+            buildConfigField("String", "APP_NAME", "\"Safari\"")
+        }
+        create("play") {
+            dimension = "store"
+            applicationId = "com.gadgetcue.modernbrowser"
+            targetSdk = 36
+            buildConfigField("boolean", "PLAY", "true")
+            buildConfigField("String", "APP_NAME", "\"Modern Browser\"")
+        }
+    }
+
     signingConfigs {
         create("release") {
-            storeFile = file("safari-release.jks")
+            storeFile = file(System.getenv("SAFARI_KEYSTORE") ?: "safari-release.jks")
             storePassword = System.getenv("SAFARI_KEYSTORE_PASS") ?: "safari2026"
             keyAlias = System.getenv("SAFARI_KEY_ALIAS") ?: "safari"
             keyPassword = System.getenv("SAFARI_KEY_PASS") ?: "safari2026"
@@ -110,7 +128,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     // The official WireGuard tunnel (Apache 2.0), for the VPN switch
-    implementation("com.wireguard.android:tunnel:1.0.20260102")
+    "githubImplementation"("com.wireguard.android:tunnel:1.0.20260102")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")

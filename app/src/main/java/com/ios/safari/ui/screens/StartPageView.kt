@@ -1,5 +1,6 @@
 package com.ios.safari.ui.screens
 
+import com.ios.safari.BuildConfig
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -99,7 +100,7 @@ fun StartPageView(
     val suggestions = remember(history) {
         if (history.isNotEmpty()) history.take(3).map { it.title to it.url }
         else listOf(
-            "Apple Newsroom" to "https://www.apple.com/newsroom/",
+            (if (BuildConfig.PLAY) "Wikipedia" to "https://www.wikipedia.org" else "Apple Newsroom" to "https://www.apple.com/newsroom/"),
             "Wikipedia Featured" to "https://en.wikipedia.org/wiki/Main_Page",
             "TechCrunch" to "https://techcrunch.com"
         )
@@ -158,7 +159,7 @@ fun StartPageView(
                             elevation = 6.dp
                         ) {
                             Text(
-                                text = "Safari won’t remember the pages you visited, your search history, or your AutoFill information after you close a tab. Known trackers are automatically blocked from loading.",
+                                text = "${BuildConfig.APP_NAME} won’t remember the pages you visited, your search history, or your AutoFill information after you close a tab. Known trackers are automatically blocked from loading.",
                                 style = SafariTypography.subheadline,
                                 color = Color(0xCCEBEBF5),
                                 modifier = Modifier.padding(16.dp)
@@ -359,9 +360,9 @@ fun StartPageView(
                                 Spacer(Modifier.width(14.dp))
                                 Text(
                                     text = if (trackersBlocked == 0) {
-                                        "In the last seven days, Safari has kept trackers from profiling you."
+                                        "In the last seven days, ${BuildConfig.APP_NAME} has kept trackers from profiling you."
                                     } else {
-                                        "In the last seven days, Safari has prevented $trackersBlocked trackers from profiling you."
+                                        "In the last seven days, ${BuildConfig.APP_NAME} has prevented $trackersBlocked trackers from profiling you."
                                     },
                                     style = SafariTypography.footnote,
                                     color = colors.secondaryLabel,

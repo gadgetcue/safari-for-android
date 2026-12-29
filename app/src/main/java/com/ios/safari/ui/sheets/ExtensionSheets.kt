@@ -1,5 +1,6 @@
 package com.ios.safari.ui.sheets
 
+import com.ios.safari.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -112,30 +113,33 @@ fun ExtensionsSheetContent(
                 Action("Cancel") { draft = null }
             }
         } else {
-            Text("Describe Extension", style = SafariTypography.headline, color = colors.label)
-            if (!hasKey) {
-                Text(
-                    "Claude writes the extension. This needs your own API key from platform.claude.com, and each request is billed to it. The key stays on this phone.",
-                    style = SafariTypography.footnote, color = colors.secondaryLabel
-                )
-                Field(key, { key = it }, "API key", secret = true)
-                Action("Save Key", key.isNotBlank()) { ExtensionWriter.setApiKey(context, key); key = ""; hasKey = true }
-            } else {
-                Field(description, { description = it }, "What should it do? For example, hide comments on this site")
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Action(if (busy) "Writing..." else "Create", !busy && description.isNotBlank()) {
-                        busy = true
-                        error = ""
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) { runCatching { ExtensionWriter.write(context, description, pageHost) } }
-                            busy = false
-                            result.onSuccess { draft = it }.onFailure { error = it.message ?: "Something went wrong" }
+            // The AI writer is left out of the Play build
+            if (!BuildConfig.PLAY) {
+                Text("Describe Extension", style = SafariTypography.headline, color = colors.label)
+                if (!hasKey) {
+                    Text(
+                        "Claude writes the extension. This needs your own API key from platform.claude.com, and each request is billed to it. The key stays on this phone.",
+                        style = SafariTypography.footnote, color = colors.secondaryLabel
+                    )
+                    Field(key, { key = it }, "API key", secret = true)
+                    Action("Save Key", key.isNotBlank()) { ExtensionWriter.setApiKey(context, key); key = ""; hasKey = true }
+                } else {
+                    Field(description, { description = it }, "What should it do? For example, hide comments on this site")
+                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Action(if (busy) "Writing..." else "Create", !busy && description.isNotBlank()) {
+                            busy = true
+                            error = ""
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) { runCatching { ExtensionWriter.write(context, description, pageHost) } }
+                                busy = false
+                                result.onSuccess { draft = it }.onFailure { error = it.message ?: "Something went wrong" }
+                            }
                         }
+                        Action("Remove Key") { ExtensionWriter.setApiKey(context, ""); hasKey = false }
                     }
-                    Action("Remove Key") { ExtensionWriter.setApiKey(context, ""); hasKey = false }
                 }
+                if (error.isNotBlank()) Text(error, style = SafariTypography.footnote, color = colors.destructive)
             }
-            if (error.isNotBlank()) Text(error, style = SafariTypography.footnote, color = colors.destructive)
             Action("Write One Yourself") { draft = UserScript(name = "", match = pageHost.ifBlank { "*" }) }
 
             if (scripts.isNotEmpty()) {

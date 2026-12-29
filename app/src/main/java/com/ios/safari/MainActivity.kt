@@ -53,7 +53,8 @@ class MainActivity : FragmentActivity() {
         pageIsOpen = { !controller.activeTab.isStartPage },
         // A locked private tab never floats
         mayFloat = { !(controller.isPrivateMode && controller.settings.requireBiometricForPrivate) },
-        toast = { toastMessage.value = it }
+        toast = { toastMessage.value = it },
+        pageUrl = { controller.activeTab.url }
     )
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -238,7 +239,7 @@ class MainActivity : FragmentActivity() {
     private fun launchVoiceSearch() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Search Safari")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Search ${BuildConfig.APP_NAME}")
         }
         try {
             voiceSearchLauncher.launch(intent)

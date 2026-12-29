@@ -1,5 +1,6 @@
 package com.ios.safari.engine
 
+import com.ios.safari.BuildConfig
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -80,20 +81,20 @@ object OnlineWallpapers {
         file(context, name).delete()
     }
 
-    /** Puts a downloaded wallpaper in the phone's gallery, under Pictures/Safari. */
+    /** Puts a downloaded wallpaper in the phone's gallery, under Pictures/${BuildConfig.APP_NAME}. */
     fun saveToPhotos(context: Context, wallpaper: OnlineWallpaper): Boolean = runCatching {
         val picture = checkNotNull(BitmapFactory.decodeFile(file(context, wallpaper.id).path))
-        val fileName = "Safari ${wallpaper.name}.jpg"
+        val fileName = "${BuildConfig.APP_NAME} ${wallpaper.name}.jpg"
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Safari")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/${BuildConfig.APP_NAME}")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             } else {
                 @Suppress("DEPRECATION")
                 val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-                val folder = File(pictures, "Safari").apply { mkdirs() }
+                val folder = File(pictures, BuildConfig.APP_NAME).apply { mkdirs() }
                 @Suppress("DEPRECATION")
                 put(MediaStore.Images.Media.DATA, File(folder, fileName).path)
             }

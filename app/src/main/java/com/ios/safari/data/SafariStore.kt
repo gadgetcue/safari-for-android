@@ -1,5 +1,6 @@
 package com.ios.safari.data
 
+import com.ios.safari.BuildConfig
 import android.content.Context
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -150,9 +151,9 @@ class SafariStore(private val context: Context) {
             BookmarkFolder(BookmarkItem.ROOT_FOLDER_ID, "Bookmarks", isSystem = true)
         )
 
-        fun defaultBookmarks(): List<BookmarkItem> = listOf(
-            BookmarkItem(id = "fav_apple", title = "Apple", url = "https://www.apple.com", isFavorite = true),
-            BookmarkItem(id = "fav_icloud", title = "iCloud", url = "https://www.icloud.com", isFavorite = true),
+        fun defaultBookmarks(): List<BookmarkItem> = listOfNotNull(
+            BookmarkItem(id = "fav_apple", title = "Apple", url = "https://www.apple.com", isFavorite = true).takeUnless { BuildConfig.PLAY },
+            BookmarkItem(id = "fav_icloud", title = "iCloud", url = "https://www.icloud.com", isFavorite = true).takeUnless { BuildConfig.PLAY },
             BookmarkItem(id = "fav_google", title = "Google", url = "https://www.google.com", isFavorite = true),
             BookmarkItem(id = "fav_wiki", title = "Wikipedia", url = "https://www.wikipedia.org", isFavorite = true),
             BookmarkItem(id = "fav_yt", title = "YouTube", url = "https://m.youtube.com", isFavorite = true),
@@ -163,7 +164,7 @@ class SafariStore(private val context: Context) {
             BookmarkItem(id = "bm_hn", title = "Hacker News", url = "https://news.ycombinator.com", folderId = BookmarkItem.ROOT_FOLDER_ID, isFavorite = false),
         )
 
-        fun defaultReadingList(): List<ReadingListItem> = listOf(
+        fun defaultReadingList(): List<ReadingListItem> = if (BuildConfig.PLAY) emptyList() else listOf(
             ReadingListItem(
                 id = "rl_wiki_webkit",
                 title = "WebKit Browser Engine",

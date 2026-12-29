@@ -8,4 +8,5 @@
     <string name="widget_reading_description">Pages saved to read later</string>
     <string name="widget_privacy_name">Privacy Report</string>
     <string name="widget_privacy_description">Trackers Safari has blocked</string>
+    <string name="widget_reading_sample">Explore Safari Privacy</string>
 </resources>

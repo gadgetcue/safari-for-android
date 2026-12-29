@@ -1,5 +1,6 @@
 package com.ios.safari.ui.sheets
 
+import com.ios.safari.BuildConfig
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -85,8 +86,8 @@ fun BackupSettingsGroup(
             }.onFailure {
                 message = when (it) {
                     is BackupFile.WrongPassword -> "Wrong password, or the file is damaged."
-                    is BackupFile.TooNew -> "This backup is from a newer Safari. Update the app first."
-                    else -> "That isn't a Safari backup."
+                    is BackupFile.TooNew -> "This backup is from a newer ${BuildConfig.APP_NAME}. Update the app first."
+                    else -> "That isn't a ${BuildConfig.APP_NAME} backup."
                 }
             }
         }
@@ -127,7 +128,7 @@ fun BackupSettingsGroup(
     }
 
     fun chooseFile() {
-        val name = "Safari-backup-" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + "." + BackupFile.EXTENSION
+        val name = "${BuildConfig.APP_NAME}-backup-" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + "." + BackupFile.EXTENSION
         // Passwords go into the file only after the screen lock, as for viewing them
         if (password.isEmpty()) save.launch(name)
         else controller.confirmIdentity { if (it) save.launch(name) }

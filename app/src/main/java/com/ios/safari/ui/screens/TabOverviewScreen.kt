@@ -1,5 +1,6 @@
 package com.ios.safari.ui.screens
 
+import com.ios.safari.BuildConfig
 import com.ios.safari.ui.components.TAB_MAGNIFY
 import com.ios.safari.ui.components.rememberLiquidTabs
 import com.ios.safari.ui.components.liquidBar
@@ -523,7 +524,7 @@ fun TabOverviewScreen(
                                                 text = {
                                                     Column(Modifier.padding(vertical = 6.dp)) {
                                                         Text("Automatically Create Topics", color = colors.label)
-                                                        Text("Safari groups related tabs into topics.", style = SafariTypography.caption, color = colors.secondaryLabel)
+                                                        Text("${BuildConfig.APP_NAME} groups related tabs into topics.", style = SafariTypography.caption, color = colors.secondaryLabel)
                                                     }
                                                 },
                                                 onClick = { onAutoTopics(true); showOrganise = false }

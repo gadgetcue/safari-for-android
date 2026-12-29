@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Modern Browser</string>
+    <string name="widget_privacy_description">Trackers Modern Browser has blocked</string>
+    <string name="widget_reading_sample">A page saved for later</string>
+</resources>

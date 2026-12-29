@@ -1,5 +1,6 @@
 package com.ios.safari.ui.sheets
 
+import com.ios.safari.BuildConfig
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateContentSize
@@ -236,7 +237,7 @@ fun PageMenuSheetContent(
                 IosDivider(startIndent = 62.dp)
                 IosRow(
                     title = "Adaptive Dark Mode",
-                    subtitle = "iOS 27.3 smart dark styling",
+                    subtitle = "Smart dark styling",
                     leadingIcon = SafariIcon.MoonStars,
                     leadingIconTint = if (isAdaptiveDarkActive) colors.purple else colors.secondaryLabel,
                     trailing = {
@@ -384,7 +385,7 @@ fun PageMenuSheetContent(
                 )
                 IosDivider(startIndent = 48.dp)
                 IosRow(
-                    title = "Safari Settings",
+                    title = "${BuildConfig.APP_NAME} Settings",
                     leadingIcon = SafariIcon.Gear,
                     leadingIconTint = colors.secondaryLabel,
                     showChevron = true,
@@ -1193,7 +1194,7 @@ fun ClearHistorySheetContent(
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SheetHeader(title = "Clear History", onTrailingClick = onDismiss, inset = 0.dp)
         Text(
-            "Clearing removes history from Safari. Cookies and website data are removed only with All Time.",
+            "Clearing removes history from ${BuildConfig.APP_NAME}. Cookies and website data are removed only with All Time.",
             style = SafariTypography.footnote,
             color = colors.secondaryLabel,
             modifier = Modifier.padding(horizontal = 8.dp)

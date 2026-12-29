@@ -1,5 +1,7 @@
 package com.ios.safari.engine
 
+import com.ios.safari.BuildConfig
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -108,6 +110,8 @@ object BackgroundPlay {
     fun isPlaying(web: PlayingWebView? = null) = tracks.playing { web == null || it.web === web }
 
     fun watch(web: PlayingWebView) {
+        // Google Play does not allow YouTube and the like to play on in the background
+        if (BuildConfig.PLAY) return
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         ) return

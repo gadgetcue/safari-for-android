@@ -83,7 +83,7 @@ fun SafariSettingsSheetContent(
 
     val list = rememberLazyListState()
     SheetFrame(
-        title = "Safari Settings",
+        title = "${BuildConfig.APP_NAME} Settings",
         scrolled = list.canScrollBackward,
         button = { place ->
             SheetIconButton(SafariIcon.Check, "Done", place, prominent = true, onClick = onDismiss)
@@ -103,7 +103,7 @@ fun SafariSettingsSheetContent(
                 ) {
                     SafariCompassLogo(size = 60.dp)
                     Spacer(Modifier.height(10.dp))
-                    Text("Safari by @gadgetcue", style = SafariTypography.title3, color = colors.label)
+                    Text("${BuildConfig.APP_NAME} by @gadgetcue", style = SafariTypography.title3, color = colors.label)
                 }
             }
 
@@ -548,7 +548,7 @@ fun SafariSettingsSheetContent(
             item {
                 IosInsetGroup(
                     header = "About",
-                    footer = "Unofficial. Not affiliated with Apple."
+                    footer = if (BuildConfig.PLAY) null else "Unofficial. Not affiliated with Apple."
                 ) {
                     IosRow(title = "Made by GadgetCue", subtitle = "Version ${BuildConfig.VERSION_NAME}")
                     IosDivider()
@@ -569,6 +569,14 @@ fun SafariSettingsSheetContent(
                         showChevron = true,
                         onClick = { onOpenLink("https://www.instagram.com/gadgetcue/") }
                     )
+                    if (BuildConfig.PLAY) {
+                        IosDivider()
+                        IosRow(
+                            title = "Privacy Policy",
+                            showChevron = true,
+                            onClick = { onOpenLink("https://gadgetcue.in/modernbrowser-privacy.html") }
+                        )
+                    }
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }

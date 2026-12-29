@@ -83,9 +83,13 @@ SHA-256: `d4a65beb0822f593c7aa320cecc5269d887cfdbb9d20e84bd804dbfc2a28a701`
 Android SDK 37.1, JDK 21 and Gradle 9.6:
 
 ```
-gradle testDebugUnitTest
-gradle assembleDebug
+gradle testGithubDebugUnitTest testPlayDebugUnitTest
+gradle assembleGithubDebug
 ```
+
+There are two builds. `github` is Safari, published here. `play` is Modern Browser for Google Play
+(`gradle bundlePlayRelease`), which has its own name, icon and package and leaves out the VPN,
+background play, site-specific ad scripts and the AI extension writer. See [docs/play](docs/play).
 
 ## Credits
 

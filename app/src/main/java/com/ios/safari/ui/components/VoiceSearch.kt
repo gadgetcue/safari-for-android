@@ -184,7 +184,10 @@ fun VoiceSearchOverlay(onResult: (String) -> Unit, onFallback: () -> Unit, onDis
                 Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size((28f + 14f * swell).dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.22f)))
                     Box(
-                        Modifier.size(30.dp).clip(CircleShape).background(colors.accent).clickable { attempt++ },
+                        Modifier.size(30.dp).clip(CircleShape).background(colors.accent).clickable {
+                            // Without the microphone there is nothing to try again but asking for it
+                            if (allowed) attempt++ else ask.launch(Manifest.permission.RECORD_AUDIO)
+                        },
                         contentAlignment = Alignment.Center
                     ) {
                         SafariGlyph(SafariIcon.Mic, Color.White, size = 16.dp)

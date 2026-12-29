@@ -28,6 +28,15 @@ data class VaultContents(
 object PasswordRules {
     fun site(host: String) = host.lowercase().removePrefix("www.")
 
+    /** The site in an address as typed, which may have a scheme, a port or a path. */
+    fun hostOf(typed: String): String {
+        val authority = typed.trim().substringAfter("://")
+            .substringBefore('/').substringBefore('?').substringBefore('#').substringAfterLast('@')
+        // An IPv6 address keeps its colons, which are inside brackets
+        val host = if (authority.startsWith("[")) authority.substringBefore(']') + "]" else authority.substringBefore(':')
+        return site(host)
+    }
+
     /** Only an exact site match: a password is never offered to a look-alike or a sibling subdomain. */
     fun forHost(all: List<SavedPassword>, host: String) = all.filter { site(it.host) == site(host) }
 

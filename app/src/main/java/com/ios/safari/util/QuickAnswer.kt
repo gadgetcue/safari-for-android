@@ -47,7 +47,9 @@ object QuickAnswer {
         val target = units.firstOrNull { to in it.third } ?: return null
         if (source.first != target.first) return null
         val result = amount * source.second / target.second
-        return format(Math.round(result * 10000) / 10000.0)?.let { "$it $to" }
+        // Four decimal places, unless that would call a small amount nothing
+        val rounded = Math.round(result * 10000) / 10000.0
+        return format(if (rounded == 0.0) result else rounded)?.let { "$it $to" }
     }
 
     private fun sum(text: String): String? {

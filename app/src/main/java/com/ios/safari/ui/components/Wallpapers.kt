@@ -60,8 +60,16 @@ object PhotoWallpaper {
             bitmap, 0, 0, bitmap.width, bitmap.height, android.graphics.Matrix().apply { postRotate(turn) }, true
         )
         val id = PREFIX + System.currentTimeMillis()
-        context.filesDir.listFiles { f -> f.name.startsWith("wallpaper_") }?.forEach { it.delete() }
-        file(context, id).outputStream().use { upright.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        // The old photo goes only once the new one is safely written
+        val target = file(context, id)
+        val written = runCatching {
+            target.outputStream().use { upright.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        }.getOrDefault(false)
+        if (!written) {
+            target.delete()
+            return null
+        }
+        context.filesDir.listFiles { f -> f.name.startsWith("wallpaper_") && f.name != target.name }?.forEach { it.delete() }
         id
     }.getOrNull()
 }

@@ -115,7 +115,7 @@ fun PasswordsSheetContent(
             val editing = draft
             if (editing != null) TextAction("Save", bold = true) {
                 if (editing.host.isNotBlank() && editing.password.isNotEmpty()) {
-                    onSave(editing.copy(host = PasswordRules.site(editing.host.trim().removePrefix("https://").substringBefore('/'))))
+                    onSave(editing.copy(host = PasswordRules.hostOf(editing.host)))
                     draft = null
                 }
             } else TextAction("Done", bold = true, onClick = onDone)

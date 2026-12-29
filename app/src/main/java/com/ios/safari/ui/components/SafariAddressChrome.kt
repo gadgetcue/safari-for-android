@@ -257,7 +257,8 @@ fun SafariAddressChrome(
                                 }
                             )
                         }
-                        .pointerInput(Unit) {
+                        // Keyed on the layout, or the swipe keeps the rule of the layout it started in
+                        .pointerInput(layoutMode) {
                             if (!isTopLayout && layoutMode != "ipad") {
                                 detectVerticalDragGestures(
                                     onDragEnd = {

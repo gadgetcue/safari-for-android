@@ -896,7 +896,7 @@ fun SafariBrowserApp(
                     onSelectHomeSegment = { seg ->
                         controller.homeSegment = seg
                         if (!activeTab.isStartPage) {
-                            controller.openNewTab()
+                            controller.openNewTab(startPage = true)
                         }
                     },
                     onSwitchToTab = {

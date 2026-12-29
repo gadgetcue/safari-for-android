@@ -1,11 +1,13 @@
 package com.ios.safari
 
+import com.ios.safari.data.PasswordRules
 import com.ios.safari.data.TabItem
 import com.ios.safari.engine.ContentBlocker
 import com.ios.safari.engine.FilterEngine
 import com.ios.safari.engine.FilterEngine.Type
 import com.ios.safari.engine.SafariScripts
 import com.ios.safari.util.BrowserUtils
+import com.ios.safari.util.QuickAnswer
 import com.ios.safari.util.TabTopicCategorizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,5 +72,17 @@ class AuditFixTests {
         assertEquals("Social", topic("https://mobile.x.com/home"))
         assertEquals("General", topic("https://www.dropbox.com/"))
         assertEquals("General", topic("https://www.xbox.com/"))
+    }
+
+    @Test fun savedPasswordSiteComesFromWhateverAddressIsTyped() {
+        listOf("x.com", "http://x.com/login", "HTTPS://www.X.com", " https://me@x.com:8443?next=1 ").forEach {
+            assertEquals(it, "x.com", PasswordRules.hostOf(it))
+        }
+        assertEquals("[::1]", PasswordRules.hostOf("http://[::1]:8080/"))
+    }
+
+    @Test fun aSmallConversionIsNotShownAsNothing() {
+        assertEquals("0.000001 km", QuickAnswer.of("1 mm to km"))
+        assertEquals("0 km", QuickAnswer.of("0 m to km"))
     }
 }

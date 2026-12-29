@@ -314,9 +314,12 @@ class SafariController(
         url: String = "",
         isPrivate: Boolean = persistedState.isPrivateMode,
         selectImmediately: Boolean = true,
-        groupId: String = if (isPrivate) TabItem.PRIVATE_GROUP_ID else persistedState.activeGroupId
+        groupId: String = if (isPrivate) TabItem.PRIVATE_GROUP_ID else persistedState.activeGroupId,
+        // For what only the Start Page can show, whatever new tabs normally open
+        startPage: Boolean = false
     ): TabItem {
         val resolvedUrl = when {
+            startPage -> ""
             url.isNotBlank() -> url
             settings.newTabOpens == "homepage" ->
                 BrowserUtils.resolveInputToUrl(settings.homepageUrl, settings.searchEngine, settings.httpsUpgrade)

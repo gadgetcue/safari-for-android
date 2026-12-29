@@ -91,6 +91,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ios.safari.data.TabItem
+import com.ios.safari.ui.components.iosBounce
 import com.ios.safari.ui.components.iosBounceClick
 import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
@@ -163,7 +164,7 @@ fun FloatingPageMenuPopover(
         }
     }
 
-    val rows: @Composable () -> Unit = {
+    val menuRows: @Composable () -> Unit = {
         fun run(action: () -> Unit): () -> Unit = { onDismiss(); action() }
         fun toggle(id: String) { open = if (open == id) "" else id; inner = "" }
         // Everything but the unfolded submenu steps back
@@ -314,6 +315,13 @@ fun FloatingPageMenuPopover(
         PopoverRow(SafariIcon.Sliders, "Customize Menu", modifier = dim(""), onClick = onCustomize)
     }
 
+    val rows: @Composable () -> Unit = {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.foundation.LocalIndication provides com.ios.safari.ui.components.IosIndication.MenuRow,
+            content = menuRows
+        )
+    }
+
     // A tablet shows the menu as a card beside its button, not as the phone's drop from the bar
     val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
 
@@ -385,7 +393,8 @@ fun FloatingPageMenuPopover(
                             .fillMaxWidth()
                             .dropRows({ drop.value }, { !visible })
                             .animateContentSize(SafariMotion.iosSpring(0.82f, 400f))
-                            .verticalScroll(rememberScrollState())
+                            .iosBounce()
+                            .verticalScroll(rememberScrollState(), overscrollEffect = null)
                             .padding(vertical = 8.dp)
                     ) { rows() }
                 }
@@ -496,7 +505,8 @@ fun FloatingPageMenuPopover(
                             } else null
                         }
                         .animateContentSize(SafariMotion.iosSpring(0.82f, 400f))
-                        .verticalScroll(rememberScrollState())
+                        .iosBounce()
+                        .verticalScroll(rememberScrollState(), overscrollEffect = null)
                         .padding(vertical = 8.dp)
                 ) {
                     rows()
@@ -524,7 +534,7 @@ private fun PopoverRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .iosBounceClick(scalePressed = 0.96f, onClick = onClick)
+            .iosBounceClick(scalePressed = 1f, onClick = onClick)
             .heightIn(min = 40.dp)
             .padding(horizontal = 17.dp, vertical = if (subtitle == null) 9.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically

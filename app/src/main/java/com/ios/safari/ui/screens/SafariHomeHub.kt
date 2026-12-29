@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import com.ios.safari.ui.components.iosBounce
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -417,7 +418,8 @@ private fun StartPageGridContent(
     var favoritesOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().iosBounce(),
+        overscrollEffect = null,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad + 8.dp, bottom = bottomPad + 24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
@@ -582,8 +584,12 @@ private fun StartPageGridContent(
                         }
                         androidx.compose.animation.AnimatedVisibility(
                             visible = favoritesOpen,
-                            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f)) + androidx.compose.animation.fadeIn(),
-                            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(stiffness = 500f)) + androidx.compose.animation.fadeOut()
+                            // As on iOS the extra tiles stay where they are and fade, while what is
+                            // below slides over them
+                            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 300f), expandFrom = Alignment.Top, clip = false) +
+                                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(280)),
+                            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 300f), shrinkTowards = Alignment.Top, clip = false) +
+                                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(280))
                         ) {
                             Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                                 rows.drop(2).forEach { favoriteRow(it) }

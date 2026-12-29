@@ -199,10 +199,13 @@ internal fun GlassMenuPopup(
                             .widthIn(min = 230.dp, max = 286.dp)
                             .width(IntrinsicSize.Max)
                             .heightIn(max = tallest)
-                            .verticalScroll(rememberScrollState())
+                            .iosBounce()
+                            .verticalScroll(rememberScrollState(), overscrollEffect = null)
                     ) {
                         CountAsOpenMenu()
-                        content()
+                        CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides IosIndication.MenuRow) {
+                            content()
+                        }
                     }
                 },
                 modifier = Modifier

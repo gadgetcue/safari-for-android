@@ -405,15 +405,22 @@ fun FloatingPageMenuPopover(
         val density = androidx.compose.ui.platform.LocalDensity.current.density
         var panel by remember { mutableStateOf(Rect.Zero) }
         var containerX by remember { mutableFloatStateOf(0f) }
+        var containerY by remember { mutableFloatStateOf(0f) }
         // The drop as it is this frame, or null once the menu rests open
         fun outline(): Pair<Path, Rect>? {
             val p = MenuMorph.progress
             if (panel.isEmpty || (!closing && kotlin.math.abs(p - 1f) < 0.002f)) return null
             val middle = panel.center.x
             val button = if (MenuMorph.buttonX.isNaN()) -109f else (MenuMorph.buttonX - containerX - middle) / density
-            val drop = MenuMorph.drop(p, panel.width / density, panel.height / density, PILL, button, closing)
             val floor = if (fromTop) panel.top else panel.bottom
-            val path = menuDropPath(drop, middle, floor, density, button, PILL, fromTop)
+            // How far the bar reaches into the menu's side of that edge, so the drop's neck meets it
+            val bar = MenuMorph.buttonBounds
+            val pill = if (bar.isEmpty) PILL else {
+                val edge = containerY + floor
+                (((if (fromTop) bar.bottom - edge else edge - bar.top) / density) + 4f).coerceIn(32f, 96f)
+            }
+            val drop = MenuMorph.drop(p, panel.width / density, panel.height / density, pill, button, closing)
+            val path = menuDropPath(drop, middle, floor, density, button, pill, fromTop)
             return path to path.getBounds()
         }
         Box(
@@ -422,7 +429,7 @@ fun FloatingPageMenuPopover(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(top = if (fromTop) 6.dp else 16.dp, bottom = if (fromTop) 16.dp else 12.dp)
-                .onGloballyPositioned { containerX = it.positionInWindow().x }
+                .onGloballyPositioned { containerX = it.positionInWindow().x; containerY = it.positionInWindow().y }
                 .drawWithContent {
                     val now = outline()
                     if (now == null) {

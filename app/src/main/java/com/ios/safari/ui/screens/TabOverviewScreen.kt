@@ -644,8 +644,8 @@ fun TabOverviewScreen(
                     val bud = spring<IntSize>(dampingRatio = 0.72f, stiffness = 340f)
                     AnimatedVisibility(
                         visible = !sliding || selecting,
-                        enter = expandHorizontally(bud) + scaleIn(initialScale = 0.3f) + fadeIn(),
-                        exit = shrinkHorizontally(bud) + scaleOut(targetScale = 0.3f) + fadeOut()
+                        enter = expandHorizontally(bud, clip = false) + scaleIn(initialScale = 0.3f) + fadeIn(),
+                        exit = shrinkHorizontally(bud, clip = false) + scaleOut(targetScale = 0.3f) + fadeOut()
                     ) {
                         Box(Modifier.padding(end = 10.dp)) {
                             LiquidGlassSurface(
@@ -716,8 +716,8 @@ fun TabOverviewScreen(
 
                     AnimatedVisibility(
                         visible = !sliding || selecting,
-                        enter = expandHorizontally(bud) + scaleIn(initialScale = 0.3f) + fadeIn(),
-                        exit = shrinkHorizontally(bud) + scaleOut(targetScale = 0.3f) + fadeOut()
+                        enter = expandHorizontally(bud, clip = false) + scaleIn(initialScale = 0.3f) + fadeIn(),
+                        exit = shrinkHorizontally(bud, clip = false) + scaleOut(targetScale = 0.3f) + fadeOut()
                     ) {
                         Box(Modifier.padding(start = 10.dp)) {
                             LiquidGlassSurface(
@@ -1024,10 +1024,12 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
             val behind = rememberLensSource()
             // The lens: a pill at rest, clear and taller than the bar while held, as on the Start Page
             // The Clear to Tinted slider sets how solid the pill is
-            val resting = Color.White.copy(
-                alpha = ((if (colors.isDark) 0.26f else 0.8f) + (if (colors.isDark) 0.3f else 0.6f) * (colors.liquidGlassTint - 0.42f))
-                    .coerceIn(0.08f, 1f)
-            )
+            // White would vanish into the light bar, so there the pill is a soft grey, as on iPhone
+            val resting = if (colors.isDark) {
+                Color.White.copy(alpha = (0.26f + 0.3f * (colors.liquidGlassTint - 0.42f)).coerceIn(0.08f, 1f))
+            } else {
+                Color(0xFF787880).copy(alpha = (0.15f + 0.15f * (colors.liquidGlassTint - 0.42f)).coerceIn(0.08f, 0.26f))
+            }
             Box(
                 Modifier
                     .align(Alignment.Center)
@@ -1036,7 +1038,7 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
                         val grow = frame.lensGrow.dp.toPx()
                         val w = (lensWidth + grow).roundToInt().coerceAtLeast(0)
                         // Inset at rest, and no taller than the bar while held, as on iPhone
-                        val h = (36.dp.toPx() + 6.dp.toPx() * frame.up.coerceIn(0f, 1f)).roundToInt()
+                        val h = (38.dp.toPx() + 10.dp.toPx() * frame.up.coerceIn(0f, 1f)).roundToInt()
                         val placeable = measurable.measure(Constraints.fixed(w, h))
                         // Takes no more room than the bar, so it can stand proud of it
                         val tall = h.coerceAtMost(constraints.maxHeight)

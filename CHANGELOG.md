@@ -3,6 +3,9 @@
 ## 0.19.2
 
 - A tab you have scrolled down no longer shows as a blank card in the tab overview
+- The page menu closes into a drop that joins the address bar
+- Menu glass is clearer
+- The current tab group is highlighted in light mode, the held selector fills its bar with a softer bend, and the round buttons no longer show a faint square behind them
 
 ## 0.19.1
 

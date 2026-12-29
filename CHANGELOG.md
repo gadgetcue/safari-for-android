@@ -9,6 +9,9 @@
 - The Liquid Glass slider now makes a clear difference on long-press and drop-down menus, the tab group pill in the tab overview and the title bar of sheets such as Bookmarks
 - Cards in the tab overview no longer show through behind the clock and status icons
 
+**Good to know**
+- Built and checked with automated tests, not yet tried on a phone
+
 ## 0.19.0
 
 **Landscape**

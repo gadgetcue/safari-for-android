@@ -8,7 +8,7 @@ A "bug" mark stays after the fix; the note says what was fixed. Line numbers are
 
 ## Baseline (before any change)
 
-`gradle testDebugUnitTest lintDebug assembleRelease` passed. 108 unit tests, 0 failures. Lint: 3 errors (all `RestrictedApi` on `MainActivity.dispatchKeyEvent`, a known false positive) and 209 warnings (style, hardcoded text and similar); the build does not fail on them.
+`gradle testDebugUnitTest assembleRelease` passed. 108 unit tests, 0 failures. `gradle lintDebug` already failed: 3 errors (all `RestrictedApi` on `MainActivity.dispatchKeyEvent`, a known false positive) and 209 warnings. The audit changes none of those counts.
 ## Noticed but left alone
 
 Each needs a confirmation this audit could not get, or a decision about how the feature should work.
@@ -25,6 +25,12 @@ Each needs a confirmation this audit could not get, or a decision about how the 
 - A web app can double-destroy its page after the page process crashes, and can answer a second permission request with the first one's result.
 - A widget tile's letter can show half an emoji.
 - A late video state callback after leaving a video could leave stale Picture in Picture settings (video code, owned by another thread).
+
+## Running the app (step 4)
+
+The app was started in Robolectric (simulated Android 12) and every tappable control it found was tapped: each sheet, the Settings page scrolled to its end, the tab overview, address bar, Start Page segments, private mode, find on page, in a phone-sized window, and the main screens again in a wide tablet window. About 790 taps, no crashes and no error logs. The harness was temporary and is not committed.
+
+Not covered: anything that needs a real web page or device (page loading, video, Picture in Picture, casting, downloads, VPN, widgets, fingerprint lock, voice search), long presses, swipes and sliders, items inside menus that a tap opens, and how things look. Nothing was run on a phone.
 
 
 ## Files

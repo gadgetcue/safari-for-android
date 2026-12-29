@@ -425,10 +425,12 @@ class SafariWebViewManager(
         ContentBlocker.load(context)
         applyWebTheme()
         val webView = SafariWebView(context)
+        webView.isPrivate = isPrivate
         if (isPrivate) {
             privateTabIds += tabId
             usePrivateProfile(webView)
         }
+        webView.listen()
         // Opaque theme-matched background prevents Chromium buffer-swap flashing
         webView.setBackgroundColor(if (callbacks.isDarkModeEffective()) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
         webView.isVerticalScrollBarEnabled = false // drawn by WebScrollIndicator

@@ -7,7 +7,7 @@ import android.webkit.WebView
 
 /** A WebView that reports its scroll size and can be pulled down past the top to reload. */
 @SuppressLint("ViewConstructor")
-class SafariWebView(context: Context) : WebView(context) {
+class SafariWebView(context: Context) : PlayingWebView(context) {
 
     /** Called on every scroll; set by the on-screen scroll indicator. */
     var onScrollMetrics: (() -> Unit)? = null

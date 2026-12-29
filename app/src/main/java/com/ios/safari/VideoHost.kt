@@ -28,6 +28,7 @@ import com.ios.safari.ui.components.VideoPlayer
 import com.ios.safari.ui.components.VideoScripts
 import com.ios.safari.ui.components.CastPanel
 import com.ios.safari.engine.CastMedia
+import com.ios.safari.engine.PlayingFrame
 import com.ios.safari.engine.TvCast
 import com.ios.safari.engine.TvDevice
 import com.ios.safari.ui.components.VideoState
@@ -67,7 +68,9 @@ class VideoHost(
             callback.onCustomViewHidden()
             return
         }
-        videoView = view
+        // Held in a frame of ours, so its sound carries on when the screen goes off
+        val held = PlayingFrame(activity).apply { addView(view) }
+        videoView = held
         viewCallback = callback
         // Added now, so it comes ahead of the page's own Back handling
         activity.onBackPressedDispatcher.addCallback(activity, fullscreenBack)
@@ -75,7 +78,7 @@ class VideoHost(
             setContent {
                 val look = settings()
                 VideoPlayer(
-                    video = view,
+                    video = held,
                     liquidGlassTint = look.liquidGlassTint,
                     glassStyle = look.glassStyle,
                     blur = look.glassBlurEnabled,
@@ -431,7 +434,11 @@ class VideoHost(
         videoControls?.let { decor.removeView(it) }
         videoControls = null
         fullscreenBack.remove()
-        videoView?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        videoView?.let { held ->
+            (held.parent as? ViewGroup)?.removeView(held)
+            // The site's view goes back to the engine the way it came, on its own
+            (held as? ViewGroup)?.removeAllViews()
+        }
         videoView = null
         viewCallback?.onCustomViewHidden()
         viewCallback = null

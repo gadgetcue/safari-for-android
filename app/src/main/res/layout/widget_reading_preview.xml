@@ -22,7 +22,7 @@
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="wikipedia.org" android:textColor="@color/widget_secondary" android:textSize="12sp" />
 </LinearLayout>
 <LinearLayout  android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="vertical">
-<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="Explore Safari Privacy" android:textColor="@color/widget_label" android:textSize="14sp" />
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="@string/widget_reading_sample" android:textColor="@color/widget_label" android:textSize="14sp" />
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="apple.com" android:textColor="@color/widget_secondary" android:textSize="12sp" />
 </LinearLayout>
 </LinearLayout>

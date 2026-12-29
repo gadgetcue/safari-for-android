@@ -52,7 +52,8 @@ class VideoHost(
     private val settings: () -> SafariSettings,
     private val pageIsOpen: () -> Boolean,
     private val mayFloat: () -> Boolean,
-    private val toast: (String) -> Unit
+    private val toast: (String) -> Unit,
+    private val pageUrl: () -> String
 ) {
     private var videoView: View? = null
     private var viewCallback: WebChromeClient.CustomViewCallback? = null
@@ -209,7 +210,7 @@ class VideoHost(
                 val json = org.json.JSONObject(org.json.JSONTokener(result).nextValue() as String)
                 CastMedia.of(json.getString("page"), json.getString("src"), startAt)
             }.getOrNull()
-            if (media == null) {
+            if (media == null || (BuildConfig.PLAY && media is CastMedia.YouTube)) {
                 tvCast.problem = "This video can’t be sent by itself. Use Screen Mirroring."
             } else {
                 tvCast.send(device, media) { evaluate(VideoScripts.command("v.pause();")) {} }
@@ -236,6 +237,10 @@ class VideoHost(
     }
 
     private fun float() {
+        if (BuildConfig.PLAY && onYouTube()) {
+            toast("Picture in Picture isn’t available on YouTube")
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             controlsHidden.value = true
             val entered = runCatching { activity.enterPictureInPictureMode(params()) }.getOrDefault(false)
@@ -246,10 +251,14 @@ class VideoHost(
         }
     }
 
+    /** YouTube keeps playing outside its window for Premium only, so the Play build never floats it. */
+    private fun onYouTube(): Boolean = CastMedia.youTubeId(pageUrl()) != null ||
+        runCatching { java.net.URI(pageUrl()).host.orEmpty() }.getOrDefault("").let { it == "youtube.com" || it.endsWith(".youtube.com") }
+
     /** Whether leaving the app should float the video. */
     private fun floatsOnLeaving(): Boolean =
         !casting && (if (videoView != null) videoState?.paused == false else inlineVideo != null) &&
-            settings().autoPictureInPicture && mayFloat()
+            settings().autoPictureInPicture && mayFloat() && !(BuildConfig.PLAY && onYouTube())
 
     @androidx.annotation.RequiresApi(26)
     private fun params(): PictureInPictureParams {

@@ -1,5 +1,6 @@
 package com.ios.safari.engine
 
+import com.ios.safari.BuildConfig
 import android.webkit.RenderProcessGoneDetail
 import android.view.ViewGroup
 import android.os.SystemClock
@@ -373,7 +374,7 @@ class SafariWebViewManager(
     /** The YouTube ad script has to run before the site's own, so it is added or removed ahead of a load. */
     private fun syncYouTubeShield(tabId: String, webView: WebView) {
         if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        val wanted = callbacks.getSettings().contentBlockerEnabled && !isAllowlisted("youtube.com")
+        val wanted = !BuildConfig.PLAY && callbacks.getSettings().contentBlockerEnabled && !isAllowlisted("youtube.com")
         val added = youTubeShields[tabId]
         if (wanted && added == null) {
             youTubeShields[tabId] = androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
@@ -388,7 +389,7 @@ class SafariWebViewManager(
     /** Keeps the social ad script on every social site whose shield is on. */
     private fun syncSocialShield(tabId: String, webView: WebView) {
         if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        val wanted = if (callbacks.getSettings().contentBlockerEnabled) ShieldScripts.socialOrigins(::isAllowlisted) else emptySet()
+        val wanted = if (!BuildConfig.PLAY && callbacks.getSettings().contentBlockerEnabled) ShieldScripts.socialOrigins(::isAllowlisted) else emptySet()
         val added = socialShields[tabId]
         if (added?.first.orEmpty() == wanted) return
         added?.second?.remove()
@@ -401,7 +402,7 @@ class SafariWebViewManager(
 
     private fun syncSpotifyShield(tabId: String, webView: WebView) {
         if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        val wanted = callbacks.getSettings().contentBlockerEnabled && !isAllowlisted("spotify.com")
+        val wanted = !BuildConfig.PLAY && callbacks.getSettings().contentBlockerEnabled && !isAllowlisted("spotify.com")
         val added = spotifyShields[tabId]
         if (wanted && added == null) {
             spotifyShields[tabId] = androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
@@ -1260,8 +1261,8 @@ class SafariWebViewManager(
     fun printCurrentPage(tabId: String, jobName: String) {
         val wv = webViews[tabId] ?: return
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
-        val adapter = wv.createPrintDocumentAdapter(jobName.ifBlank { "Safari Page" })
-        printManager.print(jobName.ifBlank { "Safari Page" }, adapter, PrintAttributes.Builder().build())
+        val adapter = wv.createPrintDocumentAdapter(jobName.ifBlank { "${BuildConfig.APP_NAME} Page" })
+        printManager.print(jobName.ifBlank { "${BuildConfig.APP_NAME} Page" }, adapter, PrintAttributes.Builder().build())
     }
 
     fun exportPage(tabId: String, pdf: Boolean, file: java.io.File, done: (Boolean) -> Unit) {

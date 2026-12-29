@@ -85,7 +85,8 @@ class WebAppActivity : ComponentActivity() {
         settings = { settings },
         pageIsOpen = { true },
         mayFloat = { true },
-        toast = { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+        toast = { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() },
+        pageUrl = { web.url.orEmpty() }
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -130,14 +131,14 @@ class WebAppActivity : ComponentActivity() {
             loadWithOverviewMode = true
             mediaPlaybackRequiresUserGesture = false
         }
-        if (settings.contentBlockerEnabled && !shieldOff("youtube.com") &&
+        if (!BuildConfig.PLAY && settings.contentBlockerEnabled && !shieldOff("youtube.com") &&
             androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
         ) {
             androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
                 web, com.ios.safari.engine.ShieldScripts.YOUTUBE_JS, setOf("https://youtube.com", "https://*.youtube.com")
             )
         }
-        if (settings.contentBlockerEnabled &&
+        if (!BuildConfig.PLAY && settings.contentBlockerEnabled &&
             androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
         ) {
             val social = com.ios.safari.engine.ShieldScripts.socialOrigins(shieldOff)
@@ -146,7 +147,7 @@ class WebAppActivity : ComponentActivity() {
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web, script, social)
             }
         }
-        if (settings.contentBlockerEnabled && !shieldOff("spotify.com") &&
+        if (!BuildConfig.PLAY && settings.contentBlockerEnabled && !shieldOff("spotify.com") &&
             androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
         ) {
             val script = assets.open("spotify_shield.js").bufferedReader().use { it.readText() }

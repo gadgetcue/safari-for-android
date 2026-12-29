@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- No background play, so neither its service nor its permission -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" tools:node="remove" />
+
+    <application>
+        <service android:name=".engine.PlaybackService" tools:node="remove" />
+        <service android:name="com.wireguard.android.backend.GoBackend$VpnService" tools:node="remove" />
+    </application>
+</manifest>

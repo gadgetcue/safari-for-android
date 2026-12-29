@@ -1,5 +1,6 @@
 package com.ios.safari.ui.sheets
 
+import com.ios.safari.BuildConfig
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -191,7 +192,7 @@ private fun WallpaperDetail(
 
     fun saveToPhotos() = fetchThen {
         val saved = withContext(Dispatchers.IO) { OnlineWallpapers.saveToPhotos(context, wallpaper) }
-        note = if (saved) "Saved to Photos, in Pictures/Safari." else "Could not save to Photos."
+        note = if (saved) "Saved to Photos, in Pictures/${BuildConfig.APP_NAME}." else "Could not save to Photos."
     }
 
     // Only Android 9 and older ask before a picture is added to the gallery

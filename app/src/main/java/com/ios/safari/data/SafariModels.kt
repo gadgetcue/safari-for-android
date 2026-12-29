@@ -1,5 +1,6 @@
 package com.ios.safari.data
 
+import com.ios.safari.BuildConfig
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -196,7 +197,7 @@ data class SafariSettings(
     // iOS 27.3 Adaptive Dark Mode for light-only websites
     val adaptiveDarkMode: Boolean = true,
     val newTabOpens: String = "start", // "start", "blank", "homepage"
-    val homepageUrl: String = "https://www.apple.com",
+    val homepageUrl: String = if (BuildConfig.PLAY) "https://www.google.com" else "https://www.apple.com",
     val blockPopups: Boolean = true,
     // A full screen video that is playing carries on in a small window when you leave the browser
     val autoPictureInPicture: Boolean = true,

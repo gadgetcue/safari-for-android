@@ -1,5 +1,7 @@
 package com.ios.safari.engine
 
+import com.ios.safari.BuildConfig
+
 /**
  * Injected JavaScript payloads powering:
  * - Website theme-color tinting
@@ -132,7 +134,7 @@ object SafariScripts {
                     var css = window.SafariBridge.hideRulesFor(names.join(' '));
                     if (css) css.split('}').forEach(function(r) { if (r) add(r + '}'); });
                 }
-                var youtube = /(^|\\.)youtube\\.com${'$'}/.test(location.hostname);
+                var youtube = ${!BuildConfig.PLAY} && /(^|\\.)youtube\\.com${'$'}/.test(location.hostname);
                 function skipVideoAd() {
                     var player = document.querySelector('.ad-showing');
                     if (!player) return;
@@ -320,7 +322,7 @@ object SafariScripts {
             var body = root.querySelector('body');
             body.style.cssText = 'margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 32px;box-sizing:border-box;font-family:sans-serif;background:' + (dark ? '#000;color:#fff' : '#fff;color:#000');
             function add(tag, text, css) { var e = document.createElement(tag); e.textContent = text; e.style.cssText = css; body.appendChild(e); return e; }
-            add('h1', 'Safari Can\u2019t Open the Page', 'font-size:22px;margin:0 0 10px');
+            add('h1', '${BuildConfig.APP_NAME} Can\u2019t Open the Page', 'font-size:22px;margin:0 0 10px');
             add('p', navigator.onLine ? 'The server can\u2019t be reached.' : 'Your phone isn\u2019t connected to the internet.', 'font-size:15px;opacity:.6;margin:0 0 22px');
             add('a', 'Try Again', 'font-size:17px;color:#007aff;text-decoration:none;padding:10px 24px;border-radius:22px;background:rgba(127,127,127,.16)').href = url;
         })(${'$'}{org.json.JSONObject.quote(url)});

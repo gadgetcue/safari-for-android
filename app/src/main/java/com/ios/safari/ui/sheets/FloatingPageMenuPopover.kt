@@ -1,5 +1,6 @@
 package com.ios.safari.ui.sheets
 
+import com.ios.safari.BuildConfig
 import com.ios.safari.ui.components.dropFrom
 import com.ios.safari.ui.components.dropRows
 import androidx.compose.ui.layout.layout
@@ -294,7 +295,7 @@ fun FloatingPageMenuPopover(
         chosen.forEach { row(it) }
         rest("Page").forEach { row(it) }
         PopoverGroupDivider()
-        PopoverRow(SafariIcon.PlusSquare, "Describe Extension", modifier = dim(""), onClick = onExtensions)
+        PopoverRow(SafariIcon.PlusSquare, if (BuildConfig.PLAY) "New Extension" else "Describe Extension", modifier = dim(""), onClick = onExtensions)
         PopoverRow(SafariIcon.Puzzle, "Manage Extensions", modifier = dim(""), onClick = onExtensions)
         PopoverGroupDivider()
         submenu("tabs", SafariIcon.ExternalLink, "Tab Actions") { rest("Tab Actions").forEach { row(it) } }

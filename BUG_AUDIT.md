@@ -32,6 +32,41 @@ The app was started in Robolectric (simulated Android 12) and every tappable con
 
 Not covered: anything that needs a real web page or device (page loading, video, Picture in Picture, casting, downloads, VPN, widgets, fingerprint lock, voice search), long presses, swipes and sliders, items inside menus that a tap opens, and how things look. Nothing was run on a phone.
 
+## Bugs fixed
+
+### Data loss and privacy
+
+1. `engine/SafariController.kt:1594`. Auto-close listed expired private tabs under Recently Closed, which is saved. Fix: filtered private tabs out. Confirmed: traced in the code.
+2. `ui/components/Wallpapers.kt:63`. Old photo wallpaper was deleted before the new one was written. Fix: write first, delete after. Confirmed: traced in the code.
+3. `engine/SafariWebViewManager.kt:773`. A site opened past a certificate warning showed as secure later. Fix: remember the host and keep showing it as not secure. Confirmed: traced in the code.
+
+### Broken features
+
+4. `engine/SafariScripts.kt:76`. Cookie banner blocking: newlines inside a JS string broke the whole script. Fix: strip newlines. Confirmed: unit test, node --check.
+5. `engine/SafariScripts.kt:326`. Error page never appeared: an escaped ${ left Kotlin text in the script. Fix: unescaped it. Confirmed: unit test, node --check.
+6. `engine/SafariScripts.kt:135`. YouTube ad skipping never ran: backslashes doubled in the host pattern. Fix: single backslashes. Confirmed: unit test, node.
+7. `engine/ContentBlocker.kt:180`. Your own blocklist was skipped for requests to the same site. Fix: checked before the first-party exit. Confirmed: unit test.
+8. `engine/FilterEngine.kt:78`. Filter lists loaded rules meant for other browsers. Fix: complete list of conditions to skip. Confirmed: unit test.
+9. `engine/SafariWebViewManager.kt:1353`. data: downloads always failed. Fix: save them directly. Confirmed: traced in the code.
+10. `engine/SafariWebViewManager.kt:1151`. Back carried Desktop Website to other sites. Fix: desktop mode is looked up per site. Confirmed: traced in the code.
+11. `engine/SafariController.kt:1127`. Request Desktop Website leaked to other sites in the tab. Fix: same. Confirmed: traced in the code.
+12. `util/BrowserUtils.kt:31`. Bookmark or homepage typed as host:port got no https://. Fix: recognise host:port. Confirmed: unit test.
+13. `engine/SafariController.kt:457`. Undo close restored into a deleted group and left the entry in Recently Closed. Fix: use the current group, remove the entry. Confirmed: traced in the code.
+14. `engine/SafariController.kt:715`. Page summary could show another page's answer. Fix: drop stale answers. Confirmed: traced in the code.
+15. `engine/SafariController.kt:905`. Reader and Listen to Page applied to a page you had left. Fix: compare the address. Confirmed: traced in the code.
+16. `WebAppActivity.kt:359`. Two permission questions in a web app left Back dead. Fix: one Back handler per question. Confirmed: traced in the code.
+17. `ui/SafariBrowserApp.kt:899`. Bookmarks/History on the address screen opened your homepage. Fix: open the Start Page. Confirmed: traced in the code.
+18. `ui/sheets/PasswordsUi.kt:118`. A password site typed as http://x.com was saved as "http:". Fix: proper host parsing. Confirmed: unit test.
+19. `ui/components/VoiceSearch.kt:188`. Mic button did nothing after the permission was refused. Fix: asks again. Confirmed: traced in the code.
+
+### Minor
+
+20. `engine/LocalDownload.kt:53`. A failed download left an empty file. Fix: delete it. Confirmed: traced in the code.
+21. `engine/TvCast.kt:176`. A failed cast connection left its socket open. Fix: close it. Confirmed: traced in the code.
+22. `util/TabTopicCategorizer.kt:13`. dropbox.com, xbox.com and others were grouped as Social. Fix: match x.com exactly. Confirmed: unit test.
+23. `util/QuickAnswer.kt:50`. "1 mm to km" showed 0 km. Fix: keep small results. Confirmed: unit test.
+24. `ui/components/SafariAddressChrome.kt:261`. Address bar swipe followed the previous layout after a layout change. Fix: restart the gesture with the layout. Confirmed: traced in the code.
+
 
 ## Files
 

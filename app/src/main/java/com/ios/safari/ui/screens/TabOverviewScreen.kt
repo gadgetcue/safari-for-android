@@ -211,6 +211,10 @@ fun TabOverviewScreen(
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    // A phone or tablet on its side has one bar on top and wide cards, as Safari does
+    val wide = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val phone = configuration.smallestScreenWidthDp < 600
     var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -227,7 +231,7 @@ fun TabOverviewScreen(
         result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { searchQuery = it }
     }
     // What the Start Page shows, for its small previews
-    val startFavorites = remember(bookmarks) { bookmarks.filter { it.isFavorite }.take(8) }
+    val startFavorites = remember(bookmarks) { bookmarks.filter { it.isFavorite }.take(if (wide) 16 else 8) }
     val startRecents = remember(history) { history.sortedByDescending { it.visitedAt }.distinctBy { it.url }.take(2) }
     val favoritesTitle = if (groupName == "Tabs") "Favorites" else groupName
     var arrangeOpen by remember { mutableStateOf(false) }
@@ -375,25 +379,28 @@ fun TabOverviewScreen(
                     page == 0 && isPrivateMode && isPrivateLocked ->
                         PrivateLockedContent(onUnlock = onUnlockPrivate, onExitPrivate = onExitPrivate)
                     page == 0 && pageTabs.all { it.isStartPage } && pageTabs.size <= 1 -> PrivateIntro()
-                    else -> LazyVerticalGrid(
+                    else -> {
+                    val columns = if (!wide) 2 else if (configuration.screenWidthDp >= 1000) 4 else 3
+                    val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 30.dp else 12.dp
+                    LazyVerticalGrid(
                         state = rememberLazyGridState(
                             initialFirstVisibleItemIndex = run {
                                 val at = shown.indexOfFirst { it.id == activeTabId }
                                 val title = if (pageGroup != null && !pageGroup.isBuiltIn) 1 else 0
                                 // Keep a row above the current one, as Safari does
-                                if (at < 4) 0 else title + (at / 2 - 1) * 2
+                                if (at < columns * 2) 0 else title + (at / columns - 1) * columns
                             }
                         ),
-                        columns = GridCells.Fixed(2),
+                        columns = GridCells.Fixed(columns),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = 12.dp,
-                            end = 12.dp,
-                            top = statusBarTop + 64.dp,
-                            bottom = navBarBottom + 88.dp
+                            start = sides,
+                            end = sides,
+                            top = statusBarTop + if (wide) 68.dp else 64.dp,
+                            bottom = navBarBottom + if (wide) 16.dp else 88.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 10.dp)
                     ) {
                         if (pageGroup != null && !pageGroup.isBuiltIn) {
                             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
@@ -412,11 +419,15 @@ fun TabOverviewScreen(
                         // A tab on its own is shown large and centred, as Safari does
                         val alone = sections.sumOf { it.second.size } == 1
                         items(list, key = { it.id }, span = { GridItemSpan(if (alone) maxLineSpan else 1) }) { tab ->
+                            val shape = if (!wide) 0.75f else if (phone) 2.9f else 1.5f
                             val host = BrowserUtils.extractHost(tab.url)
                             // Cards slide into the gap a closed tab leaves
-                            Box(Modifier.animateItem(fadeOutSpec = tween(110), placementSpec = spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold)).then(if (alone) Modifier.padding(horizontal = 64.dp) else Modifier)) {
+                            Box(Modifier.animateItem(fadeOutSpec = tween(110), placementSpec = spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold)).then(
+                                if (!alone) Modifier else if (wide) Modifier.wrapContentWidth().width(290.dp) else Modifier.padding(horizontal = 64.dp)
+                            )) {
                                 TabOverviewCard(
                                     tab = tab,
+                                    cardShape = shape,
                                     isActive = tab.id == activeTabId,
                                     isPrivateMode = page == 0,
                                     wallpaperId = wallpaperId,
@@ -465,12 +476,173 @@ fun TabOverviewScreen(
                         }
                         }
                     }
+                    }
                 }
             }
 
             androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
+            val moreButton: @Composable () -> Unit = {
+                    Box {
+                        LiquidGlassCircleButton(onClick = { arrangeOpen = false; showMoreMenu = true }, size = 44.dp) {
+                            SafariGlyph(SafariIcon.EllipsisCircle, onPage, size = 21.dp)
+                        }
+                        IosDropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                            val pages = current.filter { !it.isStartPage }
+                            val dim = if (arrangeOpen) 0.38f else 1f
+                            Column(Modifier.alpha(dim)) {
+                                MenuRow("Manage Tab Groups", SafariIcon.TabGroups, enabled = !arrangeOpen) { showMoreMenu = false; onOpenTabGroups() }
+                                MenuRow("Select Tabs", SafariIcon.CheckCircle, enabled = !arrangeOpen) { showMoreMenu = false; picked = emptySet(); selecting = true }
+                            }
+                            // Its own button in portrait; on its side there is only this menu
+                            if (wide && mainGroup && !privatePage) {
+                                MenuRow("Organise Tabs Automatically", if (autoTopics) SafariIcon.Check else SafariIcon.TabGroups, enabled = !arrangeOpen) {
+                                    showMoreMenu = false
+                                    onAutoTopics(!autoTopics)
+                                }
+                            }
+                            IosDivider()
+                            // Opens in place, as the iOS submenu does
+                            Column(Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 420f))) {
+                                MenuRow("Arrange Tabs By", SafariIcon.Sort, bold = arrangeOpen, trailing = if (arrangeOpen) SafariIcon.ChevronDown else SafariIcon.ChevronRight) {
+                                    arrangeOpen = !arrangeOpen
+                                }
+                                if (arrangeOpen) {
+                                    MenuRow("Arrange Tabs By Title", SafariIcon.Reader) { showMoreMenu = false; onSortTabs(false) }
+                                    MenuRow("Arrange Tabs By Website", SafariIcon.Globe) { showMoreMenu = false; onSortTabs(true) }
+                                }
+                            }
+                            if (!arrangeOpen) {
+                                MenuRow(if (pages.size == 1) "Copy Link" else "Copy ${pages.size} Links", SafariIcon.Link, enabled = pages.isNotEmpty()) {
+                                    showMoreMenu = false
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(pages.joinToString("\n") { it.url }))
+                                }
+                                MenuRow(if (pages.size == 1) "Add Bookmark for Tab" else "Add Bookmarks for ${pages.size} Tabs", SafariIcon.AddBookmark, enabled = pages.isNotEmpty()) {
+                                    showMoreMenu = false
+                                    onBookmarkTabs(pages)
+                                }
+                            }
+                        }
+                    }
+            }
+            val doneMenu: @Composable () -> Unit = {
+                            IosDropdownMenu(expanded = showDoneMenu, onDismissRequest = { showDoneMenu = false }) {
+                                MenuRow(if (privatePage) "Close All Private Tabs" else "Close All ${current.size} Tabs", SafariIcon.Close, tint = colors.destructive) {
+                                    showDoneMenu = false
+                                    onCloseAllTabs()
+                                }
+                            }
+            }
+            val closedMenu: @Composable () -> Unit = {
+                            IosDropdownMenu(expanded = showClosedMenu, onDismissRequest = { showClosedMenu = false }) {
+                                MenuHeading("Recently Closed Tabs")
+                                closedTabs.take(6).forEach { closed ->
+                                    DropdownMenuItem(text = { Text(closed.title, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { showClosedMenu = false; onRestoreClosedTab(closed) })
+                                }
+                            }
+            }
+            val groupLabels = listOf("Private") + tabGroups.map { grp ->
+                if (grp.isBuiltIn) {
+                    val count = allTabs.count { !it.isPrivate && it.groupId == grp.id }
+                    "$count ${if (count == 1) "Tab" else "Tabs"}"
+                } else grp.name
+            }
+            fun tappedPlus() {
+                if (selecting) { selecting = false; picked = emptySet() }
+                else if (pager.currentPage != statePage) {
+                    if (privatePage) onSelectPrivate() else group?.let { onSelectGroup(it.id) }
+                } else newTab()
+            }
+            fun tappedDone() {
+                if (selecting) { selecting = false; picked = emptySet() }
+                else {
+                    if (pager.currentPage != statePage) {
+                        if (privatePage) onSelectPrivate() else group?.let { onSelectGroup(it.id) }
+                    }
+                    expand(activeTabId, onDone)
+                }
+            }
+            fun heldPlus() {
+                if (closedTabs.isNotEmpty()) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    showClosedMenu = true
+                }
+            }
+
+            // On its side: [ ... ] [ Private | 8 Tabs | group … ] [ + search ] [ done ], all on top
+            if (wide) {
+                val sides = com.ios.safari.ui.components.landscapeSideInset() + 12.dp
+                Row(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .then(barsArrive)
+                        .background(Brush.verticalGradient(0f to bg, 0.5f to bg.copy(0.85f), 1f to Color.Transparent))
+                        .statusBarsPadding()
+                        .padding(start = sides, end = sides, top = 10.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    moreButton()
+                    if (selecting) {
+                        LiquidGlassSurface(
+                            shape = CircleShape,
+                            elevation = 10.dp,
+                            modifier = Modifier.weight(1f).height(44.dp).iosBounceClick(enabled = picked.isNotEmpty()) {
+                                picked.forEach(onCloseTab)
+                                picked = emptySet()
+                                selecting = false
+                            }
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    if (picked.isEmpty()) "Select Tabs" else "Close ${picked.size} ${if (picked.size == 1) "Tab" else "Tabs"}",
+                                    style = SafariTypography.callout.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (picked.isEmpty()) colors.secondaryLabel else colors.destructive
+                                )
+                            }
+                        }
+                    } else {
+                        WideGroupBar(groupLabels, pager, onPage, Modifier.weight(1f))
+                    }
+                    Box {
+                        LiquidGlassSurface(shape = CircleShape, elevation = 10.dp) {
+                            Row {
+                                Box(
+                                    Modifier.size(width = 52.dp, height = 44.dp).clip(CircleShape)
+                                        .onGloballyPositioned { plusBounds = it.boundsInRoot() }
+                                        .combinedClickable(onClick = { tappedPlus() }, onLongClick = { heldPlus() }),
+                                    contentAlignment = Alignment.Center
+                                ) { SafariGlyph(if (selecting) SafariIcon.Close else SafariIcon.Plus, onPage, size = 22.dp, strokeWidth = 2.0f) }
+                                Box(
+                                    Modifier.size(width = 52.dp, height = 44.dp).clip(CircleShape)
+                                        .clickable { showSearchBar = !showSearchBar; searchQuery = "" },
+                                    contentAlignment = Alignment.Center
+                                ) { SafariGlyph(SafariIcon.Search, if (showSearchBar) colors.accent else onPage, size = 20.dp) }
+                            }
+                        }
+                        closedMenu()
+                    }
+                    Box {
+                        LiquidGlassSurface(
+                            shape = CircleShape,
+                            elevation = 10.dp,
+                            tintColor = Color(0xFF0A84FF),
+                            modifier = Modifier.liquidPress(grow = 1.12f).size(44.dp).combinedClickable(
+                                onClick = { tappedDone() },
+                                onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); showDoneMenu = true }
+                            )
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                SafariGlyph(SafariIcon.Check, Color.White, size = 22.dp, strokeWidth = 2.4f)
+                            }
+                        }
+                        doneMenu()
+                    }
+                }
+            }
+
             // Top: search and filter on the left, the menu on the right
-            Column(
+            if (!wide) Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
@@ -536,40 +708,8 @@ fun TabOverviewScreen(
                         }
                     }
 
-                    Box {
-                        LiquidGlassCircleButton(onClick = { arrangeOpen = false; showMoreMenu = true }, size = 44.dp) {
-                            SafariGlyph(SafariIcon.EllipsisCircle, onPage, size = 21.dp)
-                        }
-                        IosDropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                            val pages = current.filter { !it.isStartPage }
-                            val dim = if (arrangeOpen) 0.38f else 1f
-                            Column(Modifier.alpha(dim)) {
-                                MenuRow("Manage Tab Groups", SafariIcon.TabGroups, enabled = !arrangeOpen) { showMoreMenu = false; onOpenTabGroups() }
-                                MenuRow("Select Tabs", SafariIcon.CheckCircle, enabled = !arrangeOpen) { showMoreMenu = false; picked = emptySet(); selecting = true }
-                            }
-                            IosDivider()
-                            // Opens in place, as the iOS submenu does
-                            Column(Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 420f))) {
-                                MenuRow("Arrange Tabs By", SafariIcon.Sort, bold = arrangeOpen, trailing = if (arrangeOpen) SafariIcon.ChevronDown else SafariIcon.ChevronRight) {
-                                    arrangeOpen = !arrangeOpen
-                                }
-                                if (arrangeOpen) {
-                                    MenuRow("Arrange Tabs By Title", SafariIcon.Reader) { showMoreMenu = false; onSortTabs(false) }
-                                    MenuRow("Arrange Tabs By Website", SafariIcon.Globe) { showMoreMenu = false; onSortTabs(true) }
-                                }
-                            }
-                            if (!arrangeOpen) {
-                                MenuRow(if (pages.size == 1) "Copy Link" else "Copy ${pages.size} Links", SafariIcon.Link, enabled = pages.isNotEmpty()) {
-                                    showMoreMenu = false
-                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(pages.joinToString("\n") { it.url }))
-                                }
-                                MenuRow(if (pages.size == 1) "Add Bookmark for Tab" else "Add Bookmarks for ${pages.size} Tabs", SafariIcon.AddBookmark, enabled = pages.isNotEmpty()) {
-                                    showMoreMenu = false
-                                    onBookmarkTabs(pages)
-                                }
-                            }
-                        }
-                    }
+                    moreButton()
+
                 }
 
             }
@@ -630,7 +770,7 @@ fun TabOverviewScreen(
                     if (moving) sliding = true else { delay(900); sliding = false }
                 }
             }
-            Box(
+            if (!wide) Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -674,12 +814,7 @@ fun TabOverviewScreen(
                                     SafariGlyph(if (selecting) SafariIcon.Close else SafariIcon.Plus, onPage, size = 22.dp, strokeWidth = 2.0f)
                                 }
                             }
-                            IosDropdownMenu(expanded = showClosedMenu, onDismissRequest = { showClosedMenu = false }) {
-                                MenuHeading("Recently Closed Tabs")
-                                closedTabs.take(6).forEach { closed ->
-                                    DropdownMenuItem(text = { Text(closed.title, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { showClosedMenu = false; onRestoreClosedTab(closed) })
-                                }
-                            }
+                            closedMenu()
                         }
                     }
 
@@ -705,13 +840,7 @@ fun TabOverviewScreen(
                             }
                         }
                     } else {
-                        val labels = listOf("Private") + tabGroups.map { grp ->
-                            if (grp.isBuiltIn) {
-                                val count = allTabs.count { !it.isPrivate && it.groupId == grp.id }
-                                "$count ${if (count == 1) "Tab" else "Tabs"}"
-                            } else grp.name
-                        }
-                        GroupCarousel(labels, pager, onPage, Modifier.weight(1f))
+                        GroupCarousel(groupLabels, pager, onPage, Modifier.weight(1f))
                     }
 
                     AnimatedVisibility(
@@ -747,12 +876,7 @@ fun TabOverviewScreen(
                                     SafariGlyph(SafariIcon.Check, Color.White, size = 22.dp, strokeWidth = 2.4f)
                                 }
                             }
-                            IosDropdownMenu(expanded = showDoneMenu, onDismissRequest = { showDoneMenu = false }) {
-                                MenuRow(if (privatePage) "Close All Private Tabs" else "Close All ${current.size} Tabs", SafariIcon.Close, tint = colors.destructive) {
-                                    showDoneMenu = false
-                                    onCloseAllTabs()
-                                }
-                            }
+                            doneMenu()
                         }
                     }
                 }
@@ -878,7 +1002,12 @@ private fun MiniStartPage(
     val colors = SafariTheme.colors
     val ink = if (isPrivate || wallpaperId == "obsidian") Color.White else colors.label
     // Same sizes and places as the real Start Page, so a growing tab turns into it without a jump
-    val screenDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val screenDp = configuration.screenWidthDp.dp
+    val wide = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 24.dp else 16.dp
+    val columns = if (wide) 8 else 4
+    val tile = if (wide) 52.dp else 62.dp
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         SafariWallpaperBackground(wallpaperId = wallpaperId, isPrivate = isPrivate)
@@ -889,14 +1018,14 @@ private fun MiniStartPage(
                 .wrapContentSize(Alignment.TopStart, unbounded = true)
                 .requiredSize(screenDp, screenDp * 2.2f)
                 .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
-                .padding(start = 16.dp, end = 16.dp, top = statusBar + 8.dp),
+                .padding(start = sides, end = sides, top = statusBar + 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (isPrivate) {
                 Text("Private Browsing", style = SafariTypography.title2, color = ink)
                 return@Column
             }
-            Row(
+            if (!wide) Row(
                 Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(colors.pillBackground).padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -908,16 +1037,16 @@ private fun MiniStartPage(
                 }
             }
             Text(title, style = SafariTypography.title2, color = ink)
-            favorites.chunked(4).forEach { row ->
+            favorites.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth()) {
                     row.forEach { item ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            FavoriteTile(item.title, item.url, favicons[BrowserUtils.extractHost(item.url)], 62.dp)
+                            FavoriteTile(item.title, item.url, favicons[BrowserUtils.extractHost(item.url)], tile)
                             Spacer(Modifier.height(6.dp))
                             Text(item.title, style = SafariTypography.caption, color = ink, maxLines = 1)
                         }
                     }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             if (recents.isNotEmpty()) {
@@ -1105,6 +1234,49 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
     }
 }
 
+/**
+ * On its side the group names sit in one capsule that scrolls, with the open one picked out. Private
+ * waits just off the left edge, as on iPhone.
+ */
+@Composable
+private fun WideGroupBar(labels: List<String>, pager: PagerState, ink: Color, modifier: Modifier = Modifier) {
+    val colors = SafariTheme.colors
+    val scope = rememberCoroutineScope()
+    val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = 1)
+    val selected = pager.currentPage
+    LaunchedEffect(selected) {
+        val shown = list.layoutInfo.visibleItemsInfo
+        val whole = shown.any { it.index == selected && it.offset >= 0 && it.offset + it.size <= list.layoutInfo.viewportEndOffset }
+        if (shown.isNotEmpty() && !whole) list.animateScrollToItem((selected - 1).coerceAtLeast(0))
+    }
+    LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = modifier.height(44.dp)) {
+        androidx.compose.foundation.lazy.LazyRow(
+            state = list,
+            modifier = Modifier.fillMaxSize().padding(3.dp).clip(CircleShape),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items(labels.size) { index ->
+                Box(
+                    Modifier
+                        .fillParentMaxHeight()
+                        .clip(CircleShape)
+                        .background(if (index == selected) colors.label.copy(alpha = 0.14f) else Color.Transparent)
+                        .clickable { scope.launch { pager.animateScrollToPage(index) } }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        labels[index],
+                        style = SafariTypography.callout.copy(fontWeight = if (index == selected) FontWeight.SemiBold else FontWeight.Medium),
+                        color = if (index == selected) ink else ink.copy(alpha = 0.7f),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MenuHeading(text: String) {
     Text(
@@ -1179,6 +1351,7 @@ private fun TabOverviewCard(
     onCloseOthers: () -> Unit,
     onAskAssistant: () -> Unit,
     onHeld: (Boolean) -> Unit,
+    cardShape: Float,
     startPage: @Composable () -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -1228,7 +1401,7 @@ private fun TabOverviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.75f)
+                    .aspectRatio(cardShape)
                     .onGloballyPositioned { onBounds(it.boundsInRoot()) }
                     .alpha(if (zooming) 0f else 1f)
                     .shadow(if (isActive) 14.dp else 6.dp, RoundedCornerShape(18.dp))

@@ -53,6 +53,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -273,7 +276,9 @@ fun SafariBrowserApp(
         val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val layoutMode = if (landscape) "ipad" else settings.tabBarPosition
         val isTopLayout = layoutMode == "top" || layoutMode == "ipad"
-        val tabStrip = layoutMode == "ipad" && configuration.smallestScreenWidthDp >= 600 && controller.visibleTabs.size > 1
+        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1
+        // A phone on its side gives the clock's strip to the page, as iPhone does
+        com.ios.safari.ui.components.HideStatusBar(landscape && configuration.smallestScreenWidthDp < 600)
         // Room the page leaves for a bar above it
         val topBar = if (tabStrip) com.ios.safari.ui.components.PAD_BAR + com.ios.safari.ui.components.PAD_TABS
             else com.ios.safari.ui.components.PAD_BAR
@@ -436,7 +441,7 @@ fun SafariBrowserApp(
                                         )
                 }
                 // Hoisted sibling Top 4-icon Liquid Glass pill so it gets REAL live scroll-reactive GPU blur!
-                if (!controller.showTabOverview && !controller.isEditingAddress) {
+                if (!controller.showTabOverview && !controller.isEditingAddress && (!landscape || controller.homeSegment != 0)) {
                     CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
                     com.ios.safari.ui.screens.TopHomeSegmentPill(
                         selectedIndex = controller.homeSegment,
@@ -494,6 +499,12 @@ fun SafariBrowserApp(
                             )
                             .statusBarsPadding()
                             .let { if (isVerticalLayout) it.padding(start = railPad) else it }
+                            // On its side the page stays clear of the camera cut-out; its colour fills the gap
+                            .let {
+                                if (!landscape) it else it.windowInsetsPadding(
+                                    WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)
+                                )
+                            }
                             .padding(bottom = webBottom)
                     ) {
                         // Drawn first, so the page slides down off it as it is pulled
@@ -745,7 +756,9 @@ fun SafariBrowserApp(
                                 tabs = controller.visibleTabs,
                                 activeId = activeTab.id,
                                 onSelect = { controller.selectTab(it) },
-                                onClose = { controller.closeTab(it) }
+                                onClose = { controller.closeTab(it) },
+                                faviconsByTab = controller.webViewManager.faviconsByTab,
+                                faviconsByHost = controller.webViewManager.faviconsByHost
                             )
                         }
                     } else {

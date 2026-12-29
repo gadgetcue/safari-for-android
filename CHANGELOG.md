@@ -1,5 +1,13 @@
 # Change log
 
+## 0.20.2
+
+**Landscape, matched to Safari on iPhone**
+- Back, bookmarks, a centred address bar and share, new tab and tabs on top, with a row of your open tabs under them
+- Phones hide the status bar, and pages stay clear of the camera cut-out
+- The tab overview has one bar on top and wide cards, three to a row on phones
+- The Start Page shows eight favorites to a row
+
 ## 0.20.0
 
 **Background play**

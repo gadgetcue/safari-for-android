@@ -173,10 +173,16 @@ private class CastSession(device: TvDevice) : AutoCloseable {
             connect(InetSocketAddress(device.host, device.port), 6_000)
             soTimeout = 8_000
         }
-        socket = tls.socketFactory.createSocket(plain, device.host, device.port, true)
-        input = DataInputStream(socket.inputStream.buffered())
-        output = DataOutputStream(socket.outputStream.buffered())
-        say(RECEIVER_ID, CONNECTION, JSONObject().put("type", "CONNECT"))
+        // close() is only reached once this has returned, so a failure here closes the connection itself
+        try {
+            socket = tls.socketFactory.createSocket(plain, device.host, device.port, true)
+            input = DataInputStream(socket.inputStream.buffered())
+            output = DataOutputStream(socket.outputStream.buffered())
+            say(RECEIVER_ID, CONNECTION, JSONObject().put("type", "CONNECT"))
+        } catch (e: Exception) {
+            runCatching { plain.close() }
+            throw e
+        }
     }
 
     override fun close() {

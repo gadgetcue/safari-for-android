@@ -25,6 +25,13 @@ import java.util.Locale
 object BrowserUtils {
 
     /** Whether two addresses ask a server for the same thing. */
+    private val hostAndPort = Regex("^([\\w-]+(\\.[\\w-]+)+|localhost):\\d+([/?#].*)?$")
+
+    /** A typed address with https:// put on when it has no scheme, "host:8080" included. */
+    fun withScheme(address: String): String = address.trim().let {
+        if (':' in it && !hostAndPort.matches(it)) it else "https://$it"
+    }
+
     fun isSameAddress(a: String, b: String): Boolean =
         a.substringBefore('#').trimEnd('/').equals(b.substringBefore('#').trimEnd('/'), ignoreCase = true)
 

@@ -47,7 +47,13 @@ object LocalDownload {
                 put(MediaStore.Downloads.MIME_TYPE, data.mimeType)
             }
             val uri: Uri = checkNotNull(context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
-            checkNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(data.bytes) }
+            try {
+                checkNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(data.bytes) }
+            } catch (e: Exception) {
+                // No empty file is left in Downloads
+                runCatching { context.contentResolver.delete(uri, null, null) }
+                throw e
+            }
             return uri.toString()
         }
         val folder = checkNotNull(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS))

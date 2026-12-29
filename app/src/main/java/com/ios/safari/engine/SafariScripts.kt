@@ -73,7 +73,7 @@ object SafariScripts {
             .cookie-consent,#gdpr-banner,.gdpr-banner,[id*="cookie-consent"],
             [class*="cookie-banner"],[id*="consent-banner"],[class*="consent-modal"],
             .fc-consent-root,#qc-cmp2-container,#sp_message_container_
-            """.trimIndent()
+            """.trimIndent().replace("\n", "")
         } else ""
 
         return """
@@ -132,7 +132,7 @@ object SafariScripts {
                     var css = window.SafariBridge.hideRulesFor(names.join(' '));
                     if (css) css.split('}').forEach(function(r) { if (r) add(r + '}'); });
                 }
-                var youtube = /(^|\\.)youtube\\.com${'$'}/.test(location.hostname);
+                var youtube = /(^|\.)youtube\.com${'$'}/.test(location.hostname);
                 function skipVideoAd() {
                     var player = document.querySelector('.ad-showing');
                     if (!player) return;
@@ -323,7 +323,7 @@ object SafariScripts {
             add('h1', 'Safari Can\u2019t Open the Page', 'font-size:22px;margin:0 0 10px');
             add('p', navigator.onLine ? 'The server can\u2019t be reached.' : 'Your phone isn\u2019t connected to the internet.', 'font-size:15px;opacity:.6;margin:0 0 22px');
             add('a', 'Try Again', 'font-size:17px;color:#007aff;text-decoration:none;padding:10px 24px;border-radius:22px;background:rgba(127,127,127,.16)').href = url;
-        })(${'$'}{org.json.JSONObject.quote(url)});
+        })(${org.json.JSONObject.quote(url)});
     """.trimIndent()
 
     fun buildApplyHiddenSelectorsJs(selectors: List<String>): String {

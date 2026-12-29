@@ -451,10 +451,15 @@ class SafariController(
         lastClosedTab = null
         leavePageTools()
         updateState { state ->
-            val tabs = state.tabs.toMutableList().apply { add(lastClosedIndex.coerceIn(0, size), tab) }
-            state.copy(tabs = tabs, activeTabId = tab.id,
-                isPrivateMode = tab.isPrivate,
-                activeGroupId = if (tab.isPrivate) state.activeGroupId else tab.groupId
+            // Its group may have been deleted since
+            val back = if (tab.isPrivate || state.tabGroups.any { it.id == tab.groupId }) tab
+                else tab.copy(groupId = state.activeGroupId)
+            val tabs = state.tabs.toMutableList().apply { add(lastClosedIndex.coerceIn(0, size), back) }
+            val listed = state.closedTabs.indexOfFirst { !tab.isPrivate && it.url == tab.url && it.title == tab.title }
+            state.copy(tabs = tabs, activeTabId = back.id,
+                isPrivateMode = back.isPrivate,
+                activeGroupId = if (back.isPrivate) state.activeGroupId else back.groupId,
+                closedTabs = state.closedTabs.filterIndexed { i, _ -> i != listed }
             )
         }
         if (!tab.isStartPage) {
@@ -704,10 +709,21 @@ class SafariController(
     var summaryPoints by mutableStateOf<List<String>?>(null)
         private set
 
+    private var summaryRequest = 0
+
     fun summarizePage() {
         summaryPoints = null
         activeSheet = SafariSheet.SUMMARY
-        webViewManager.extractReaderArticle(activeTab.id) { article ->
+        val request = ++summaryRequest
+        val tabId = activeTab.id
+        val url = activeTab.url
+        webViewManager.extractReaderArticle(tabId) { article ->
+            // Another summary has been asked for since
+            if (request != summaryRequest) return@extractReaderArticle
+            if (tabId != activeTab.id || !BrowserUtils.isSameAddress(url, activeTab.url)) {
+                summaryPoints = emptyList()
+                return@extractReaderArticle
+            }
             summaryPoints = PageSummarizer.summarize(article?.blocks.orEmpty().filter { it.type == "p" || it.type == "li" }.map { it.text })
         }
     }
@@ -883,6 +899,8 @@ class SafariController(
         webViewManager.extractReaderArticle(tab.id) { article ->
             if (tab.id != activeTab.id) return@extractReaderArticle
             isLoadingReader = false
+            // The answer is about a page the tab has since left
+            if (!BrowserUtils.isSameAddress(tab.url, activeTab.url)) return@extractReaderArticle
             if (article != null && article.blocks.isNotEmpty()) {
                 readerArticle = article
                 updateTab(tab.id) { it.copy(isReaderMode = true) }
@@ -915,8 +933,9 @@ class SafariController(
             startSpeaking(fullText)
         } else {
             val tabId = activeTab.id
+            val url = activeTab.url
             webViewManager.extractReaderArticle(tabId) { extracted ->
-                if (tabId != activeTab.id) return@extractReaderArticle
+                if (tabId != activeTab.id || !BrowserUtils.isSameAddress(url, activeTab.url)) return@extractReaderArticle
                 if (extracted != null && extracted.blocks.isNotEmpty()) {
                     readerArticle = extracted
                     updateTab(tabId) { it.copy(isReaderMode = true) }
@@ -1102,7 +1121,8 @@ class SafariController(
         if (tab.isStartPage) return
         val host = BrowserUtils.extractHost(tab.url)
         val next = !getDesktopForHost(host, tab.isDesktopMode)
-        updateTab(tab.id) { it.copy(isDesktopMode = next) }
+        // The choice is kept for the site; the tab's own flag would carry it to other sites
+        updateTab(tab.id) { it.copy(isDesktopMode = host.isBlank() && next) }
         if (host.isNotBlank()) {
             updateState { state ->
                 state.copy(desktopByDomain = state.desktopByDomain + (host to next))
@@ -1138,7 +1158,7 @@ class SafariController(
     ) {
         // A typed "example.com" needs a scheme to open and to get its icon
         @Suppress("NAME_SHADOWING")
-        val url = url.trim().let { if (':' in it) it else "https://$it" }
+        val url = BrowserUtils.withScheme(url)
         updateState { state ->
             val list = if (existingId != null) {
                 state.bookmarks.map {
@@ -1567,7 +1587,8 @@ class SafariController(
             state.copy(
                 tabs = kept + listOfNotNull(fresh),
                 activeTabId = (active ?: fresh!!).id,
-                closedTabs = (expired.map { ClosedTabItem(it.url, it.title) } + state.closedTabs).take(30)
+                // A private tab leaves no trace, however it is closed
+                closedTabs = (expired.filterNot { it.isPrivate }.map { ClosedTabItem(it.url, it.title) } + state.closedTabs).take(30)
             )
         }
     }

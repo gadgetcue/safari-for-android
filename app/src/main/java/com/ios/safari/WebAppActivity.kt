@@ -356,13 +356,15 @@ class WebAppActivity : ComponentActivity() {
         val host = web.parent as? FrameLayout ?: return deny()
         val view = ComposeView(this)
         var answered = false
+        lateinit var back: OnBackPressedCallback
         fun answer(then: () -> Unit) {
             if (answered) return
             answered = true
-            back?.remove()
+            back.remove()
             host.removeView(view)
             then()
         }
+        // Each question has its own, so answering one of two does not leave the other's in place
         back = onBackPressedDispatcher.addCallback(this) { answer(deny) }
         view.setContent {
             ProvideSafariTheme(appearanceMode = settings.appearanceMode, isPrivate = false, liquidGlassTint = settings.liquidGlassTint) {
@@ -377,8 +379,6 @@ class WebAppActivity : ComponentActivity() {
         }
         host.addView(view)
     }
-
-    private var back: OnBackPressedCallback? = null
 
     private fun save(name: String, data: LocalDownload.Data?) {
         val saved = data != null && runCatching { LocalDownload.save(this, name, data) }.isSuccess

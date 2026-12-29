@@ -129,6 +129,8 @@ class SafariWebViewManager(
     private val tabUrls = ConcurrentHashMap<String, String>()
     private val tabTrackerCounts = ConcurrentHashMap<String, Int>()
     private val sslErrors = mutableMapOf<String, Boolean>()
+    // WebView remembers "Continue" and does not report the certificate again, so this has to
+    private val untrustedHosts = mutableSetOf<String>()
     /** The address each tab is loading or showing as its page, to tell a bad page certificate from a bad image's. */
     private val mainFrameUrls = ConcurrentHashMap<String, String>()
 
@@ -767,7 +769,10 @@ class SafariWebViewManager(
                         type = "confirm",
                         confirmLabel = "Continue",
                         message = "This connection is not private.\nThe certificate for $host may not be valid. Do you want to continue anyway?",
-                        onConfirm = { handler?.proceed() },
+                        onConfirm = {
+                            untrustedHosts.add(host)
+                            handler?.proceed()
+                        },
                         onCancel = { handler?.cancel() }
                     )
                 )
@@ -1143,7 +1148,8 @@ class SafariWebViewManager(
         val target = list.getItemAtIndex(list.currentIndex + steps)?.url
         if (target != null && tabId !in popupOpeners) {
             val desktop = callbacks.getDesktopForHost(
-                BrowserUtils.extractHost(target), wv.settings.userAgentString == DESKTOP_USER_AGENT
+                // Not the current page's choice, which belongs to its site alone
+                BrowserUtils.extractHost(target), false
             )
             changeUserAgent(wv, userAgentFor(target, desktop))
         }
@@ -1277,7 +1283,8 @@ class SafariWebViewManager(
         val wv = webViews[tabId]
         val cert = wv?.certificate
         val df = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-        val isSecure = BrowserUtils.isSecureUrl(url) && sslErrors[tabId] != true
+        val isSecure = BrowserUtils.isSecureUrl(url) && sslErrors[tabId] != true &&
+            BrowserUtils.extractHost(url) !in untrustedHosts
         return SslDetails(
             url = url,
             host = BrowserUtils.extractHost(url).ifBlank { url },
@@ -1343,6 +1350,11 @@ class SafariWebViewManager(
             sizeBytes = contentLength.coerceAtLeast(0L),
             status = "downloading"
         )
+        // A data: address carries the file itself, so there is nothing to fetch
+        if (url.startsWith("data:")) {
+            saveLocalDownload(url, name, LocalDownload.parseDataUrl(url))
+            return
+        }
         if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
             callbacks.onDownloadStarted(item.copy(status = "failed"))
             return

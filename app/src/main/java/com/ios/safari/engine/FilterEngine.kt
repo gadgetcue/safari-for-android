@@ -74,6 +74,12 @@ class FilterEngine {
     var ruleCount = 0
         private set
 
+    // We are a mobile Chromium, not Manifest V3 and not uBlock Origin Lite
+    private val notForUs = setOf(
+        "env_firefox", "env_safari", "env_edge", "env_mv3", "!env_chromium", "!env_mobile",
+        "cap_html_filtering", "ext_devbuild", "ext_ubol"
+    )
+
     fun load(lines: Sequence<String>, tag: String) {
         // uBlock's lists fence off rules for other browsers with !#if blocks
         val skipping = ArrayList<Boolean>()
@@ -81,7 +87,7 @@ class FilterEngine {
             val line = raw.trim()
             if (line.startsWith("!#if ")) {
                 val condition = line.removePrefix("!#if ").trim()
-                skipping.add(listOf("env_firefox", "env_safari", "env_edge", "cap_html_filtering", "ext_devbuild").any { it == condition })
+                skipping.add(condition in notForUs)
                 continue
             }
             if (line == "!#else") {

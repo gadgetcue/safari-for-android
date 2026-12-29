@@ -177,15 +177,15 @@ object ContentBlocker {
             findMatch(reqHost, socialAdHosts)?.let { return BlockDecision(it, "ad") }
         }
 
-        // Never block first-party resources with the broad built-in lists
-        if (pageRoot.isNotBlank() && reqRoot == pageRoot) return null
-
         // Custom user blocklist (always wins)
         if (customBlockedDomains.isNotEmpty()) {
             findMatch(reqHost, customBlockedDomains)?.let {
                 return BlockDecision(it, "ad")
             }
         }
+
+        // Never block first-party resources with the broad built-in lists
+        if (pageRoot.isNotBlank() && reqRoot == pageRoot) return null
 
         if (blockAds) {
             findMatch(reqHost, adDomains)?.let { return BlockDecision(it, "ad") }

@@ -22,6 +22,7 @@ uniform float pull;
 uniform float split;
 uniform float rimWidth;
 uniform float rim;
+uniform float sidesOnly;
 
 // Distance to the rounded outline, then the direction pointing out of it
 float3 roundBox(float2 p, float2 halfSize, float r) {
@@ -47,6 +48,8 @@ half4 main(float2 at) {
     float2 way = roundBox(local, size * 0.5, rounder).yz;
     float x = clamp(-f.x / bezel, 0.0, 1.0);
     float bend = pull * (1.0 - sqrt((2.0 - x) * x));
+    // A held lens bends only at its rounded ends, as on iOS: nothing along the top and bottom
+    bend *= mix(1.0, way.x * way.x, sidesOnly);
 
     // Red is read a little nearer than green and blue a little further, so the colours part at the rim
     half4 color = content.eval(at - way * bend);
@@ -86,7 +89,8 @@ fun glassOptics(
     density: Float,
     shine: Float,
     origin: Float = 0f,
-    shader: RuntimeShader = glassShader()
+    shader: RuntimeShader = glassShader(),
+    sidesOnly: Boolean = false
 ): RenderEffect {
     val short = minOf(width, height).coerceAtLeast(1f)
     shader.apply {
@@ -98,6 +102,7 @@ fun glassOptics(
         setFloatUniform("split", 0.22f)
         setFloatUniform("rimWidth", 1.1f)
         setFloatUniform("rim", 0.55f * shine)
+        setFloatUniform("sidesOnly", if (sidesOnly) 1f else 0f)
     }
     return RenderEffect.createRuntimeShaderEffect(shader, "content")
 }

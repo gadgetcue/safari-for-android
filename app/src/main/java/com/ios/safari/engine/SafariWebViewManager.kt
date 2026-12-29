@@ -1313,6 +1313,8 @@ class SafariWebViewManager(
             val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
             canvas.scale(tw.toFloat() / wv.width, th.toFloat() / wv.height)
+            // draw() paints the whole page from its top; the card wants what is on screen now
+            canvas.translate(-wv.scrollX.toFloat(), -wv.scrollY.toFloat())
             wv.draw(canvas)
             thumbnails[tabId] = bmp
         } catch (_: Exception) {

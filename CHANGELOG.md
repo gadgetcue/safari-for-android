@@ -1,5 +1,9 @@
 # Change log
 
+## 0.19.2
+
+- A tab you have scrolled down no longer shows as a blank card in the tab overview
+
 ## 0.19.1
 
 - The held tab selector stays inside its bar with a gentler bend

@@ -23,6 +23,7 @@
 ## 0.20.1
 
 **Touch response, as on iOS**
+- The glow under your finger is now on every control, and follows it
 - The Start Page and menus bounce past their ends and spring back
 - A pressed menu row gets a pale capsule, and glass lights up from your finger
 - Show Less fades the extra favourites while the page below slides up

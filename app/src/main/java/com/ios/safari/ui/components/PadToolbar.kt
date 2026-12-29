@@ -128,14 +128,14 @@ fun PadToolbar(
             Modifier.align(Alignment.CenterStart),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            LiquidGlassSurface(shape = CircleShape, elevation = 10.dp) {
+            LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.liquidPress()) {
                 Row {
                     PadButton(SafariIcon.Back, canGoBack, onBackLongPress, onBack)
                     // Forward only takes room once there is somewhere to go, as on iPhone
                     if (canGoForward) PadButton(SafariIcon.Forward, true, onForwardLongPress, onForward)
                 }
             }
-            LiquidGlassSurface(shape = CircleShape, elevation = 10.dp) {
+            LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.liquidPress()) {
                 PadButton(SafariIcon.Book, onLongClick = onBookmarksLongPress, onClick = onBookmarks)
             }
         }
@@ -143,7 +143,7 @@ fun PadToolbar(
             LiquidGlassSurface(
                 shape = CircleShape,
                 elevation = 10.dp,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.liquidPress().fillMaxSize()
             ) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -201,7 +201,7 @@ fun PadToolbar(
                 }
             }
         }
-        LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.align(Alignment.CenterEnd)) {
+        LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.align(Alignment.CenterEnd).liquidPress()) {
             Row {
                 PadButton(SafariIcon.Share, !tab.isStartPage, onClick = onShare)
                 PadButton(SafariIcon.Plus, onClick = onNewTab)

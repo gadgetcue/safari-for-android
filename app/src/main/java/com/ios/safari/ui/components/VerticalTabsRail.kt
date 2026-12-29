@@ -116,7 +116,7 @@ fun VerticalTabsRail(
                     val host = BrowserUtils.extractHost(tab.url)
                     Row(
                         modifier = Modifier
-                            .liquidPress(grow = 1.04f)
+                            .liquidPress()
                             .fillMaxWidth()
                             .height(40.dp)
                             .clip(RoundedCornerShape(14.dp))

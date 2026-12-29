@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -60,23 +61,32 @@ import androidx.compose.ui.window.PopupProperties
 import com.ios.safari.ui.theme.SafariColors
 import com.ios.safari.ui.theme.popupTint
 
+/** Android 8 ignores this for shapes, so those phones draw no shadow. */
+private fun DrawScope.shadowPaint(blur: Dp, alpha: Float, drop: Dp) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = android.graphics.Color.BLACK
+    setShadowLayer(blur.toPx(), 0f, drop.toPx(), Color.Black.copy(alpha = alpha).toArgb())
+}
+
+private fun DrawScope.drawOutside(path: Path, paint: Paint) = clipPath(path, ClipOp.Difference) {
+    drawIntoCanvas { it.nativeCanvas.drawPath((path as androidx.compose.ui.graphics.AndroidPath).internalPath, paint) }
+}
+
+/** A soft shadow round [path], for a shape that changes from frame to frame. */
+internal fun DrawScope.drawGlassShadow(path: Path, alpha: Float, blur: Dp = POPUP_SHADOW) =
+    drawOutside(path, shadowPaint(blur, alpha, blur / 3))
+
+internal val POPUP_SHADOW = 24.dp
+
+internal fun popupShadowAlpha(dark: Boolean) = if (dark) 0.5f else 0.2f
+
 /**
  * A soft shadow drawn only outside [shape]. The platform's elevation shadow also shows through a
  * translucent fill, as a darker box inside the card.
  */
 fun Modifier.glassShadow(shape: Shape, blur: Dp, alpha: Float, drop: Dp = blur / 3): Modifier = drawWithCache {
-    val outline = shape.createOutline(size, layoutDirection, this)
-    val path = Path().apply { addOutline(outline) }
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.BLACK
-        // Android 8 ignores this for shapes, so those phones draw no shadow
-        setShadowLayer(blur.toPx(), 0f, drop.toPx(), Color.Black.copy(alpha = alpha).toArgb())
-    }
-    onDrawBehind {
-        clipPath(path, ClipOp.Difference) {
-            drawIntoCanvas { it.nativeCanvas.drawPath((path as androidx.compose.ui.graphics.AndroidPath).internalPath, paint) }
-        }
-    }
+    val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+    var paint: Paint? = null
+    onDrawBehind { drawOutside(path, paint ?: shadowPaint(blur, alpha, drop).also { paint = it }) }
 }
 
 /** Light caught on the edge of a piece of glass: bright above and below, a faint line down the sides. */
@@ -103,10 +113,11 @@ fun popupBlurs(): Boolean = LocalBackdrop.current.let { it != null && it !== Loc
 
 /**
  * Liquid Glass for menus and pop-up cards: the screen behind, blurred and bent at the edge, a thin
- * tint, a lit rim and a shadow that lifts it above the cards under it.
+ * tint, a lit rim and a shadow that lifts it above the cards under it. A pop-up that pours open
+ * passes lifted = false, and [dropFrom] draws the shadow round the drop.
  */
 @Composable
-fun Modifier.popupGlass(colors: SafariColors, corner: Dp): Modifier {
+fun Modifier.popupGlass(colors: SafariColors, corner: Dp, lifted: Boolean = true): Modifier {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
     val blurs = popupBlurs()
     val frosted = LocalFrostedGlass.current
@@ -119,12 +130,13 @@ fun Modifier.popupGlass(colors: SafariColors, corner: Dp): Modifier {
         )
     }
     val screen = LocalBackdrop.current?.takeIf { blurs }
+    val shadow = if (lifted) glassShadow(shape, POPUP_SHADOW, popupShadowAlpha(colors.isDark)) else this
     if (screen != null && usesGlasmio() && android.os.Build.VERSION.SDK_INT >= 31) {
-        return glassShadow(shape, blur = 24.dp, alpha = if (colors.isDark) 0.5f else 0.2f)
+        return shadow
             .clip(shape)
             .glasmioOver(screen, shape, fill, colors.background, 16.dp)
     }
-    return glassShadow(shape, blur = 24.dp, alpha = if (colors.isDark) 0.5f else 0.2f)
+    return shadow
         .clip(shape)
         .backdropBlur(lensCornerDp = if (frosted) null else corner.value)
         .background(fill)
@@ -178,8 +190,8 @@ internal fun GlassMenuPopup(
                 content = {
                     Column(
                         modifier = modifier
-                            .dropFrom(source, { drop.value })
-                            .popupGlass(colors, 26.dp)
+                            .dropFrom(source, { drop.value }, shadow = popupShadowAlpha(colors.isDark))
+                            .popupGlass(colors, 26.dp, lifted = false)
                             // Taps between rows stay in the menu
                             .pointerInput(Unit) { detectTapGestures { } }
                             .dropRows({ drop.value }, { closing })

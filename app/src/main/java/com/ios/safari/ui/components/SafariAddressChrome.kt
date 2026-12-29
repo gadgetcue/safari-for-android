@@ -268,7 +268,7 @@ fun SafariAddressChrome(
                     Box(
                         modifier = Modifier
                             .size(sideWidth)
-                            .liquidPress(grow = 1.14f)
+                            .liquidPress()
                             .graphicsLayer {
                                 scaleX = sideScale
                                 scaleY = sideScale
@@ -362,8 +362,7 @@ fun SafariAddressChrome(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(pillHeight)
-                            .liquidPress(grow = 1.035f)
-                            .condensedLightPress(glowColor = colors.accent)
+                            .liquidPress()
                             .combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = com.ios.safari.ui.components.IosIndication.Capsule,
@@ -557,7 +556,7 @@ fun SafariAddressChrome(
                     Box(
                         modifier = Modifier
                             .size(sideWidth)
-                            .liquidPress(grow = 1.14f)
+                            .liquidPress()
                             .graphicsLayer {
                                 scaleX = sideScale
                                 scaleY = sideScale
@@ -639,7 +638,7 @@ fun BottomNavigationGlassPill(
         shape = CircleShape,
         elevation = 14.dp,
         modifier = modifier
-            .liquidPress(grow = 1.025f)
+            .liquidPress()
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .height(50.dp)

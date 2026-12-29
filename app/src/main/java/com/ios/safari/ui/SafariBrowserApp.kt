@@ -1443,6 +1443,8 @@ private fun SafariContextMenuOverlay(
     val colors = SafariTheme.colors
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     val source = remember(target) { com.ios.safari.ui.components.LastTouch.spot(density) }
+    // Keeps the page behind recorded until the cards have gone back: without it the glass turns black
+    com.ios.safari.ui.components.CountAsOpenMenu()
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1462,7 +1464,8 @@ private fun SafariContextMenuOverlay(
                 .systemBarsPadding()
                 // A long menu must still be reachable on a small or sideways screen
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp),
+                // Room for the cards' shadows inside what the drop clips and fades
+                .padding(horizontal = 28.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Link Preview Header Card

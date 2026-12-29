@@ -17,6 +17,13 @@
 **Keyboard and mouse**
 - Desktop Safari's shortcuts, right-click menus, middle-click and Ctrl with the wheel to zoom
 
+## 0.20.1
+
+**Touch response, as on iOS**
+- Glass buttons and bars swell under your finger, a round button by about a third and a long bar only slightly
+- The touched control lights up: white in light mode, brighter in dark mode
+- Small buttons grow when pressed instead of shrinking
+
 ## 0.20.0
 
 **Background play**

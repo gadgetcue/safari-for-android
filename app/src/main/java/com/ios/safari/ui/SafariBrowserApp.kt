@@ -441,7 +441,7 @@ fun SafariBrowserApp(
                                         )
                 }
                 // Hoisted sibling Top 4-icon Liquid Glass pill so it gets REAL live scroll-reactive GPU blur!
-                if (!controller.showTabOverview && !controller.isEditingAddress && (!landscape || controller.homeSegment != 0)) {
+                if (!controller.showTabOverview && !controller.isEditingAddress) {
                     CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
                     com.ios.safari.ui.screens.TopHomeSegmentPill(
                         selectedIndex = controller.homeSegment,
@@ -765,6 +765,27 @@ fun SafariBrowserApp(
                         chromeBar()
                     }
                     }
+                }
+
+                // With the toolbar on top in landscape, these two still belong at the bottom
+                if (layoutMode == "ipad" && controller.isFindingOnPage) {
+                    FindOnPageBar(
+                        query = controller.findQuery,
+                        activeMatch = controller.findActiveMatch,
+                        totalMatches = controller.findTotalMatches,
+                        onQueryChange = { controller.updateFindQuery(it) },
+                        onPrevious = { controller.findNextMatch(false) },
+                        onNext = { controller.findNextMatch(true) },
+                        onDone = { controller.closeFindOnPage() },
+                        modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    )
+                } else if (layoutMode == "ipad" && controller.isDistractionMode) {
+                    DistractionControlBar(
+                        hasSelection = controller.selectedDistractionSelector != null,
+                        onHideSelected = { controller.hideSelectedDistraction() },
+                        onDone = { controller.exitDistractionControl() },
+                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    )
                 }
 
                 // In Top expanded layout, float the sleek 5-button Liquid Glass pill at bottom

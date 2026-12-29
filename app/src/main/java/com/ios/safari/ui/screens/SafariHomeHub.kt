@@ -160,9 +160,7 @@ fun SafariHomeHub(
     val colors = SafariTheme.colors
     val highContrastWallpaper = !isPrivate && com.ios.safari.ui.components.isDarkWallpaper(config.wallpaperId)
     val primaryText = if (highContrastWallpaper) Color.White else colors.label
-    val wide = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    // On its side the Start Page has no four-icon pill above it, so nothing to leave room for
-    val contentTopPad = statusBarTopPadding + topContentPadding + if (wide && selectedSegment == 0) 0.dp else 64.dp
+    val contentTopPad = statusBarTopPadding + topContentPadding + 64.dp
     // The Recently Viewed card that has been opened
     var topic by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val topics = androidx.compose.runtime.remember(history, config.hiddenTopics) {

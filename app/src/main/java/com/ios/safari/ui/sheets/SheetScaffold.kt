@@ -99,9 +99,9 @@ internal fun SheetIconButton(
     Box(
         modifier
             .size(44.dp)
+            .iosBounceClick(onClick = onClick)
             .clip(CircleShape)
             .background(if (prominent) colors.accent else colors.cardBackground)
-            .iosBounceClick(onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center
     ) {
@@ -116,9 +116,9 @@ internal fun SheetTextButton(text: String, modifier: Modifier = Modifier, promin
     Box(
         modifier
             .height(44.dp)
+            .iosBounceClick(onClick = onClick)
             .clip(CircleShape)
             .background(if (prominent) colors.accent else colors.cardBackground)
-            .iosBounceClick(onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
     ) {

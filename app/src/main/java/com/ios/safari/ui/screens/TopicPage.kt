@@ -71,7 +71,7 @@ internal fun TopicPage(
 
     @Composable
     fun round(icon: SafariIcon, onClick: () -> Unit) = Box(
-        Modifier.size(40.dp).clip(CircleShape).background(surface).iosBounceClick(onClick = onClick),
+        Modifier.size(40.dp).iosBounceClick(onClick = onClick).clip(CircleShape).background(surface),
         contentAlignment = Alignment.Center
     ) { SafariGlyph(icon, text, size = 19.dp) }
 

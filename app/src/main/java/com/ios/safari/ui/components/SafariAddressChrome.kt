@@ -411,8 +411,8 @@ fun SafariAddressChrome(
                                                     MenuMorph.buttonX = it.positionInWindow().x + it.size.width / 2f
                                                     MenuMorph.buttonBounds = it.boundsInWindow()
                                                 }
-                                                .clip(CircleShape)
-                                                .iosBounceClick { onPageMenu() },
+                                                .iosBounceClick { onPageMenu() }
+                                                .clip(CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             SafariGlyph(
@@ -504,8 +504,8 @@ fun SafariAddressChrome(
                                         Box(
                                             modifier = Modifier
                                                 .size(34.dp)
-                                                .clip(CircleShape)
-                                                .iosBounceClick { onVoiceSearch() },
+                                                .iosBounceClick { onVoiceSearch() }
+                                                .clip(CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             SafariGlyph(SafariIcon.Mic, colors.secondaryLabel, size = 17.dp)
@@ -514,8 +514,8 @@ fun SafariAddressChrome(
                                         Box(
                                             modifier = Modifier
                                                 .size(34.dp)
-                                                .clip(CircleShape)
-                                                .iosBounceClick { onReloadOrStop() },
+                                                .iosBounceClick { onReloadOrStop() }
+                                                .clip(CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             SafariGlyph(
@@ -669,7 +669,7 @@ fun BottomNavigationGlassPill(
                 SafariGlyph(SafariIcon.Forward, if (canGoForward) colors.toolbarIcon else colors.toolbarIconDisabled, size = 20.dp, strokeWidth = 2.0f)
             }
             Box(
-                modifier = Modifier.size(42.dp).clip(CircleShape).iosBounceClick(enabled = canShare, onClick = onShare),
+                modifier = Modifier.size(42.dp).iosBounceClick(enabled = canShare, onClick = onShare).clip(CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 SafariGlyph(SafariIcon.Share, if (canShare) colors.toolbarIcon else colors.toolbarIconDisabled, size = 21.dp)
@@ -1085,7 +1085,7 @@ fun FindOnPageBar(
             SafariGlyph(SafariIcon.ChevronUp, if (totalMatches > 0) colors.accent else colors.toolbarIconDisabled, size = 19.dp, modifier = Modifier.clickable(enabled = totalMatches > 0, onClick = onPrevious).padding(4.dp))
             SafariGlyph(SafariIcon.ChevronDown, if (totalMatches > 0) colors.accent else colors.toolbarIconDisabled, size = 19.dp, modifier = Modifier.clickable(enabled = totalMatches > 0, onClick = onNext).padding(4.dp))
             Box(
-                modifier = Modifier.size(30.dp).clip(CircleShape).background(colors.accent).iosBounceClick { onDone() },
+                modifier = Modifier.size(30.dp).iosBounceClick { onDone() }.clip(CircleShape).background(colors.accent),
                 contentAlignment = Alignment.Center
             ) {
                 SafariGlyph(SafariIcon.Check, Color.White, size = 16.dp, strokeWidth = 2.4f)
@@ -1125,7 +1125,7 @@ fun DistractionControlBar(
             )
             if (hasSelection) {
                 Box(
-                    modifier = Modifier.clip(CircleShape).background(colors.accent).iosBounceClick { onHideSelected() }.padding(horizontal = 14.dp, vertical = 6.dp)
+                    modifier = Modifier.iosBounceClick { onHideSelected() }.clip(CircleShape).background(colors.accent).padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Text("Hide", color = Color.White, style = SafariTypography.footnote.copy(fontWeight = FontWeight.Bold))
                 }

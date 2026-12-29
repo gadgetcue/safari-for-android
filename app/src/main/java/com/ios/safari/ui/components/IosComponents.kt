@@ -782,9 +782,9 @@ fun IosAlertDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp)
+                        .iosBounceClick { onDismiss() }
                         .clip(CircleShape)
-                        .background(colors.pillBackground)
-                        .iosBounceClick { onDismiss() },
+                        .background(colors.pillBackground),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(dismissText, style = SafariTypography.headline.copy(fontSize = 15.5.sp), color = colors.label)
@@ -793,9 +793,9 @@ fun IosAlertDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp)
+                        .iosBounceClick { onConfirm() }
                         .clip(CircleShape)
-                        .background(if (isDestructive) colors.destructive else colors.accent)
-                        .iosBounceClick { onConfirm() },
+                        .background(if (isDestructive) colors.destructive else colors.accent),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(confirmText, style = SafariTypography.headline.copy(fontSize = 15.5.sp), color = Color.White)

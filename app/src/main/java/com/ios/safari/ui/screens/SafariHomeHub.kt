@@ -757,9 +757,9 @@ private fun StartPageGridContent(
             ) {
                 Box(
                     modifier = Modifier
+                        .iosBounceClick { onOpenCustomize() }
                         .clip(CircleShape)
                         .background(if (colors.isDark) Color(0xFF262629) else Color(0xFFE5E5EA))
-                        .iosBounceClick { onOpenCustomize() }
                         .padding(horizontal = 24.dp, vertical = 9.dp)
                 ) {
                     Text("Edit", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
@@ -771,9 +771,9 @@ private fun StartPageGridContent(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
                     modifier = Modifier
+                        .iosBounceClick { onOpenSettings() }
                         .clip(CircleShape)
                         .background(if (colors.isDark) Color(0xFF262629) else Color(0xFFE5E5EA))
-                        .iosBounceClick { onOpenSettings() }
                         .padding(horizontal = 24.dp, vertical = 9.dp)
                 ) {
                     Text("Settings", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label)

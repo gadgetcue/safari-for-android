@@ -110,9 +110,9 @@ internal fun OnlineWallpaperGallery(selected: String, onPick: (String) -> Unit, 
                                 style = SafariTypography.body.copy(fontWeight = FontWeight.Medium),
                                 color = if (name == shown) Color.White else colors.label,
                                 modifier = Modifier
+                                    .iosBounceClick { category = name }
                                     .clip(CircleShape)
                                     .background(if (name == shown) colors.accent else colors.cardBackground)
-                                    .iosBounceClick { category = name }
                                     .padding(horizontal = 16.dp, vertical = 9.dp)
                             )
                         }

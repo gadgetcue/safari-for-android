@@ -153,9 +153,9 @@ fun PageMenuSheetContent(
                 Box(
                     modifier = Modifier
                         .size(32.dp)
+                        .iosBounceClick { onDismiss() }
                         .clip(CircleShape)
-                        .background(colors.pillBackground)
-                        .iosBounceClick { onDismiss() },
+                        .background(colors.pillBackground),
                     contentAlignment = Alignment.Center
                 ) {
                     SafariGlyph(SafariIcon.Close, colors.secondaryLabel, size = 15.dp)

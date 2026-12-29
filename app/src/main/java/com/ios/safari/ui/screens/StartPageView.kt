@@ -183,25 +183,25 @@ fun StartPageView(
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Box(
-                                        modifier = Modifier.size(34.dp).clip(CircleShape).iosBounceClick { onOpenBookmarks() },
+                                        modifier = Modifier.size(34.dp).iosBounceClick { onOpenBookmarks() }.clip(CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         SafariGlyph(SafariIcon.Book, colors.label, size = 18.dp)
                                     }
                                     Box(
-                                        modifier = Modifier.size(34.dp).clip(CircleShape).iosBounceClick { onOpenReadingList() },
+                                        modifier = Modifier.size(34.dp).iosBounceClick { onOpenReadingList() }.clip(CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         SafariGlyph(SafariIcon.Glasses, colors.label, size = 18.dp)
                                     }
                                     Box(
-                                        modifier = Modifier.size(34.dp).clip(CircleShape).iosBounceClick { onOpenHistory() },
+                                        modifier = Modifier.size(34.dp).iosBounceClick { onOpenHistory() }.clip(CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         SafariGlyph(SafariIcon.Clock, colors.label, size = 18.dp)
                                     }
                                     Box(
-                                        modifier = Modifier.size(34.dp).clip(CircleShape).iosBounceClick { onOpenDownloads() },
+                                        modifier = Modifier.size(34.dp).iosBounceClick { onOpenDownloads() }.clip(CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         SafariGlyph(SafariIcon.Download, colors.label, size = 17.dp)

@@ -273,9 +273,9 @@ fun ReaderModeView(
             ) {
                 Row(
                     modifier = Modifier
+                        .iosBounceClick { onCloseReader() }
                         .clip(CircleShape)
                         .background(textColor.copy(alpha = 0.08f))
-                        .iosBounceClick { onCloseReader() }
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -290,9 +290,9 @@ fun ReaderModeView(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
+                            .iosBounceClick { onToggleSpeak() }
                             .clip(CircleShape)
-                            .background(if (isSpeaking) Color(0xFF007AFF) else textColor.copy(alpha = 0.08f))
-                            .iosBounceClick { onToggleSpeak() },
+                            .background(if (isSpeaking) Color(0xFF007AFF) else textColor.copy(alpha = 0.08f)),
                         contentAlignment = Alignment.Center
                     ) {
                         SafariGlyph(
@@ -303,9 +303,9 @@ fun ReaderModeView(
                     }
                     Box(
                         modifier = Modifier
+                            .iosBounceClick { onOpenOptions() }
                             .clip(CircleShape)
                             .background(textColor.copy(alpha = 0.08f))
-                            .iosBounceClick { onOpenOptions() }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -373,17 +373,17 @@ fun ReaderModeView(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
+                            .iosBounceClick { onCycleRate() }
                             .clip(CircleShape)
                             .background(Color(0x280A84FF))
-                            .iosBounceClick { onCycleRate() }
                             .padding(horizontal = 9.dp, vertical = 4.dp)
                     )
                     Box(
                         modifier = Modifier
                             .size(30.dp)
+                            .iosBounceClick { onToggleSpeak() }
                             .clip(CircleShape)
-                            .background(Color(0x33FFFFFF))
-                            .iosBounceClick { onToggleSpeak() },
+                            .background(Color(0x33FFFFFF)),
                         contentAlignment = Alignment.Center
                     ) {
                         SafariGlyph(SafariIcon.Pause, Color.White, size = 14.dp)

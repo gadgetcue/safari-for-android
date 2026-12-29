@@ -1321,7 +1321,7 @@ fun PrivateLockedContent(onUnlock: () -> Unit, onExitPrivate: () -> Unit) {
             Text("Private Browsing is Locked", style = SafariTypography.title2, color = Color.White)
             Text("Unlock with biometrics or device credentials to view your private tabs.", style = SafariTypography.subheadline, color = Color(0xB3EBEBF5))
             Box(
-                modifier = Modifier.clip(CircleShape).background(Color.White).iosBounceClick { onUnlock() }.padding(horizontal = 28.dp, vertical = 12.dp)
+                modifier = Modifier.iosBounceClick { onUnlock() }.clip(CircleShape).background(Color.White).padding(horizontal = 28.dp, vertical = 12.dp)
             ) {
                 Text("Unlock", color = Color.Black, style = SafariTypography.headline)
             }

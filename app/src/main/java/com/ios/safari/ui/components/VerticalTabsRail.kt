@@ -89,9 +89,9 @@ fun VerticalTabsRail(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(36.dp)
+                    .iosBounceClick { expanded = !expanded }
                     .clip(CircleShape)
                     .background(colors.pillBackground)
-                    .iosBounceClick { expanded = !expanded }
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (expanded) Arrangement.SpaceBetween else Arrangement.Center
@@ -165,9 +165,9 @@ fun VerticalTabsRail(
             Box(
                 modifier = Modifier
                     .size(38.dp)
+                    .iosBounceClick { onNewTab() }
                     .clip(CircleShape)
-                    .background(colors.accent.copy(alpha = 0.16f))
-                    .iosBounceClick { onNewTab() },
+                    .background(colors.accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 SafariGlyph(SafariIcon.Plus, colors.accent, size = 18.dp, strokeWidth = 2.2f)
@@ -175,9 +175,9 @@ fun VerticalTabsRail(
             Box(
                 modifier = Modifier
                     .size(38.dp)
+                    .iosBounceClick { onOpenTabOverview() }
                     .clip(CircleShape)
-                    .background(colors.pillBackground)
-                    .iosBounceClick { onOpenTabOverview() },
+                    .background(colors.pillBackground),
                 contentAlignment = Alignment.Center
             ) {
                 SafariGlyph(SafariIcon.Tabs, colors.label, size = 17.dp)

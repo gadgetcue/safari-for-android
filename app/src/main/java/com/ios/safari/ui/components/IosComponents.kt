@@ -1135,6 +1135,13 @@ fun IosDropdownMenu(
         }
     })
     GlassMenuPopup(expanded, onDismissRequest, colors, button, modifier) {
-        androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) { content() }
+        androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) {
+            // Material's menu rows would otherwise use its own smaller label size
+            val material = androidx.compose.material3.MaterialTheme.typography
+            androidx.compose.material3.MaterialTheme(
+                colorScheme = androidx.compose.material3.MaterialTheme.colorScheme,
+                typography = material.copy(labelLarge = com.ios.safari.ui.theme.SafariTypography.body)
+            ) { content() }
+        }
     }
 }

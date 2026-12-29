@@ -247,7 +247,7 @@ fun SafariBrowserApp(
         }
 
         // Smart Android back navigation
-        val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+        val activity = androidx.compose.ui.platform.LocalView.current.context as? android.app.Activity
         BackHandler(enabled = true) {
             when {
                 controller.isPrivateLocked -> controller.switchToPrivateMode(false)

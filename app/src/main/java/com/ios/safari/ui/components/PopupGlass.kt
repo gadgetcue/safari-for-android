@@ -113,7 +113,10 @@ fun Modifier.popupGlass(colors: SafariColors, corner: Dp): Modifier {
     val fill = when {
         !blurs -> colors.glassElevated.copy(alpha = 0.98f)
         frosted -> colors.popupTint
-        else -> colors.popupTint.copy(alpha = 0.7f)
+        // Thinner than a frosted menu, so the slider has to move it further to be seen
+        else -> colors.popupTint.copy(
+            alpha = (colors.popupTint.alpha * 0.7f + 0.35f * (colors.liquidGlassTint - 0.42f)).coerceIn(0.35f, 0.9f)
+        )
     }
     val screen = LocalBackdrop.current?.takeIf { blurs }
     if (screen != null && usesGlasmio() && android.os.Build.VERSION.SDK_INT >= 31) {

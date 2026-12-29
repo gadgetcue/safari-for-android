@@ -52,7 +52,7 @@ fun Modifier.lensGlass(source: LensSource, up: () -> Float, base: Color): Modifi
                     drawRect(base)
                     translate(source.origin.x - place[0], source.origin.y - place[1]) { drawLayer(source.layer) }
                 }
-                bent.renderEffect = glassOptics(size.width, size.height, size.height / 2f, density, lifted, shader = shader)
+                bent.renderEffect = glassOptics(size.width, size.height, size.height / 2f, density, lifted, shader = shader, sidesOnly = true)
                     .asComposeRenderEffect()
                 bent.alpha = lifted
                 drawLayer(bent)

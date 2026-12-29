@@ -1,5 +1,17 @@
 # Change log
 
+## 0.19.1
+
+- The held tab selector stays inside its bar with a gentler bend
+- Opening the tab overview no longer makes the page jump inside its card, and the bars fade in as it shrinks
+- The glass lens you drag across tabs and switches now bends only at its sides, not along the top and bottom
+- All pop-up menus now use the same text size
+- The Liquid Glass slider now makes a clear difference on long-press and drop-down menus, the tab group pill in the tab overview and the title bar of sheets such as Bookmarks
+- Cards in the tab overview no longer show through behind the clock and status icons
+
+**Good to know**
+- Built and checked with automated tests, not yet tried on a phone
+
 ## 0.19.0
 
 **Landscape**

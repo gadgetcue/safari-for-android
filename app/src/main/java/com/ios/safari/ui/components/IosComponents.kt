@@ -739,8 +739,8 @@ fun IosAlertDialog(
         Column(
             modifier = Modifier
                 .width(304.dp)
-                .dropFrom(source, { drop.value }, 28.dp)
-                .popupGlass(colors, 28.dp)
+                .dropFrom(source, { drop.value }, 28.dp, popupShadowAlpha(colors.isDark))
+                .popupGlass(colors, 28.dp, lifted = false)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,

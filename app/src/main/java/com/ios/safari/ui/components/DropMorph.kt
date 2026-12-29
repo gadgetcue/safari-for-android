@@ -56,15 +56,23 @@ fun rememberDrop(visible: Boolean): Animatable<Float, *> {
 
 /**
  * The pop-up pours out of [source] (screen pixels) and goes back into it: a round drop that widens
- * into the panel, its edge catching the light while it is loose.
+ * into the panel, its edge catching the light while it is loose. [shadow] is the strength of the
+ * shadow that follows the drop; the panel itself must then draw none, or the clip would cut it off
+ * until the spring came to rest.
  */
 @Composable
-fun Modifier.dropFrom(source: Rect, progress: () -> Float, corner: Dp = 26.dp): Modifier {
+fun Modifier.dropFrom(source: Rect, progress: () -> Float, corner: Dp = 26.dp, shadow: Float = 0f): Modifier {
     var panel by remember { mutableStateOf(Rect.Zero) }
     return onGloballyPositioned { panel = Rect(it.positionOnScreen(), it.size.toSize()) }
         .drawWithContent {
             val p = progress()
-            if (kotlin.math.abs(p - 1f) < 0.002f) return@drawWithContent drawContent()
+            if (kotlin.math.abs(p - 1f) < 0.002f) {
+                if (shadow > 0f) {
+                    val rest = RoundRect(size.toRect(), CornerRadius(corner.toPx()))
+                    drawGlassShadow(Path().apply { addRoundRect(rest) }, shadow)
+                }
+                return@drawWithContent drawContent()
+            }
             if (panel.isEmpty || p <= 0.004f) return@drawWithContent
             val from = if (source.isEmpty) Rect(panel.center, 22.dp.toPx()) else source
             // A long row pressed still starts as a drop, not as a bar
@@ -74,6 +82,7 @@ fun Modifier.dropFrom(source: Rect, progress: () -> Float, corner: Dp = 26.dp): 
             val round = minOf(now.width, now.height) / 2f
             val radius = round + (minOf(corner.toPx(), round) - round) * MenuMorph.smooth(0.7f, 1f, p)
             val outline = Path().apply { addRoundRect(RoundRect(now, CornerRadius(radius))) }
+            if (shadow > 0f) drawGlassShadow(outline, shadow * MenuMorph.smooth(0f, 0.6f, p))
             clipPath(outline) {
                 withTransform({
                     translate(now.left, now.top)

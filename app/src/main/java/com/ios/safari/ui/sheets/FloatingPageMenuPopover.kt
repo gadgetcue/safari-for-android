@@ -2,6 +2,9 @@ package com.ios.safari.ui.sheets
 
 import com.ios.safari.ui.components.dropFrom
 import com.ios.safari.ui.components.dropRows
+import com.ios.safari.ui.components.drawGlassShadow
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.layout.layout
 import com.ios.safari.util.BrowserUtils
 import com.ios.safari.engine.ContentBlocker
@@ -360,13 +363,13 @@ fun FloatingPageMenuPopover(
                 ) {
                 LiquidGlassSurface(
                     shape = shape,
-                    elevation = 32.dp,
+                    elevation = 0.dp,
                     cornerRadiusDp = 34f,
                     popupBlur = true,
                     enableLiveBlur = com.ios.safari.ui.components.LocalBackdrop.current == null,
                     tintColor = colors.popupTint,
                     modifier = Modifier
-                        .dropFrom(MenuMorph.buttonBounds, { drop.value }, 34.dp)
+                        .dropFrom(MenuMorph.buttonBounds, { drop.value }, 34.dp, com.ios.safari.ui.components.popupShadowAlpha(colors.isDark))
                         .width(270.dp)
                         .heightIn(max = 560.dp)
                         .clickable(
@@ -432,9 +435,16 @@ fun FloatingPageMenuPopover(
                 .onGloballyPositioned { containerX = it.positionInWindow().x; containerY = it.positionInWindow().y }
                 .drawWithContent {
                     val now = outline()
+                    // The shadow goes round the drop, so it never appears or vanishes as the spring settles
+                    val lift = com.ios.safari.ui.components.popupShadowAlpha(colors.isDark)
                     if (now == null) {
+                        if (!panel.isEmpty) {
+                            val rest = Path().apply { addRoundRect(RoundRect(panel, CornerRadius(34.dp.toPx()))) }
+                            drawGlassShadow(rest, lift)
+                        }
                         drawContent()
                     } else if (MenuMorph.progress > 0.004f) {
+                        drawGlassShadow(now.first, lift * MenuMorph.smooth(0f, 0.6f, MenuMorph.progress))
                         clipPath(now.first) { this@drawWithContent.drawContent() }
                         // The glass edge catches the light while the drop is loose
                         val edge = 1f - MenuMorph.smooth(0.85f, 1f, MenuMorph.progress)
@@ -447,7 +457,7 @@ fun FloatingPageMenuPopover(
             Box(Modifier.width(270.dp).onPlaced { panel = it.boundsInParent() }) {
             LiquidGlassSurface(
                 shape = shape,
-                elevation = 32.dp,
+                elevation = 0.dp,
                 cornerRadiusDp = 34f,
                 popupBlur = true,
                 enableLiveBlur = com.ios.safari.ui.components.LocalBackdrop.current == null,

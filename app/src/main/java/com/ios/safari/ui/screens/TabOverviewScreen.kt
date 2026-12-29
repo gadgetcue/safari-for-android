@@ -652,7 +652,7 @@ fun TabOverviewScreen(
                                 shape = CircleShape,
                                 elevation = 12.dp,
                                 modifier = Modifier
-                                    .liquidPress(grow = 1.12f)
+                                    .liquidPress()
                                     .size(48.dp)
                                     .onGloballyPositioned { plusBounds = it.boundsInRoot() }
                                     .combinedClickable(
@@ -725,7 +725,7 @@ fun TabOverviewScreen(
                                 elevation = 12.dp,
                                 tintColor = Color(0xFF0A84FF),
                                 modifier = Modifier
-                                    .liquidPress(grow = 1.12f)
+                                    .liquidPress()
                                     .size(48.dp)
                                     .combinedClickable(
                                         onClick = {

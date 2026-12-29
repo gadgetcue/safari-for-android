@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -109,7 +110,14 @@ private class IosIndicationNode(
             drawRoundRect(colors.label.copy(alpha = 0.07f * over), topLeft, area, corner)
         }
         if (pressed > 0f) {
-            drawRoundRect(colors.label.copy(alpha = 0.10f * pressed.coerceAtMost(1f)), topLeft, area, corner)
+            val amount = pressed.coerceAtMost(1f)
+            // A round button or pill lights up under the finger: white on light glass, brighter on dark.
+            // Dodging and adding leave black and white symbols as they were. A row is only shaded.
+            val control = capsule || (size.height / density <= 64f && size.width / density <= 200f)
+            if (control) {
+                if (colors.isDark) drawRoundRect(Color.White.copy(alpha = 0.16f * amount), topLeft, area, corner, blendMode = BlendMode.Plus)
+                else drawRoundRect(Color.White.copy(alpha = 0.75f * amount), topLeft, area, corner, blendMode = BlendMode.ColorDodge)
+            } else drawRoundRect(colors.label.copy(alpha = 0.10f * amount), topLeft, area, corner)
             // Liquid glass lights up from where the finger is
             if (touch != Offset.Unspecified) {
                 val reach = maxOf(area.width, area.height) * (0.55f + 0.35f * pressed)

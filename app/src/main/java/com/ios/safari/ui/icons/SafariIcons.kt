@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 enum class SafariIcon {
@@ -61,6 +62,47 @@ fun SafariGlyph(
     }
 }
 
+/**
+ * A polyline whose corners are rounded off, the way SF Symbols draws them. [radius] is how far
+ * along each side a corner starts to turn; short sides give up no more than half their length.
+ */
+internal fun roundedPath(points: List<Offset>, radius: Float, closed: Boolean = false): Path {
+    fun toward(from: Offset, to: Offset): Offset {
+        val dx = to.x - from.x
+        val dy = to.y - from.y
+        val length = hypot(dx, dy)
+        val t = if (length == 0f) 0f else minOf(radius, length / 2f) / length
+        return Offset(from.x + dx * t, from.y + dy * t)
+    }
+    val path = Path()
+    val n = points.size
+    for (i in 0 until n) {
+        val corner = points[i]
+        if (!closed && (i == 0 || i == n - 1)) {
+            if (i == 0) path.moveTo(corner.x, corner.y) else path.lineTo(corner.x, corner.y)
+            continue
+        }
+        val enter = toward(corner, points[(i + n - 1) % n])
+        val leave = toward(corner, points[(i + 1) % n])
+        if (i == 0) path.moveTo(enter.x, enter.y) else path.lineTo(enter.x, enter.y)
+        path.quadraticTo(corner.x, corner.y, leave.x, leave.y)
+    }
+    if (closed) path.close()
+    return path
+}
+
+private fun shieldPath(s: Float): Path = Path().apply {
+    moveTo((s * 0.440f), (s * 0.143f))
+    quadraticTo((s * 0.500f), (s * 0.120f), (s * 0.560f), (s * 0.143f))
+    lineTo((s * 0.760f), (s * 0.218f))
+    quadraticTo((s * 0.820f), (s * 0.240f), (s * 0.820f), (s * 0.300f))
+    cubicTo((s * 0.820f), (s * 0.570f), (s * 0.690f), (s * 0.760f), (s * 0.530f), (s * 0.867f))
+    quadraticTo((s * 0.500f), (s * 0.887f), (s * 0.470f), (s * 0.867f))
+    cubicTo((s * 0.310f), (s * 0.760f), (s * 0.180f), (s * 0.570f), (s * 0.180f), (s * 0.300f))
+    quadraticTo((s * 0.180f), (s * 0.240f), (s * 0.240f), (s * 0.218f))
+    close()
+}
+
 private fun DrawScope.drawGlyph(
     icon: SafariIcon,
     c: Color,
@@ -88,37 +130,34 @@ private fun DrawScope.drawGlyph(
             drawLine(c, p(0.33f, 0.50f), p(0.67f, 0.50f), strokeWidth = sw, cap = StrokeCap.Round)
         }
         SafariIcon.ShieldHalf -> {
-            val shield = Path().apply {
-                moveTo(x(0.50f), y(0.10f))
-                cubicTo(x(0.62f), y(0.18f), x(0.72f), y(0.21f), x(0.83f), y(0.21f))
-                cubicTo(x(0.84f), y(0.58f), x(0.72f), y(0.78f), x(0.50f), y(0.90f))
-                cubicTo(x(0.28f), y(0.78f), x(0.16f), y(0.58f), x(0.17f), y(0.21f))
-                cubicTo(x(0.28f), y(0.21f), x(0.38f), y(0.18f), x(0.50f), y(0.10f))
-                close()
-            }
-            drawPath(shield, c, style = stroke)
+            drawPath(shieldPath(s), c, style = stroke)
             val half = Path().apply {
-                moveTo(x(0.50f), y(0.12f))
-                cubicTo(x(0.38f), y(0.18f), x(0.28f), y(0.21f), x(0.18f), y(0.22f))
-                cubicTo(x(0.17f), y(0.58f), x(0.28f), y(0.78f), x(0.50f), y(0.89f))
+                moveTo(x(0.500f), y(0.130f))
+                quadraticTo(x(0.470f), y(0.132f), x(0.440f), y(0.143f))
+                lineTo(x(0.240f), y(0.218f))
+                quadraticTo(x(0.180f), y(0.240f), x(0.180f), y(0.300f))
+                cubicTo(x(0.180f), y(0.570f), x(0.310f), y(0.760f), x(0.470f), y(0.867f))
+                quadraticTo(x(0.485f), y(0.877f), x(0.500f), y(0.877f))
                 close()
             }
             drawPath(half, c)
         }
         SafariIcon.ReportBubble -> {
             val bubble = Path().apply {
-                moveTo(x(0.28f), y(0.16f))
-                lineTo(x(0.72f), y(0.16f))
-                cubicTo(x(0.82f), y(0.16f), x(0.87f), y(0.21f), x(0.87f), y(0.31f))
-                lineTo(x(0.87f), y(0.57f))
-                cubicTo(x(0.87f), y(0.67f), x(0.82f), y(0.72f), x(0.72f), y(0.72f))
-                lineTo(x(0.50f), y(0.72f))
-                lineTo(x(0.32f), y(0.88f))
-                lineTo(x(0.32f), y(0.72f))
-                lineTo(x(0.28f), y(0.72f))
-                cubicTo(x(0.18f), y(0.72f), x(0.13f), y(0.67f), x(0.13f), y(0.57f))
-                lineTo(x(0.13f), y(0.31f))
-                cubicTo(x(0.13f), y(0.21f), x(0.18f), y(0.16f), x(0.28f), y(0.16f))
+                moveTo(x(0.280f), y(0.160f))
+                lineTo(x(0.720f), y(0.160f))
+                cubicTo(x(0.820f), y(0.160f), x(0.870f), y(0.210f), x(0.870f), y(0.310f))
+                lineTo(x(0.870f), y(0.570f))
+                cubicTo(x(0.870f), y(0.670f), x(0.820f), y(0.720f), x(0.720f), y(0.720f))
+                lineTo(x(0.530f), y(0.720f))
+                quadraticTo(x(0.500f), y(0.720f), x(0.475f), y(0.743f))
+                lineTo(x(0.375f), y(0.832f))
+                quadraticTo(x(0.320f), y(0.880f), x(0.320f), y(0.810f))
+                lineTo(x(0.320f), y(0.770f))
+                quadraticTo(x(0.320f), y(0.720f), x(0.270f), y(0.720f))
+                cubicTo(x(0.180f), y(0.720f), x(0.130f), y(0.670f), x(0.130f), y(0.570f))
+                lineTo(x(0.130f), y(0.310f))
+                cubicTo(x(0.130f), y(0.210f), x(0.180f), y(0.160f), x(0.280f), y(0.160f))
                 close()
             }
             drawPath(bubble, c, style = stroke)
@@ -143,80 +182,48 @@ private fun DrawScope.drawGlyph(
         SafariIcon.Shrink -> {
             drawLine(c, p(0.19f, 0.19f), p(0.40f, 0.40f), strokeWidth = sw, cap = StrokeCap.Round)
             drawLine(c, p(0.60f, 0.60f), p(0.81f, 0.81f), strokeWidth = sw, cap = StrokeCap.Round)
-            drawPath(Path().apply { moveTo(x(0.17f), y(0.38f)); lineTo(x(0.17f), y(0.17f)); lineTo(x(0.38f), y(0.17f)) }, c, style = stroke)
-            drawPath(Path().apply { moveTo(x(0.83f), y(0.62f)); lineTo(x(0.83f), y(0.83f)); lineTo(x(0.62f), y(0.83f)) }, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.17f, 0.38f), p(0.17f, 0.17f), p(0.38f, 0.17f)), radius = x(0.08f)), c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.83f, 0.62f), p(0.83f, 0.83f), p(0.62f, 0.83f)), radius = x(0.08f)), c, style = stroke)
         }
         SafariIcon.Back -> {
-            val path = Path().apply {
-                moveTo(x(0.64f), y(0.18f))
-                lineTo(x(0.32f), y(0.50f))
-                lineTo(x(0.64f), y(0.82f))
-            }
-            drawPath(path, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.64f, 0.18f), p(0.32f, 0.50f), p(0.64f, 0.82f)), radius = x(0.07f)), c, style = stroke)
         }
         SafariIcon.Forward -> {
-            val path = Path().apply {
-                moveTo(x(0.36f), y(0.18f))
-                lineTo(x(0.68f), y(0.50f))
-                lineTo(x(0.36f), y(0.82f))
-            }
-            drawPath(path, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.36f, 0.18f), p(0.68f, 0.50f), p(0.36f, 0.82f)), radius = x(0.07f)), c, style = stroke)
         }
         SafariIcon.ChevronRight -> {
-            val path = Path().apply {
-                moveTo(x(0.38f), y(0.24f))
-                lineTo(x(0.64f), y(0.50f))
-                lineTo(x(0.38f), y(0.76f))
-            }
-            drawPath(path, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.38f, 0.24f), p(0.64f, 0.50f), p(0.38f, 0.76f)), radius = x(0.06f)), c, style = stroke)
         }
         SafariIcon.ChevronUp -> {
-            val path = Path().apply {
-                moveTo(x(0.24f), y(0.62f))
-                lineTo(x(0.50f), y(0.36f))
-                lineTo(x(0.76f), y(0.62f))
-            }
-            drawPath(path, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.24f, 0.62f), p(0.50f, 0.36f), p(0.76f, 0.62f)), radius = x(0.06f)), c, style = stroke)
         }
         SafariIcon.ChevronDown -> {
-            val path = Path().apply {
-                moveTo(x(0.24f), y(0.38f))
-                lineTo(x(0.50f), y(0.64f))
-                lineTo(x(0.76f), y(0.38f))
-            }
-            drawPath(path, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.24f, 0.38f), p(0.50f, 0.64f), p(0.76f, 0.38f)), radius = x(0.06f)), c, style = stroke)
         }
         SafariIcon.Share, SafariIcon.ShareArrowBox -> {
-            val box = Path().apply {
-                moveTo(x(0.35f), y(0.38f))
-                lineTo(x(0.20f), y(0.38f))
-                lineTo(x(0.20f), y(0.86f))
-                lineTo(x(0.80f), y(0.86f))
-                lineTo(x(0.80f), y(0.38f))
-                lineTo(x(0.65f), y(0.38f))
-            }
+            val box = roundedPath(listOf(p(0.35f, 0.38f), p(0.20f, 0.38f), p(0.20f, 0.86f), p(0.80f, 0.86f), p(0.80f, 0.38f), p(0.65f, 0.38f)), radius = x(0.11f))
             drawPath(box, c, style = stroke)
             drawLine(c, p(0.50f, 0.14f), p(0.50f, 0.60f), strokeWidth = sw, cap = StrokeCap.Round)
-            val arrow = Path().apply {
-                moveTo(x(0.35f), y(0.29f))
-                lineTo(x(0.50f), y(0.14f))
-                lineTo(x(0.65f), y(0.29f))
-            }
+            val arrow = roundedPath(listOf(p(0.35f, 0.29f), p(0.50f, 0.14f), p(0.65f, 0.29f)), radius = x(0.06f))
             drawPath(arrow, c, style = stroke)
         }
         SafariIcon.Book -> {
             val left = Path().apply {
-                moveTo(x(0.50f), y(0.26f))
-                cubicTo(x(0.36f), y(0.18f), x(0.20f), y(0.18f), x(0.12f), y(0.22f))
-                lineTo(x(0.12f), y(0.78f))
-                cubicTo(x(0.20f), y(0.74f), x(0.36f), y(0.74f), x(0.50f), y(0.82f))
+                moveTo(x(0.500f), y(0.260f))
+                cubicTo(x(0.360f), y(0.180f), x(0.220f), y(0.180f), x(0.160f), y(0.200f))
+                quadraticTo(x(0.120f), y(0.215f), x(0.120f), y(0.260f))
+                lineTo(x(0.120f), y(0.740f))
+                quadraticTo(x(0.120f), y(0.793f), x(0.170f), y(0.770f))
+                cubicTo(x(0.240f), y(0.740f), x(0.380f), y(0.750f), x(0.500f), y(0.820f))
                 close()
             }
             val right = Path().apply {
-                moveTo(x(0.50f), y(0.26f))
-                cubicTo(x(0.64f), y(0.18f), x(0.80f), y(0.18f), x(0.88f), y(0.22f))
-                lineTo(x(0.88f), y(0.78f))
-                cubicTo(x(0.80f), y(0.74f), x(0.64f), y(0.74f), x(0.50f), y(0.82f))
+                moveTo(x(0.500f), y(0.260f))
+                cubicTo(x(0.640f), y(0.180f), x(0.780f), y(0.180f), x(0.840f), y(0.200f))
+                quadraticTo(x(0.880f), y(0.215f), x(0.880f), y(0.260f))
+                lineTo(x(0.880f), y(0.740f))
+                quadraticTo(x(0.880f), y(0.793f), x(0.830f), y(0.770f))
+                cubicTo(x(0.760f), y(0.740f), x(0.620f), y(0.750f), x(0.500f), y(0.820f))
                 close()
             }
             drawPath(left, c, style = stroke)
@@ -263,11 +270,7 @@ private fun DrawScope.drawGlyph(
             // As in Safari: the ring runs from three o'clock round to the top and on into the chevron's point
             drawArc(c, startAngle = 0f, sweepAngle = 270f, useCenter = false, topLeft = p(0.14f, 0.19f), size = Size(x(0.72f), y(0.72f)), style = stroke)
             drawLine(c, p(0.50f, 0.19f), p(0.68f, 0.19f), strokeWidth = sw, cap = StrokeCap.Round)
-            drawPath(Path().apply {
-                moveTo(x(0.47f), y(0.015f))
-                lineTo(x(0.68f), y(0.19f))
-                lineTo(x(0.47f), y(0.375f))
-            }, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.47f, 0.015f), p(0.68f, 0.19f), p(0.47f, 0.375f)), radius = x(0.06f)), c, style = stroke)
         }
         SafariIcon.Stop -> {
             drawLine(c, p(0.28f, 0.28f), p(0.72f, 0.72f), strokeWidth = sw, cap = StrokeCap.Round)
@@ -304,13 +307,7 @@ private fun DrawScope.drawGlyph(
             drawPath(shackle, c, style = stroke)
         }
         SafariIcon.Shield, SafariIcon.LockShield -> {
-            val shield = Path().apply {
-                moveTo(x(0.50f), y(0.12f))
-                lineTo(x(0.82f), y(0.24f))
-                cubicTo(x(0.82f), y(0.56f), x(0.68f), y(0.76f), x(0.50f), y(0.88f))
-                cubicTo(x(0.32f), y(0.76f), x(0.18f), y(0.56f), x(0.18f), y(0.24f))
-                close()
-            }
+            val shield = shieldPath(s)
             drawPath(shield, c, style = stroke)
             if (icon == SafariIcon.LockShield) {
                 drawLine(c, p(0.38f, 0.50f), p(0.47f, 0.59f), strokeWidth = sw, cap = StrokeCap.Round)
@@ -318,13 +315,7 @@ private fun DrawScope.drawGlyph(
             }
         }
         SafariIcon.ShieldFilled -> {
-            val shield = Path().apply {
-                moveTo(x(0.50f), y(0.12f))
-                lineTo(x(0.82f), y(0.24f))
-                cubicTo(x(0.82f), y(0.56f), x(0.68f), y(0.76f), x(0.50f), y(0.88f))
-                cubicTo(x(0.32f), y(0.76f), x(0.18f), y(0.56f), x(0.18f), y(0.24f))
-                close()
-            }
+            val shield = shieldPath(s)
             drawPath(shield, c)
         }
         SafariIcon.PageMenu, SafariIcon.Sidebar -> {
@@ -368,19 +359,14 @@ private fun DrawScope.drawGlyph(
             drawRoundRect(c, p(0.16f, 0.16f), Size(x(0.26f), y(0.26f)), CornerRadius(x(0.04f)), style = st)
             drawRoundRect(c, p(0.58f, 0.16f), Size(x(0.26f), y(0.26f)), CornerRadius(x(0.04f)), style = st)
             drawRoundRect(c, p(0.16f, 0.58f), Size(x(0.26f), y(0.26f)), CornerRadius(x(0.04f)), style = st)
-            drawRect(c, p(0.58f, 0.58f), Size(x(0.10f), y(0.10f)))
-            drawRect(c, p(0.74f, 0.74f), Size(x(0.10f), y(0.10f)))
-            drawRect(c, p(0.74f, 0.58f), Size(x(0.10f), y(0.08f)))
+            drawRoundRect(c, p(0.58f, 0.58f), Size(x(0.10f), y(0.10f)), CornerRadius(x(0.03f)))
+            drawRoundRect(c, p(0.74f, 0.74f), Size(x(0.10f), y(0.10f)), CornerRadius(x(0.03f)))
+            drawRoundRect(c, p(0.74f, 0.58f), Size(x(0.10f), y(0.08f)), CornerRadius(x(0.03f)))
         }
         SafariIcon.Trash -> {
             drawLine(c, p(0.18f, 0.28f), p(0.82f, 0.28f), strokeWidth = sw, cap = StrokeCap.Round)
             drawRoundRect(c, p(0.38f, 0.16f), Size(x(0.24f), y(0.12f)), CornerRadius(x(0.04f)), style = stroke)
-            val body = Path().apply {
-                moveTo(x(0.26f), y(0.28f))
-                lineTo(x(0.30f), y(0.84f))
-                lineTo(x(0.70f), y(0.84f))
-                lineTo(x(0.74f), y(0.28f))
-            }
+            val body = roundedPath(listOf(p(0.26f, 0.28f), p(0.30f, 0.84f), p(0.70f, 0.84f), p(0.74f, 0.28f)), radius = x(0.09f))
             drawPath(body, c, style = stroke)
             drawLine(c, p(0.43f, 0.42f), p(0.43f, 0.70f), strokeWidth = sw * 0.8f, cap = StrokeCap.Round)
             drawLine(c, p(0.57f, 0.42f), p(0.57f, 0.70f), strokeWidth = sw * 0.8f, cap = StrokeCap.Round)
@@ -399,16 +385,16 @@ private fun DrawScope.drawGlyph(
             drawPath(back, c, style = stroke)
         }
         SafariIcon.Star, SafariIcon.StarFilled -> {
-            val star = Path().apply {
+            val corners = buildList {
                 for (i in 0 until 10) {
                     val angle = -PI / 2.0 + i * PI / 5.0
                     val r = if (i % 2 == 0) 0.38f else 0.16f
                     val px = x(0.50f + (cos(angle) * r).toFloat())
                     val py = y(0.52f + (sin(angle) * r).toFloat())
-                    if (i == 0) moveTo(px, py) else lineTo(px, py)
+                    add(Offset(px, py))
                 }
-                close()
             }
+            val star = roundedPath(corners, radius = x(0.045f), closed = true)
             if (icon == SafariIcon.StarFilled) drawPath(star, c) else drawPath(star, c, style = stroke)
         }
         SafariIcon.Glasses -> {
@@ -441,11 +427,7 @@ private fun DrawScope.drawGlyph(
         SafariIcon.Download -> {
             drawCircle(c, radius = x(0.40f), center = p(0.50f, 0.50f), style = stroke)
             drawLine(c, p(0.50f, 0.28f), p(0.50f, 0.66f), strokeWidth = sw, cap = StrokeCap.Round)
-            val arr = Path().apply {
-                moveTo(x(0.35f), y(0.53f))
-                lineTo(x(0.50f), y(0.68f))
-                lineTo(x(0.65f), y(0.53f))
-            }
+            val arr = roundedPath(listOf(p(0.35f, 0.53f), p(0.50f, 0.68f), p(0.65f, 0.53f)), radius = x(0.06f))
             drawPath(arr, c, style = stroke)
         }
         SafariIcon.Clock, SafariIcon.History -> {
@@ -454,16 +436,7 @@ private fun DrawScope.drawGlyph(
             drawLine(c, p(0.50f, 0.52f), p(0.66f, 0.60f), strokeWidth = sw, cap = StrokeCap.Round)
         }
         SafariIcon.Folder -> {
-            val f = Path().apply {
-                moveTo(x(0.14f), y(0.28f))
-                lineTo(x(0.40f), y(0.28f))
-                lineTo(x(0.48f), y(0.38f))
-                lineTo(x(0.86f), y(0.38f))
-                lineTo(x(0.86f), y(0.78f))
-                lineTo(x(0.14f), y(0.78f))
-                close()
-            }
-            drawPath(f, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.14f, 0.28f), p(0.40f, 0.28f), p(0.48f, 0.38f), p(0.86f, 0.38f), p(0.86f, 0.78f), p(0.14f, 0.78f)), radius = x(0.09f), closed = true), c, style = stroke)
         }
         SafariIcon.Pin -> {
             rotate(38f, pivot = p(0.5f, 0.5f)) {
@@ -475,12 +448,7 @@ private fun DrawScope.drawGlyph(
             }
         }
         SafariIcon.Check -> {
-            val path = Path().apply {
-                moveTo(x(0.20f), y(0.53f))
-                lineTo(x(0.42f), y(0.74f))
-                lineTo(x(0.82f), y(0.28f))
-            }
-            drawPath(path, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.20f, 0.53f), p(0.42f, 0.74f), p(0.82f, 0.28f)), radius = x(0.06f)), c, style = stroke)
         }
         SafariIcon.EllipsisCircle -> {
             drawCircle(c, radius = x(0.39f), center = p(0.50f, 0.50f), style = stroke)
@@ -493,11 +461,7 @@ private fun DrawScope.drawGlyph(
             drawLine(c, p(0.34f, 0.18f), p(0.34f, 0.30f), strokeWidth = sw, cap = StrokeCap.Round)
             drawArc(c, 0f, 100f, false, p(0.18f, 0.18f), Size(x(0.32f), y(0.46f)), style = stroke)
             drawLine(c, p(0.22f, 0.34f), p(0.48f, 0.62f), strokeWidth = sw * 0.9f, cap = StrokeCap.Round)
-            val a = Path().apply {
-                moveTo(x(0.54f), y(0.82f))
-                lineTo(x(0.70f), y(0.44f))
-                lineTo(x(0.86f), y(0.82f))
-            }
+            val a = roundedPath(listOf(p(0.54f, 0.82f), p(0.70f, 0.43f), p(0.86f, 0.82f)), radius = x(0.06f))
             drawPath(a, c, style = stroke)
             drawLine(c, p(0.60f, 0.69f), p(0.80f, 0.69f), strokeWidth = sw * 0.9f, cap = StrokeCap.Round)
         }
@@ -522,11 +486,15 @@ private fun DrawScope.drawGlyph(
         }
         SafariIcon.Eraser, SafariIcon.Sparkles -> {
             val star = Path().apply {
-                moveTo(x(0.50f), y(0.14f))
-                quadraticTo(x(0.53f), y(0.47f), x(0.86f), y(0.50f))
-                quadraticTo(x(0.53f), y(0.53f), x(0.50f), y(0.86f))
-                quadraticTo(x(0.47f), y(0.53f), x(0.14f), y(0.50f))
-                quadraticTo(x(0.47f), y(0.47f), x(0.50f), y(0.14f))
+                moveTo(x(0.516f), y(0.170f))
+                quadraticTo(x(0.545f), y(0.455f), x(0.830f), y(0.484f))
+                quadraticTo(x(0.875f), y(0.500f), x(0.830f), y(0.516f))
+                quadraticTo(x(0.545f), y(0.545f), x(0.516f), y(0.830f))
+                quadraticTo(x(0.500f), y(0.875f), x(0.484f), y(0.830f))
+                quadraticTo(x(0.455f), y(0.545f), x(0.170f), y(0.516f))
+                quadraticTo(x(0.125f), y(0.500f), x(0.170f), y(0.484f))
+                quadraticTo(x(0.455f), y(0.455f), x(0.484f), y(0.170f))
+                quadraticTo(x(0.500f), y(0.125f), x(0.516f), y(0.170f))
                 close()
             }
             drawPath(star, c, style = stroke)
@@ -534,11 +502,7 @@ private fun DrawScope.drawGlyph(
         }
         SafariIcon.ExternalLink, SafariIcon.ArrowUpRight -> {
             drawLine(c, p(0.28f, 0.72f), p(0.74f, 0.26f), strokeWidth = sw, cap = StrokeCap.Round)
-            val corner = Path().apply {
-                moveTo(x(0.42f), y(0.26f))
-                lineTo(x(0.74f), y(0.26f))
-                lineTo(x(0.74f), y(0.58f))
-            }
+            val corner = roundedPath(listOf(p(0.42f, 0.26f), p(0.74f, 0.26f), p(0.74f, 0.58f)), radius = x(0.07f))
             drawPath(corner, c, style = stroke)
         }
         SafariIcon.HomeAdd -> {
@@ -555,13 +519,15 @@ private fun DrawScope.drawGlyph(
         }
         SafariIcon.PrivateMask -> {
             val mask = Path().apply {
-                moveTo(x(0.18f), y(0.38f))
-                cubicTo(x(0.32f), y(0.28f), x(0.68f), y(0.28f), x(0.82f), y(0.38f))
-                lineTo(x(0.82f), y(0.60f))
-                cubicTo(x(0.78f), y(0.72f), x(0.62f), y(0.74f), x(0.54f), y(0.62f))
-                lineTo(x(0.50f), y(0.56f))
-                lineTo(x(0.46f), y(0.62f))
-                cubicTo(x(0.38f), y(0.74f), x(0.22f), y(0.72f), x(0.18f), y(0.60f))
+                moveTo(x(0.240f), y(0.347f))
+                cubicTo(x(0.400f), y(0.290f), x(0.600f), y(0.290f), x(0.760f), y(0.347f))
+                quadraticTo(x(0.820f), y(0.370f), x(0.820f), y(0.430f))
+                lineTo(x(0.820f), y(0.570f))
+                cubicTo(x(0.810f), y(0.710f), x(0.620f), y(0.750f), x(0.535f), y(0.615f))
+                quadraticTo(x(0.500f), y(0.565f), x(0.465f), y(0.615f))
+                cubicTo(x(0.380f), y(0.750f), x(0.190f), y(0.710f), x(0.180f), y(0.570f))
+                lineTo(x(0.180f), y(0.430f))
+                quadraticTo(x(0.180f), y(0.370f), x(0.240f), y(0.347f))
                 close()
             }
             drawPath(mask, c, style = stroke)
@@ -576,27 +542,21 @@ private fun DrawScope.drawGlyph(
             drawPath(Path().apply { moveTo(x(0.66f), y(0.84f)); lineTo(x(0.78f), y(0.84f)); quadraticTo(x(0.84f), y(0.84f), x(0.84f), y(0.78f)); lineTo(x(0.84f), y(0.66f)) }, c, style = corner)
             drawLine(c, p(0.36f, 0.36f), p(0.36f, 0.44f), strokeWidth = sw, cap = StrokeCap.Round)
             drawLine(c, p(0.64f, 0.36f), p(0.64f, 0.44f), strokeWidth = sw, cap = StrokeCap.Round)
-            drawPath(Path().apply { moveTo(x(0.50f), y(0.36f)); lineTo(x(0.50f), y(0.55f)); lineTo(x(0.45f), y(0.55f)) }, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.50f, 0.36f), p(0.50f, 0.55f), p(0.45f, 0.55f)), radius = x(0.05f)), c, style = stroke)
             drawArc(c, 20f, 140f, false, p(0.33f, 0.48f), Size(x(0.34f), y(0.22f)), style = stroke)
         }
         SafariIcon.Warning -> {
-            val tri = Path().apply {
-                moveTo(x(0.50f), y(0.16f))
-                lineTo(x(0.86f), y(0.80f))
-                lineTo(x(0.14f), y(0.80f))
-                close()
-            }
-            drawPath(tri, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.50f, 0.14f), p(0.88f, 0.82f), p(0.12f, 0.82f)), radius = x(0.11f), closed = true), c, style = stroke)
             drawLine(c, p(0.50f, 0.40f), p(0.50f, 0.60f), strokeWidth = sw, cap = StrokeCap.Round)
             drawCircle(c, radius = x(0.035f), center = p(0.50f, 0.70f))
         }
         SafariIcon.CheckCircle -> {
             drawCircle(c, radius = x(0.38f), center = p(0.5f, 0.5f), style = stroke)
-            drawPath(Path().apply { moveTo(x(0.33f), y(0.51f)); lineTo(x(0.45f), y(0.63f)); lineTo(x(0.68f), y(0.38f)) }, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.33f, 0.51f), p(0.45f, 0.63f), p(0.68f, 0.38f)), radius = x(0.05f)), c, style = stroke)
         }
         SafariIcon.ArrowRight -> {
             drawLine(c, p(0.16f, 0.50f), p(0.82f, 0.50f), strokeWidth = sw, cap = StrokeCap.Round)
-            drawPath(Path().apply { moveTo(x(0.58f), y(0.26f)); lineTo(x(0.83f), y(0.50f)); lineTo(x(0.58f), y(0.74f)) }, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.58f, 0.26f), p(0.83f, 0.50f), p(0.58f, 0.74f)), radius = x(0.06f)), c, style = stroke)
         }
         SafariIcon.Camera -> {
             drawRoundRect(c, topLeft = p(0.14f, 0.14f), size = Size(x(0.72f), y(0.72f)), cornerRadius = CornerRadius(x(0.22f)), style = stroke)
@@ -613,20 +573,12 @@ private fun DrawScope.drawGlyph(
         }
         SafariIcon.Sort -> {
             drawLine(c, p(0.32f, 0.22f), p(0.32f, 0.78f), strokeWidth = sw, cap = StrokeCap.Round)
-            drawPath(Path().apply { moveTo(x(0.20f), y(0.34f)); lineTo(x(0.32f), y(0.22f)); lineTo(x(0.44f), y(0.34f)) }, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.20f, 0.34f), p(0.32f, 0.22f), p(0.44f, 0.34f)), radius = x(0.05f)), c, style = stroke)
             drawLine(c, p(0.68f, 0.22f), p(0.68f, 0.78f), strokeWidth = sw, cap = StrokeCap.Round)
-            drawPath(Path().apply { moveTo(x(0.56f), y(0.66f)); lineTo(x(0.68f), y(0.78f)); lineTo(x(0.80f), y(0.66f)) }, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.56f, 0.66f), p(0.68f, 0.78f), p(0.80f, 0.66f)), radius = x(0.05f)), c, style = stroke)
         }
         SafariIcon.Edit -> {
-            val p1 = Path().apply {
-                moveTo(x(0.22f), y(0.78f))
-                lineTo(x(0.28f), y(0.56f))
-                lineTo(x(0.68f), y(0.16f))
-                lineTo(x(0.84f), y(0.32f))
-                lineTo(x(0.44f), y(0.72f))
-                close()
-            }
-            drawPath(p1, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.22f, 0.78f), p(0.28f, 0.56f), p(0.68f, 0.16f), p(0.84f, 0.32f), p(0.44f, 0.72f)), radius = x(0.06f), closed = true), c, style = stroke)
         }
         SafariIcon.Palette -> {
             drawCircle(c, radius = x(0.38f), center = p(0.50f, 0.50f), style = stroke)
@@ -641,9 +593,11 @@ private fun DrawScope.drawGlyph(
         }
         SafariIcon.Eye -> {
             val eye = Path().apply {
-                moveTo(x(0.12f), y(0.50f))
-                quadraticTo(x(0.50f), y(0.16f), x(0.88f), y(0.50f))
-                quadraticTo(x(0.50f), y(0.84f), x(0.12f), y(0.50f))
+                moveTo(x(0.132f), y(0.480f))
+                quadraticTo(x(0.500f), y(0.150f), x(0.868f), y(0.480f))
+                quadraticTo(x(0.890f), y(0.500f), x(0.868f), y(0.520f))
+                quadraticTo(x(0.500f), y(0.850f), x(0.132f), y(0.520f))
+                quadraticTo(x(0.110f), y(0.500f), x(0.132f), y(0.480f))
                 close()
             }
             drawPath(eye, c, style = stroke)
@@ -651,37 +605,25 @@ private fun DrawScope.drawGlyph(
         }
         SafariIcon.EyeSlash -> {
             val eye = Path().apply {
-                moveTo(x(0.12f), y(0.50f))
-                quadraticTo(x(0.50f), y(0.16f), x(0.88f), y(0.50f))
-                quadraticTo(x(0.50f), y(0.84f), x(0.12f), y(0.50f))
+                moveTo(x(0.132f), y(0.480f))
+                quadraticTo(x(0.500f), y(0.150f), x(0.868f), y(0.480f))
+                quadraticTo(x(0.890f), y(0.500f), x(0.868f), y(0.520f))
+                quadraticTo(x(0.500f), y(0.850f), x(0.132f), y(0.520f))
+                quadraticTo(x(0.110f), y(0.500f), x(0.132f), y(0.480f))
                 close()
             }
             drawPath(eye, c, style = stroke)
             drawLine(c, p(0.20f, 0.20f), p(0.80f, 0.80f), strokeWidth = sw, cap = StrokeCap.Round)
         }
         SafariIcon.Play -> {
-            val tri = Path().apply {
-                moveTo(x(0.28f), y(0.18f))
-                lineTo(x(0.82f), y(0.50f))
-                lineTo(x(0.28f), y(0.82f))
-                close()
-            }
-            drawPath(tri, c)
+            drawPath(roundedPath(listOf(p(0.27f, 0.15f), p(0.85f, 0.50f), p(0.27f, 0.85f)), radius = x(0.1f), closed = true), c)
         }
         SafariIcon.Pause -> {
-            drawRoundRect(c, p(0.26f, 0.20f), Size(x(0.18f), y(0.60f)), CornerRadius(x(0.05f)))
-            drawRoundRect(c, p(0.56f, 0.20f), Size(x(0.18f), y(0.60f)), CornerRadius(x(0.05f)))
+            drawRoundRect(c, p(0.26f, 0.20f), Size(x(0.18f), y(0.60f)), CornerRadius(x(0.07f)))
+            drawRoundRect(c, p(0.56f, 0.20f), Size(x(0.18f), y(0.60f)), CornerRadius(x(0.07f)))
         }
         SafariIcon.AddBookmark -> {
-            val bm = Path().apply {
-                moveTo(x(0.26f), y(0.18f))
-                lineTo(x(0.74f), y(0.18f))
-                lineTo(x(0.74f), y(0.84f))
-                lineTo(x(0.50f), y(0.66f))
-                lineTo(x(0.26f), y(0.84f))
-                close()
-            }
-            drawPath(bm, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.26f, 0.16f), p(0.74f, 0.16f), p(0.74f, 0.86f), p(0.50f, 0.67f), p(0.26f, 0.86f)), radius = x(0.09f), closed = true), c, style = stroke)
         }
         SafariIcon.Info -> {
             drawCircle(c, radius = x(0.38f), center = p(0.50f, 0.50f), style = stroke)
@@ -725,12 +667,14 @@ private fun DrawScope.drawGlyph(
         }
         SafariIcon.MoonStars -> {
             val moon = Path().apply {
-                moveTo(x(0.58f), y(0.16f))
-                cubicTo(x(0.34f), y(0.16f), x(0.16f), y(0.34f), x(0.16f), y(0.56f))
-                cubicTo(x(0.16f), y(0.76f), x(0.33f), y(0.88f), x(0.54f), y(0.88f))
-                cubicTo(x(0.69f), y(0.88f), x(0.81f), y(0.79f), x(0.86f), y(0.66f))
-                cubicTo(x(0.62f), y(0.73f), x(0.42f), y(0.56f), x(0.48f), y(0.31f))
-                cubicTo(x(0.50f), y(0.24f), x(0.54f), y(0.19f), x(0.58f), y(0.16f))
+                moveTo(x(0.535f), y(0.162f))
+                cubicTo(x(0.320f), y(0.180f), x(0.160f), y(0.350f), x(0.160f), y(0.560f))
+                cubicTo(x(0.160f), y(0.760f), x(0.330f), y(0.880f), x(0.540f), y(0.880f))
+                cubicTo(x(0.680f), y(0.880f), x(0.790f), y(0.810f), x(0.845f), y(0.705f))
+                quadraticTo(x(0.875f), y(0.645f), x(0.810f), y(0.668f))
+                cubicTo(x(0.600f), y(0.720f), x(0.420f), y(0.550f), x(0.480f), y(0.310f))
+                cubicTo(x(0.500f), y(0.250f), x(0.530f), y(0.210f), x(0.565f), y(0.190f))
+                quadraticTo(x(0.620f), y(0.155f), x(0.535f), y(0.162f))
                 close()
             }
             drawPath(moon, c, style = stroke)
@@ -738,13 +682,7 @@ private fun DrawScope.drawGlyph(
             drawCircle(c, radius = x(0.03f), center = p(0.84f, 0.38f))
         }
         SafariIcon.ShieldBan -> {
-            val shield = Path().apply {
-                moveTo(x(0.50f), y(0.12f))
-                lineTo(x(0.82f), y(0.24f))
-                cubicTo(x(0.82f), y(0.56f), x(0.68f), y(0.76f), x(0.50f), y(0.88f))
-                cubicTo(x(0.32f), y(0.76f), x(0.18f), y(0.56f), x(0.18f), y(0.24f))
-                close()
-            }
+            val shield = shieldPath(s)
             drawPath(shield, c, style = stroke)
             drawCircle(c, radius = x(0.16f), center = p(0.50f, 0.49f), style = Stroke(sw * 0.9f))
             drawLine(c, p(0.39f, 0.60f), p(0.61f, 0.38f), strokeWidth = sw * 0.9f, cap = StrokeCap.Round)
@@ -772,32 +710,24 @@ private fun DrawScope.drawGlyph(
         SafariIcon.ArrowDownLeftCircle -> {
             drawCircle(c, radius = x(0.40f), center = p(0.50f, 0.50f), style = Stroke(sw * 0.85f))
             drawLine(c, p(0.64f, 0.36f), p(0.38f, 0.62f), strokeWidth = sw * 0.9f, cap = StrokeCap.Round)
-            val head = Path().apply {
-                moveTo(x(0.38f), y(0.46f))
-                lineTo(x(0.38f), y(0.62f))
-                lineTo(x(0.54f), y(0.62f))
-            }
+            val head = roundedPath(listOf(p(0.38f, 0.46f), p(0.38f, 0.62f), p(0.54f, 0.62f)), radius = x(0.05f))
             drawPath(head, c, style = Stroke(sw * 0.9f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         SafariIcon.BookmarkRibbon -> {
-            val bm = Path().apply {
-                moveTo(x(0.28f), y(0.16f))
-                lineTo(x(0.72f), y(0.16f))
-                lineTo(x(0.72f), y(0.84f))
-                lineTo(x(0.50f), y(0.68f))
-                lineTo(x(0.28f), y(0.84f))
-                close()
-            }
-            drawPath(bm, c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.28f, 0.15f), p(0.72f, 0.15f), p(0.72f, 0.86f), p(0.50f, 0.69f), p(0.28f, 0.86f)), radius = x(0.09f), closed = true), c, style = stroke)
         }
         SafariIcon.Bell -> {
             val bell = Path().apply {
-                moveTo(x(0.50f), y(0.16f))
-                cubicTo(x(0.32f), y(0.16f), x(0.26f), y(0.34f), x(0.26f), y(0.54f))
-                lineTo(x(0.18f), y(0.70f))
-                lineTo(x(0.82f), y(0.70f))
-                lineTo(x(0.74f), y(0.54f))
-                cubicTo(x(0.74f), y(0.34f), x(0.68f), y(0.16f), x(0.50f), y(0.16f))
+                moveTo(x(0.500f), y(0.160f))
+                cubicTo(x(0.320f), y(0.160f), x(0.260f), y(0.340f), x(0.260f), y(0.520f))
+                quadraticTo(x(0.260f), y(0.580f), x(0.230f), y(0.620f))
+                lineTo(x(0.205f), y(0.655f))
+                quadraticTo(x(0.175f), y(0.700f), x(0.230f), y(0.700f))
+                lineTo(x(0.770f), y(0.700f))
+                quadraticTo(x(0.825f), y(0.700f), x(0.795f), y(0.655f))
+                lineTo(x(0.770f), y(0.620f))
+                quadraticTo(x(0.740f), y(0.580f), x(0.740f), y(0.520f))
+                cubicTo(x(0.740f), y(0.340f), x(0.680f), y(0.160f), x(0.500f), y(0.160f))
                 close()
             }
             drawPath(bell, c, style = stroke)
@@ -805,14 +735,19 @@ private fun DrawScope.drawGlyph(
         }
         SafariIcon.Puzzle -> {
             val pz = Path().apply {
-                moveTo(x(0.22f), y(0.32f))
-                lineTo(x(0.42f), y(0.32f))
-                cubicTo(x(0.42f), y(0.16f), x(0.58f), y(0.16f), x(0.58f), y(0.32f))
-                lineTo(x(0.72f), y(0.32f))
-                lineTo(x(0.72f), y(0.46f))
-                cubicTo(x(0.86f), y(0.46f), x(0.86f), y(0.62f), x(0.72f), y(0.62f))
-                lineTo(x(0.72f), y(0.80f))
-                lineTo(x(0.22f), y(0.80f))
+                moveTo(x(0.300f), y(0.320f))
+                lineTo(x(0.420f), y(0.320f))
+                cubicTo(x(0.420f), y(0.160f), x(0.580f), y(0.160f), x(0.580f), y(0.320f))
+                lineTo(x(0.640f), y(0.320f))
+                quadraticTo(x(0.720f), y(0.320f), x(0.720f), y(0.400f))
+                lineTo(x(0.720f), y(0.460f))
+                cubicTo(x(0.860f), y(0.460f), x(0.860f), y(0.620f), x(0.720f), y(0.620f))
+                lineTo(x(0.720f), y(0.720f))
+                quadraticTo(x(0.720f), y(0.800f), x(0.640f), y(0.800f))
+                lineTo(x(0.300f), y(0.800f))
+                quadraticTo(x(0.220f), y(0.800f), x(0.220f), y(0.720f))
+                lineTo(x(0.220f), y(0.400f))
+                quadraticTo(x(0.220f), y(0.320f), x(0.300f), y(0.320f))
                 close()
             }
             drawPath(pz, c, style = stroke)

@@ -1,5 +1,14 @@
 # Change log
 
+## Unreleased
+
+**Android TV**
+- Safari installs on Android TV and Google TV, with its own banner on the home screen
+- A pointer driven by the remote works pages, toolbar, menus and video
+
+**Keyboard and mouse**
+- Desktop Safari's shortcuts, right-click menus, middle-click and Ctrl with the wheel to zoom
+
 ## 0.20.0
 
 **Background play**

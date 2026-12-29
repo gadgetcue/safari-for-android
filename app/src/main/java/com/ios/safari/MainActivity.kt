@@ -43,6 +43,8 @@ class MainActivity : FragmentActivity() {
     private lateinit var controller: SafariController
     private val toastMessage = mutableStateOf<String?>(null)
 
+    private lateinit var input: com.ios.safari.input.BrowserInput
+
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val video = VideoHost(
         activity = this,
@@ -110,7 +112,22 @@ class MainActivity : FragmentActivity() {
         permissionLauncher.launch(permissions.toTypedArray())
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        input.onKey(event) || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean =
+        input.onGenericMotion(event) || super.dispatchGenericMotionEvent(event)
+
+    /** The list Android shows for ⌘ and / on a keyboard. */
+    override fun onProvideKeyboardShortcuts(
+        data: MutableList<android.view.KeyboardShortcutGroup>, menu: android.view.Menu?, deviceId: Int
+    ) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        data.add(com.ios.safari.input.ShortcutList.group())
+    }
+
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (input.onTouch(event)) return true
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
             com.ios.safari.ui.components.LastTouch.at = androidx.compose.ui.geometry.Offset(event.rawX, event.rawY)
         }
@@ -137,6 +154,8 @@ class MainActivity : FragmentActivity() {
             onSystemShare = { title, url -> shareExternally(title, url) },
             onToast = { msg -> toastMessage.value = msg }
         )
+
+        input = com.ios.safari.input.BrowserInput(this, controller, video)
 
         // The same intent is handed back when Android rebuilds the app, which opened the link again
         val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0

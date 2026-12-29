@@ -68,6 +68,12 @@ SHA-256: `d4a65beb0822f593c7aa320cecc5269d887cfdbb9d20e84bd804dbfc2a28a701`
 - Downloads over several connections, with pause and resume, speed, time left and Copy Link
 - Licensed (DRM) video and music playback through Android's Widevine
 
+### Android TV, keyboard and mouse
+- Installs on Android TV and Google TV and appears on the home screen with its own banner
+- The remote drives a pointer: OK clicks, holding OK is a long press, and pushing past the top or bottom edge scrolls. Menu swaps the pointer for a focus highlight
+- With a video full screen, OK plays and pauses and left and right skip 10 seconds
+- Desktop shortcuts (Ctrl or ⌘ with T, W, L, R, F, Tab and more), right-click menus, middle-click to open a link behind, and Ctrl with the wheel to zoom
+
 ### Widgets and backup
 - Liquid Glass Home Screen widgets for Search, Favorites, Reading List and the Privacy Report
 - Back up everything to one file, with an optional password, and restore it on this or another phone

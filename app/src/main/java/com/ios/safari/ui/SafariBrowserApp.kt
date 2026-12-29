@@ -1430,6 +1430,8 @@ private fun SafariContextMenuOverlay(
     val colors = SafariTheme.colors
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     val source = remember(target) { com.ios.safari.ui.components.LastTouch.spot(density) }
+    // Keeps the page behind recorded until the cards have gone back: without it the glass turns black
+    com.ios.safari.ui.components.CountAsOpenMenu()
     Box(
         modifier = Modifier
             .fillMaxSize()

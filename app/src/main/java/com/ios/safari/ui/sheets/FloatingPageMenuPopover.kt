@@ -337,6 +337,8 @@ fun FloatingPageMenuPopover(
         val drop = com.ios.safari.ui.components.rememberDrop(visible)
         val gone by remember { derivedStateOf { drop.value <= 0.004f } }
         if (visible || !gone) {
+            // The page stays recorded while the menu closes, or its glass turns black
+            com.ios.safari.ui.components.CountAsOpenMenu()
             var origin by remember { mutableStateOf(Offset.Zero) }
             var room by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             Box(
@@ -405,6 +407,7 @@ fun FloatingPageMenuPopover(
     val closing by androidx.compose.runtime.rememberUpdatedState(!visible)
 
     if (visible || shown) {
+        com.ios.safari.ui.components.CountAsOpenMenu()
         val density = androidx.compose.ui.platform.LocalDensity.current.density
         var panel by remember { mutableStateOf(Rect.Zero) }
         var containerX by remember { mutableFloatStateOf(0f) }

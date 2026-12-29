@@ -98,7 +98,7 @@ fun glassOptics(
         setFloatUniform("size", width, height)
         setFloatUniform("radius", cornerRadius.coerceIn(0f, short / 2f))
         setFloatUniform("bezel", minOf(20f * density, short * 0.36f).coerceAtLeast(0.5f))
-        setFloatUniform("pull", short / 2f * minOf(1.3f, 120f * density / short))
+        setFloatUniform("pull", short / 2f * minOf(1.3f, 120f * density / short) * if (sidesOnly) 0.7f else 1f)
         setFloatUniform("split", 0.22f)
         setFloatUniform("rimWidth", 1.1f)
         setFloatUniform("rim", 0.55f * shine)

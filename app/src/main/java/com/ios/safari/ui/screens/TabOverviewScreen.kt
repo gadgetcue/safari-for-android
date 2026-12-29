@@ -330,6 +330,9 @@ fun TabOverviewScreen(
         }
 
         val chrome = com.ios.safari.ui.components.rememberBackdrop(glassBlur, true)
+        val barsArrive = Modifier.graphicsLayer {
+            alpha = if (zoomTab == null) 1f else 1f - com.ios.safari.ui.components.MenuMorph.smooth(0.1f, 0.7f, zoom.value)
+        }
         val privatePage = pager.currentPage == 0
         val bg = if (privatePage) Color(0xFF141418) else if (colors.isDark) Color(0xFF1A1C21) else colors.groupedBackground
         val onPage = if (privatePage) Color.White else colors.label
@@ -471,6 +474,7 @@ fun TabOverviewScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
+                    .then(barsArrive)
                     // Solid behind the clock and status icons, so cards don't crowd them
                     .background(Brush.verticalGradient(0f to bg, 0.4f to bg.copy(0.9f), 1f to Color.Transparent))
                     .statusBarsPadding()
@@ -631,6 +635,7 @@ fun TabOverviewScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .alpha(if (showSearchBar) 0f else 1f)
+                    .then(barsArrive)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, bg.copy(0.65f), bg.copy(0.92f))))
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -777,7 +782,7 @@ fun TabOverviewScreen(
                 if (isStart(raised)) {
                     Box(flying) { MiniStartPage(wallpaperId, isPrivateMode, favoritesTitle, startFavorites, startRecents, faviconsByHost) }
                 } else if (picture != null && !picture.isRecycled) {
-                    Image(picture.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = flying)
+                    Image(picture.asImageBitmap(), null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = flying)
                 } else {
                     Box(flying, contentAlignment = Alignment.Center) {
                         allTabs.firstOrNull { it.id == raised }?.let {
@@ -1030,7 +1035,8 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
                     .layout { measurable, constraints ->
                         val grow = frame.lensGrow.dp.toPx()
                         val w = (lensWidth + grow).roundToInt().coerceAtLeast(0)
-                        val h = (42.dp.toPx() + grow).roundToInt().coerceAtLeast(0)
+                        // Inset at rest, and no taller than the bar while held, as on iPhone
+                        val h = (36.dp.toPx() + 6.dp.toPx() * frame.up.coerceIn(0f, 1f)).roundToInt()
                         val placeable = measurable.measure(Constraints.fixed(w, h))
                         // Takes no more room than the bar, so it can stand proud of it
                         val tall = h.coerceAtMost(constraints.maxHeight)
@@ -1226,7 +1232,7 @@ private fun TabOverviewCard(
                 if (tab.isStartPage) {
                     startPage()
                 } else if (thumbnail != null && !thumbnail.isRecycled) {
-                    Image(bitmap = thumbnail.asImageBitmap(), contentDescription = tab.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    Image(bitmap = thumbnail.asImageBitmap(), contentDescription = tab.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                 } else {
                     Box(modifier = Modifier.fillMaxSize().background(colors.secondaryBackground), contentAlignment = Alignment.Center) {
                         SiteMonogramAvatar(title = tab.title, url = tab.url, size = 48.dp, favicon = favicon)

@@ -39,11 +39,14 @@ fun rubberBand(distance: Float, limit: Float): Float =
  * Only watches the pointer, so clicks and drags underneath keep working.
  */
 @Composable
-fun Modifier.liquidPress(enabled: Boolean = true, grow: Float = 1.07f): Modifier {
+fun Modifier.liquidPress(enabled: Boolean = true): Modifier {
     val scope = rememberCoroutineScope()
     val press = remember { Animatable(0f) }
     val pull = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     val limit = with(LocalDensity.current) { 14.dp.toPx() }
+    // Measured on iOS: a control gains about the same few points however big it is, so a round
+    // button swells by a third and a long bar hardly at all
+    val gain = with(LocalDensity.current) { 16.dp.toPx() }
     if (!enabled) return this
     return this
         .pointerInput(limit) {
@@ -61,9 +64,9 @@ fun Modifier.liquidPress(enabled: Boolean = true, grow: Float = 1.07f): Modifier
             }
         }
         .graphicsLayer {
-            val swell = 1f + (grow - 1f) * press.value
             val w = size.width.coerceAtLeast(1f)
             val h = size.height.coerceAtLeast(1f)
+            val swell = 1f + (gain / maxOf(w, h)).coerceAtMost(0.34f) * press.value
             val x = abs(pull.value.x) / w
             val y = abs(pull.value.y) / h
             scaleX = swell + x * 0.6f - y * 0.3f

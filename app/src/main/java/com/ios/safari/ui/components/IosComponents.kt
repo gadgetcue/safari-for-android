@@ -71,6 +71,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -291,7 +292,7 @@ fun LiquidGlassCircleButton(
         tintColor = tintColor,
         borderColor = borderColor,
         modifier = modifier
-            .liquidPress(enabled, grow = 1.12f)
+            .liquidPress(enabled)
             .size(size)
             .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick)
     ) {
@@ -305,21 +306,25 @@ fun LiquidGlassCircleButton(
 @Composable
 fun Modifier.iosBounceClick(
     enabled: Boolean = true,
-    scalePressed: Float = 0.93f,
+    // Only for a control that should give way; by default a small one swells, as glass does on iOS
+    scalePressed: Float? = null,
     onClick: () -> Unit
 ): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    // Rows of text only highlight, as on iOS. Small round controls also answer the finger with size.
+    var small by remember { mutableStateOf(false) }
+    var width by remember { mutableIntStateOf(0) }
+    val room = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.toPx() }
+    val held = scalePressed ?: (1f + (room / width.coerceAtLeast(1)).coerceAtMost(0.22f))
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) scalePressed else 1f,
+        targetValue = if (pressed && enabled) held else 1f,
         animationSpec = SafariMotion.bouncyPress,
         label = "iosBounce"
     )
-    // Rows of text only highlight, as on iOS. Small round controls still give under the finger.
-    var small by remember { mutableStateOf(false) }
     val limit = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.roundToPx() }
     return this
-        .onSizeChanged { small = it.width <= limit }
+        .onSizeChanged { small = it.width <= limit; width = it.width }
         .graphicsLayer {
             val shown = if (small) scale else 1f
             scaleX = shown

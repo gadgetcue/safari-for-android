@@ -9,6 +9,7 @@
 - The Start Page shows eight favorites to a row
 - The same liquid glass, sliding lens, touch response and address bar gestures as upright
 - Find on Page and Hide Distracting Items now show their bar in landscape
+- Tab group names that are not open are dimmer and fade out at the ends of the bar, upright and on its side
 
 ## 0.20.0
 

@@ -1,5 +1,25 @@
 # Change log
 
+## 0.20.0
+
+**Background play**
+- Video and music on websites and web apps keep playing when you leave Safari
+- Play, pause, back 10 and forward 10 in the notification, which also works with headset buttons
+- Unplugging headphones pauses; private tabs do not show their title
+
+**Tabs, menus and glass**
+- A tab you have scrolled down no longer shows as a blank card in the tab overview
+- The page menu closes into a drop that joins the address bar
+- Menu glass is clearer
+- Opening a tab from the overview no longer bounces at the end
+- Switches and sliders no longer show black glass; their lens, like the tab selector's, bends at the sides only
+- The current tab group is highlighted in light mode, the held selector fills its bar with a softer bend, and the round buttons no longer show a faint square behind them
+
+**Good to know**
+- Checked on a phone: YouTube in Safari and a Spotify web app kept playing after leaving
+- Not yet checked: playing with the screen off, the lock screen controls, the YouTube web app, and the tab, menu and glass changes above
+- The media notification has no artwork yet
+
 ## 0.19.1
 
 - The held tab selector stays inside its bar with a gentler bend

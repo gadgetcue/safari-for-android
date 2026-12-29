@@ -115,7 +115,7 @@ fun Modifier.popupGlass(colors: SafariColors, corner: Dp): Modifier {
         frosted -> colors.popupTint
         // Thinner than a frosted menu, so the slider has to move it further to be seen
         else -> colors.popupTint.copy(
-            alpha = (colors.popupTint.alpha * 0.7f + 0.35f * (colors.liquidGlassTint - 0.42f)).coerceIn(0.35f, 0.9f)
+            alpha = (colors.popupTint.alpha * 0.62f + 0.35f * (colors.liquidGlassTint - 0.42f)).coerceIn(0.35f, 0.9f)
         )
     }
     val screen = LocalBackdrop.current?.takeIf { blurs }

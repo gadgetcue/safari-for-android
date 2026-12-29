@@ -1,6 +1,10 @@
 package com.ios.safari.ui.components
 
+import android.graphics.RuntimeShader
 import android.os.Build
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -58,4 +62,24 @@ fun Modifier.lensGlass(source: LensSource, up: () -> Float, base: Color): Modifi
                 drawLayer(bent)
             }
         }
+}
+
+/**
+ * The lifted knob of a switch or slider: [behind] (the track) seen through glass that bends at its
+ * two ends. The knob's own fill is drawn over this by the caller. [base] is the surface around it.
+ */
+fun DrawScope.knobLens(
+    layer: GraphicsLayer, shader: RuntimeShader?, topLeft: Offset, knob: Size, lift: Float, base: Color,
+    behind: DrawScope.() -> Unit
+) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || shader == null) return
+    if (lift <= 0.05f || knob.minDimension <= 1f) return
+    layer.record(size = IntSize(knob.width.toInt().coerceAtLeast(1), knob.height.toInt().coerceAtLeast(1))) {
+        drawRect(base.copy(alpha = 1f))
+        translate(-topLeft.x, -topLeft.y) { behind() }
+    }
+    layer.renderEffect = glassOptics(knob.width, knob.height, knob.height / 2f, density, 1f, shader = shader, sidesOnly = true)
+        .asComposeRenderEffect()
+    layer.alpha = lift.coerceIn(0f, 1f)
+    translate(topLeft.x, topLeft.y) { drawLayer(layer) }
 }

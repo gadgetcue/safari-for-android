@@ -1,9 +1,6 @@
 package com.ios.safari.ui.components
 
 import androidx.compose.ui.unit.toSize
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
-import io.github.neoruaa.glasmio.ui.GlasmioSlider
-import io.github.neoruaa.glasmio.ui.GlasmioSwitch
 import com.ios.safari.engine.OnlineWallpapers
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.ClipOp
@@ -46,6 +43,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -253,7 +251,7 @@ fun LiquidGlassSurface(
         } else {
             Box(Modifier.matchParentSize().background(base.copy(alpha = if (chrome != null && tintColor == null) {
                 base.alpha.coerceIn(0.18f, 0.66f)
-            } else if (seeThrough) (base.alpha - 0.02f).coerceIn(0.45f, 0.95f) else if (bars && enableLiveBlur && LocalOverWebPage.current) {
+            } else if (seeThrough) (base.alpha - 0.2f).coerceIn(0.4f, 0.9f) else if (bars && enableLiveBlur && LocalOverWebPage.current) {
                 // Over a web page there is no blur, so the fill lets it show while keeping labels readable
                 (if (frosted) 0.9f else 0.8f) + 0.2f * (colors.liquidGlassTint - 0.42f)
             } else (base.alpha + 0.3f).coerceAtMost(0.96f))))
@@ -351,20 +349,6 @@ fun IosToggleSwitch(
     val scope = rememberCoroutineScope()
     val latestChecked by rememberUpdatedState(checked)
     val latestChange by rememberUpdatedState(onCheckedChange)
-    if (usesGlasmio()) {
-        GlasmioSkin {
-            GlasmioSwitch(
-                checked = checked,
-                onCheckedChange = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    latestChange(it)
-                },
-                modifier = modifier,
-                onTintColor = activeColor
-            )
-        }
-        return
-    }
     val position = remember { Animatable(if (checked) 1f else 0f) }
     var pressed by remember { mutableStateOf(false) }
     // Liquid Glass UI's switch: springs of speed 15 to travel, 40 to follow a finger, 16 to swell
@@ -386,6 +370,9 @@ fun IosToggleSwitch(
             latestChange(target)
         }
     }
+
+    val glass = rememberGraphicsLayer()
+    val shader = remember { if (glassOpticsSupported) glassShader() else null }
 
     Canvas(
         modifier = modifier
@@ -448,8 +435,12 @@ fun IosToggleSwitch(
         val knob = Size(width, height)
         val round = CornerRadius(height / 2f)
         drawRoundRect(Color.Black.copy(alpha = 0.10f), topLeft + Offset(0f, 1.5.dp.toPx()), knob, round)
+        // Lifted, the knob is a lens over the track
+        knobLens(glass, shader, topLeft, knob, lift, colors.cardBackground) {
+            drawRoundRect(lerp(off, activeColor, position.value.coerceIn(0f, 1f)), cornerRadius = CornerRadius(this@Canvas.size.height / 2f), size = this@Canvas.size)
+        }
         // Solid at rest, see-through with a bright rim while lifted
-        drawRoundRect(Color.White.copy(alpha = (1f - 0.85f * lift).coerceIn(0.15f, 1f)), topLeft, knob, round)
+        drawRoundRect(Color.White.copy(alpha = (1f - lift).coerceIn(0.06f, 1f)), topLeft, knob, round)
         if (lift > 0.01f) {
             drawRoundRect(Color.White.copy(alpha = lift.coerceIn(0f, 1f) * 0.9f), topLeft, knob, round, style = Stroke(1.2.dp.toPx()))
         }
@@ -467,10 +458,6 @@ fun IosGlassSlider(
 ) {
     val colors = SafariTheme.colors
     val latestChange by rememberUpdatedState(onValueChange)
-    if (usesGlasmio()) {
-        GlasmioSkin { GlasmioSlider(value = value, onValueChange = onValueChange, modifier = modifier) }
-        return
-    }
     var pressed by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
@@ -478,6 +465,9 @@ fun IosGlassSlider(
         label = "sliderLift"
     )
     val rest = if (colors.isDark) Color(0x5C787880) else Color(0x33787878)
+
+    val glass = rememberGraphicsLayer()
+    val shader = remember { if (glassOpticsSupported) glassShader() else null }
 
     Canvas(
         modifier = modifier
@@ -525,7 +515,11 @@ fun IosGlassSlider(
         val knob = Size(width, height)
         val round = CornerRadius(height / 2f)
         drawRoundRect(Color.Black.copy(alpha = 0.14f), topLeft + Offset(0f, 1.5.dp.toPx()), knob, round)
-        drawRoundRect(Color.White.copy(alpha = (1f - 0.8f * lift).coerceIn(0.2f, 1f)), topLeft, knob, round)
+        knobLens(glass, shader, topLeft, knob, lift, colors.cardBackground) {
+            drawRoundRect(rest, Offset(0f, top), Size(this@Canvas.size.width, line), corner)
+            drawRoundRect(colors.accent, Offset(0f, top), Size(centerX, line), corner)
+        }
+        drawRoundRect(Color.White.copy(alpha = (1f - lift).coerceIn(0.06f, 1f)), topLeft, knob, round)
         drawRoundRect(rest, topLeft, knob, round, style = Stroke(0.7.dp.toPx()))
     }
 }
@@ -542,18 +536,6 @@ fun IosSegmentedControl(
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
-    if (usesGlasmio() && items.isNotEmpty()) {
-        GlasmioSkin {
-            GlasmioSegmentedControl(
-                items = items.indices.map { it to items[it] },
-                selected = selectedIndex,
-                onSelected = onSelected,
-                modifier = modifier.fillMaxWidth(),
-                height = 36.dp
-            )
-        }
-        return
-    }
     val tabs = rememberLiquidTabs(items.size.coerceAtLeast(1), selectedIndex)
 
     Box(

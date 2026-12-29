@@ -54,7 +54,7 @@ object MenuMorph {
         val top = pill + (height - pill) * p
         // It leaves the bar as it rises and lands again as it fills; on the way back it lets go sooner
         val arc = sin(PI.toFloat() * q).coerceAtLeast(0f)
-        val bottom = min(66f * if (closing) arc.pow(0.35f) else arc, max(0f, top - 24f))
+        val bottom = min((pill + 18f) * if (closing) arc.pow(0.35f) else arc, max(0f, top - 24f))
         val centre = button * (1f - q)
         val round = min(w, top - bottom) / 2f
         val corner = round + (min(34f, round) - round) * smooth(0.7f, 1f, q)

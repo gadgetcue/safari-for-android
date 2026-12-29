@@ -45,13 +45,14 @@ import com.ios.safari.engine.ContentBlocker
 import com.ios.safari.engine.DownloadNames
 import com.ios.safari.util.FileTypes
 import com.ios.safari.engine.LocalDownload
+import com.ios.safari.engine.PlayingWebView
 import com.ios.safari.engine.SitePermissions
 import com.ios.safari.util.BrowserUtils
 import java.io.ByteArrayInputStream
 
 /** A site added to the Home Screen: its own window and task, with no browser bars. */
 class WebAppActivity : ComponentActivity() {
-    private lateinit var web: WebView
+    private lateinit var web: PlayingWebView
     private var files: ValueCallback<Array<Uri>>? = null
     private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data.takeIf { result.resultCode == RESULT_OK }
@@ -105,7 +106,9 @@ class WebAppActivity : ComponentActivity() {
             unshielded.any { ContentBlocker.extractRootDomain(it) == ContentBlocker.extractRootDomain(host) }
         }
         applyWebTheme(resources.configuration)
-        web = WebView(this)
+        web = PlayingWebView(this)
+        web.listen()
+        web.openIntent = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         // Drawn as Safari's pages are: without its own layer a video stops decoding in the small window
         web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         video.create()

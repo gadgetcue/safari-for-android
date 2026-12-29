@@ -425,10 +425,12 @@ class SafariWebViewManager(
         ContentBlocker.load(context)
         applyWebTheme()
         val webView = SafariWebView(context)
+        webView.isPrivate = isPrivate
         if (isPrivate) {
             privateTabIds += tabId
             usePrivateProfile(webView)
         }
+        webView.listen()
         // Opaque theme-matched background prevents Chromium buffer-swap flashing
         webView.setBackgroundColor(if (callbacks.isDarkModeEffective()) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
         webView.isVerticalScrollBarEnabled = false // drawn by WebScrollIndicator
@@ -1307,12 +1309,15 @@ class SafariWebViewManager(
         val wv = webViews[tabId] ?: return
         if (wv.width <= 0 || wv.height <= 0) return
         try {
-            val scale = 0.55f
-            val tw = (wv.width * scale).toInt().coerceIn(120, 720)
-            val th = (wv.height * scale).toInt().coerceIn(160, 1280)
+            // One scale both ways: a squashed picture jumps when the live page replaces it
+            val scale = minOf(0.55f, 720f / wv.width, 1280f / wv.height)
+            val tw = (wv.width * scale).toInt().coerceAtLeast(1)
+            val th = (wv.height * scale).toInt().coerceAtLeast(1)
             val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
             canvas.scale(tw.toFloat() / wv.width, th.toFloat() / wv.height)
+            // draw() paints the whole page from its top; the card wants what is on screen now
+            canvas.translate(-wv.scrollX.toFloat(), -wv.scrollY.toFloat())
             wv.draw(canvas)
             thumbnails[tabId] = bmp
         } catch (_: Exception) {

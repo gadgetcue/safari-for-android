@@ -16,7 +16,7 @@ If you like it, please **subscribe to GadgetCue on YouTube** and follow on Insta
 
 ## Download
 
-[**Download Safari 0.19.1 (APK)**](releases/Safari-0.19.1.apk?raw=true) · [All releases](https://github.com/gadgetcue/safari-for-android/releases) · [Change log](CHANGELOG.md)
+[**Download Safari 0.20.0 (APK)**](releases/Safari-0.20.0.apk?raw=true) · [All releases](https://github.com/gadgetcue/safari-for-android/releases) · [Change log](CHANGELOG.md)
 
 - Android 8.0 or newer, about 7.7 MB, free and no account needed
 - Open the APK on your phone and allow your browser or file manager to install unknown apps when Android asks
@@ -64,6 +64,7 @@ SHA-256: `d4a65beb0822f593c7aa320cecc5269d887cfdbb9d20e84bd804dbfc2a28a701`
 
 ### Media and files
 - Full screen video player styled after Safari, with Picture in Picture, Google Cast, playback speed and volume up to 200%
+- Video and music keep playing in the background, from websites and web apps, with media controls in the notification
 - Downloads over several connections, with pause and resume, speed, time left and Copy Link
 - Licensed (DRM) video and music playback through Android's Widevine
 

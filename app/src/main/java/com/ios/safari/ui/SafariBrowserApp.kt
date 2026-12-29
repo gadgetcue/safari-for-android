@@ -53,6 +53,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -273,7 +276,9 @@ fun SafariBrowserApp(
         val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val layoutMode = if (landscape) "ipad" else settings.tabBarPosition
         val isTopLayout = layoutMode == "top" || layoutMode == "ipad"
-        val tabStrip = layoutMode == "ipad" && configuration.smallestScreenWidthDp >= 600 && controller.visibleTabs.size > 1
+        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1
+        // A phone on its side gives the clock's strip to the page, as iPhone does
+        com.ios.safari.ui.components.HideStatusBar(landscape && configuration.smallestScreenWidthDp < 600)
         // Room the page leaves for a bar above it
         val topBar = if (tabStrip) com.ios.safari.ui.components.PAD_BAR + com.ios.safari.ui.components.PAD_TABS
             else com.ios.safari.ui.components.PAD_BAR
@@ -494,6 +499,12 @@ fun SafariBrowserApp(
                             )
                             .statusBarsPadding()
                             .let { if (isVerticalLayout) it.padding(start = railPad) else it }
+                            // On its side the page stays clear of the camera cut-out; its colour fills the gap
+                            .let {
+                                if (!landscape) it else it.windowInsetsPadding(
+                                    WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)
+                                )
+                            }
                             .padding(bottom = webBottom)
                     ) {
                         // Drawn first, so the page slides down off it as it is pulled
@@ -745,13 +756,36 @@ fun SafariBrowserApp(
                                 tabs = controller.visibleTabs,
                                 activeId = activeTab.id,
                                 onSelect = { controller.selectTab(it) },
-                                onClose = { controller.closeTab(it) }
+                                onClose = { controller.closeTab(it) },
+                                faviconsByTab = controller.webViewManager.faviconsByTab,
+                                faviconsByHost = controller.webViewManager.faviconsByHost
                             )
                         }
                     } else {
                         chromeBar()
                     }
                     }
+                }
+
+                // With the toolbar on top in landscape, these two still belong at the bottom
+                if (layoutMode == "ipad" && controller.isFindingOnPage) {
+                    FindOnPageBar(
+                        query = controller.findQuery,
+                        activeMatch = controller.findActiveMatch,
+                        totalMatches = controller.findTotalMatches,
+                        onQueryChange = { controller.updateFindQuery(it) },
+                        onPrevious = { controller.findNextMatch(false) },
+                        onNext = { controller.findNextMatch(true) },
+                        onDone = { controller.closeFindOnPage() },
+                        modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    )
+                } else if (layoutMode == "ipad" && controller.isDistractionMode) {
+                    DistractionControlBar(
+                        hasSelection = controller.selectedDistractionSelector != null,
+                        onHideSelected = { controller.hideSelectedDistraction() },
+                        onDone = { controller.exitDistractionControl() },
+                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    )
                 }
 
                 // In Top expanded layout, float the sleek 5-button Liquid Glass pill at bottom

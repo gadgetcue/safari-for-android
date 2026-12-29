@@ -59,6 +59,15 @@ class VideoHost(
     private val decor get() = activity.window.decorView as ViewGroup
     private val pip get() = Build.VERSION.SDK_INT >= 24 && activity.isInPictureInPictureMode
 
+    /** Whether a page's video is filling the screen. */
+    val isFullscreen get() = videoView != null
+
+    /** A remote has moved on to the player's buttons; until then OK and the arrows work the video. */
+    var controlsInUse = false
+
+    /** Runs [action] on the page's video, which it calls v. */
+    fun command(action: String) = evaluate(VideoScripts.command(action)) {}
+
     fun create() = ContextCompat.registerReceiver(activity, pipButtons, IntentFilter(ACTION_PIP), ContextCompat.RECEIVER_NOT_EXPORTED).let {}
 
     fun destroy() = activity.unregisterReceiver(pipButtons)
@@ -71,6 +80,7 @@ class VideoHost(
         // Held in a frame of ours, so its sound carries on when the screen goes off
         val held = PlayingFrame(activity).apply { addView(view) }
         videoView = held
+        controlsInUse = false
         viewCallback = callback
         // Added now, so it comes ahead of the page's own Back handling
         activity.onBackPressedDispatcher.addCallback(activity, fullscreenBack)

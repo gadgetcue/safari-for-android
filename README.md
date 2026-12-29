@@ -36,7 +36,7 @@ SHA-256: `d4a65beb0822f593c7aa320cecc5269d887cfdbb9d20e84bd804dbfc2a28a701`
 
 ### Look and motion
 - Floating toolbar that shrinks to a small capsule as you scroll, with compact, bottom and top layouts
-- In landscape, an iPad-style toolbar on top, with a row of tabs on tablets
+- In landscape, Safari's iPhone layout: one toolbar on top with a row of tabs, wide tab cards and eight favorites to a row
 - Three glass styles: Liquid, Frosted and Glasmio. Blur needs Android 12 or later, and the edge bend Android 13
 - Page menu that grows out of the address bar, clear glass lens on switchers, lifting tab cards and pull to refresh
 - The status bar takes the colour of the website, and menus are Liquid Glass
@@ -67,6 +67,12 @@ SHA-256: `d4a65beb0822f593c7aa320cecc5269d887cfdbb9d20e84bd804dbfc2a28a701`
 - Video and music keep playing in the background, from websites and web apps, with media controls in the notification
 - Downloads over several connections, with pause and resume, speed, time left and Copy Link
 - Licensed (DRM) video and music playback through Android's Widevine
+
+### Android TV, keyboard and mouse
+- Installs on Android TV and Google TV and appears on the home screen with its own banner
+- The remote drives a pointer: OK clicks, holding OK is a long press, and pushing past the top or bottom edge scrolls. Menu swaps the pointer for a focus highlight
+- With a video full screen, OK plays and pauses and left and right skip 10 seconds
+- Desktop shortcuts (Ctrl or ⌘ with T, W, L, R, F, Tab and more), right-click menus, middle-click to open a link behind, and Ctrl with the wheel to zoom
 
 ### Widgets and backup
 - Liquid Glass Home Screen widgets for Search, Favorites, Reading List and the Privacy Report

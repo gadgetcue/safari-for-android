@@ -416,11 +416,16 @@ private fun StartPageGridContent(
     val haptic = LocalHapticFeedback.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var favoritesOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    // Eight to a row on its side, four upright, as on iPhone
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val columns = if (wide) 8 else 4
+    val tile = if (wide) 52.dp else 62.dp
+    val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 24.dp else 16.dp
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().iosBounce(),
         overscrollEffect = null,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad + 8.dp, bottom = bottomPad + 24.dp),
+        contentPadding = PaddingValues(start = sides, end = sides, top = topPad + 8.dp, bottom = bottomPad + 24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         if (isPrivate) {
@@ -461,7 +466,7 @@ private fun StartPageGridContent(
                             style = SafariTypography.title2.copy(fontSize = 21.sp),
                             color = primaryText
                         )
-                        if (favorites.size > 8) {
+                        if (favorites.size > columns * 2) {
                             val moreColor = if (primaryText == Color.White) Color(0xD9FFFFFF) else colors.secondaryLabel
                             Row(
                                 modifier = Modifier.iosBounceClick { favoritesOpen = !favoritesOpen },
@@ -479,7 +484,7 @@ private fun StartPageGridContent(
 
                     // As on iOS two rows show at first. The "Add" tile, a null entry, is only there
                     // with the rest of the list or when there is nothing else
-                    val rows = (if (favorites.isEmpty() || favorites.size > 8) favorites + null else favorites).chunked(4)
+                    val rows = (if (favorites.isEmpty() || favorites.size > columns * 2) favorites + null else favorites).chunked(columns)
                     var dragId by remember { mutableStateOf<String?>(null) }
                     var drag by remember { mutableStateOf(Offset.Zero) }
                     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -498,7 +503,7 @@ private fun StartPageGridContent(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Box(
-                                            Modifier.size(62.dp).clip(RoundedCornerShape(14.dp)).background(colors.cardBackground),
+                                            Modifier.size(tile).clip(RoundedCornerShape(14.dp)).background(colors.cardBackground),
                                             contentAlignment = Alignment.Center
                                         ) { SafariGlyph(SafariIcon.Plus, colors.secondaryLabel, size = 24.dp) }
                                         Spacer(Modifier.height(6.dp))
@@ -541,7 +546,7 @@ private fun StartPageGridContent(
                                                             val from = latestItems.indexOfFirst { it.id == item.id }
                                                             val column = kotlin.math.round(drag.x / (tileSize.width + 12.dp.toPx())).toInt()
                                                             val row = kotlin.math.round(drag.y / (tileSize.height + 18.dp.toPx())).toInt()
-                                                            onMoveFavorite(item.id, from + column + row * 4)
+                                                            onMoveFavorite(item.id, from + column + row * columns)
                                                         }
                                                         dragId = null
                                                     },
@@ -551,7 +556,7 @@ private fun StartPageGridContent(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Box {
-                                            FavoriteTile(item.title, item.url, faviconsByHost[host])
+                                            FavoriteTile(item.title, item.url, faviconsByHost[host], tile)
                                             IosDropdownMenu(expanded = menuFor == item.id, onDismissRequest = { menuFor = null }) {
                                                 fun entry(label: String, color: Color, action: () -> Unit): @Composable () -> Unit = {
                                                     DropdownMenuItem(text = { Text(label, color = color) }, onClick = { menuFor = null; action() })
@@ -575,7 +580,7 @@ private fun StartPageGridContent(
                                     }
                                 }
                             }
-                            repeat((4 - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                            repeat((columns - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                     Column {

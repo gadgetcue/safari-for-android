@@ -1,8 +1,31 @@
 # Change log
 
+## 0.20.2
+
+**Landscape, matched to Safari on iPhone**
+- Back, bookmarks, a centred address bar and share, new tab and tabs on top, with a row of your open tabs under them
+- Phones hide the status bar, and pages stay clear of the camera cut-out
+- The tab overview has one bar on top and wide cards, three to a row on phones; the highlight slides between tab groups
+- The Start Page shows eight favorites to a row
+- The same liquid glass, sliding lens, touch response and address bar gestures as upright
+- Find on Page and Hide Distracting Items now show their bar in landscape
+- Tab group names that are not open are dimmer and fade out at the ends of the bar, upright and on its side
+
+## Unreleased
+
+**Android TV**
+- Safari installs on Android TV and Google TV, with its own banner on the home screen
+- A pointer driven by the remote works pages, toolbar, menus and video
+
+**Keyboard and mouse**
+- Desktop Safari's shortcuts, right-click menus, middle-click and Ctrl with the wheel to zoom
+
 ## 0.20.1
 
 **Touch response, as on iOS**
+- The Start Page and menus bounce past their ends and spring back
+- A pressed menu row gets a pale capsule, and glass lights up from your finger
+- Show Less fades the extra favourites while the page below slides up
 - Glass buttons and bars swell under your finger, a round button by about a third and a long bar only slightly
 - The touched control lights up: white in light mode, brighter in dark mode
 - Small buttons grow when pressed instead of shrinking, including round filled ones such as Done

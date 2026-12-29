@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.viewinterop.AndroidView
+import com.ios.safari.ui.components.IosIndication
 import com.ios.safari.ui.theme.ProvideSafariTheme
 import com.ios.safari.ui.theme.SafariTheme
 import com.ios.safari.ui.theme.popupTint
@@ -354,7 +355,7 @@ private fun GlassButton(size: Dp, onClick: () -> Unit, modifier: Modifier = Modi
         glow = glow
     ) {
         Box(
-            Modifier.matchParentSize().clickable(interactionSource = source, indication = null, onClick = onClick),
+            Modifier.matchParentSize().clickable(interactionSource = source, indication = IosIndication.OnVideo, onClick = onClick),
             contentAlignment = Alignment.Center
         ) { content() }
     }
@@ -711,7 +712,7 @@ private fun VolumeBar(
         if (level > 1.005f) Text("${(level * 100).roundToInt()}%", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
         Box(
             Modifier.padding(start = 6.dp).size(30.dp).clickable(
-                interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onSpeaker
+                interactionSource = remember { MutableInteractionSource() }, indication = IosIndication.OnVideo, onClick = onSpeaker
             ),
             contentAlignment = Alignment.Center
         ) { Icon(20.dp) { speaker(level) } }

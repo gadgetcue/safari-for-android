@@ -16,6 +16,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
@@ -49,27 +54,50 @@ fun menuHighlight(width: Float, height: Float): HighlightShape {
 }
 
 /** iOS-style press dimming and keyboard focus ring, used by every clickable control. */
-data class IosIndication(private val capsule: Boolean = false, private val menu: Boolean = false) : IndicationNodeFactory {
+data class IosIndication(
+    private val capsule: Boolean = false,
+    private val menu: Boolean = false,
+    // Only the light, with no shading: for what already lifts when pressed
+    private val lightOnly: Boolean = false,
+    // For controls over video, which are dark whatever the theme is
+    private val onDark: Boolean = false
+) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
-        IosIndicationNode(interactionSource, capsule, menu)
+        IosIndicationNode(interactionSource, capsule, menu, lightOnly, onDark)
 
     companion object {
         /** For wide pills, such as the address bar, that would otherwise read as rows. */
         val Capsule = IosIndication(capsule = true)
         val MenuRow = IosIndication(menu = true)
+        val Glow = IosIndication(lightOnly = true)
+        val OnVideo = IosIndication(onDark = true)
     }
 }
 
 private class IosIndicationNode(
     private val source: InteractionSource,
     private val capsule: Boolean,
-    private val menu: Boolean
-) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+    private val menu: Boolean,
+    private val lightOnly: Boolean,
+    private val onDark: Boolean
+) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode, PointerInputModifierNode {
 
     private val press = Animatable(0f)
     private val focus = Animatable(0f)
     private val hover = Animatable(0f)
     private var touch = Offset.Unspecified
+
+    // The light goes where the finger goes. Watched only, never consumed.
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+        if (pass != PointerEventPass.Initial) return
+        val finger = pointerEvent.changes.firstOrNull { it.pressed } ?: return
+        if (finger.position != touch) {
+            touch = finger.position
+            if (press.value > 0f) invalidateDraw()
+        }
+    }
+
+    override fun onCancelPointerInput() {}
 
     override fun onAttach() {
         coroutineScope.launch {
@@ -109,6 +137,7 @@ private class IosIndicationNode(
         val over = hover.value.coerceIn(0f, 1f)
         if (pressed <= 0f && ringed <= 0f && over <= 0f) return
         val colors = currentValueOf(LocalSafariColors)
+        val dark = onDark || colors.isDark
         val shape = if (menu) menuHighlight(size.width / density, size.height / density)
             else highlightShape(size.width / density, size.height / density, capsule)
         val topLeft = Offset(shape.bounds.left, shape.bounds.top) * density
@@ -120,17 +149,17 @@ private class IosIndicationNode(
         }
         if (pressed > 0f) {
             val amount = pressed.coerceAtMost(1f)
-            val control = !menu && (capsule || (size.height / density <= 64f && size.width / density <= 200f))
+            val control = !menu && !lightOnly && (capsule || (size.height / density <= 64f && size.width / density <= 200f))
             val centre = if (touch != Offset.Unspecified) touch else Offset(size.width / 2f, size.height / 2f)
             if (control) {
                 // Glass lights up from the finger. Measured on iOS: a round button turns white all over,
                 // a long bar mostly round the touch, with a little blue at the edge of the light.
                 // Dodging and adding leave black and white symbols as they were.
                 val wide = area.width > area.height * 1.6f
-                val mode = if (colors.isDark) BlendMode.Plus else BlendMode.ColorDodge
-                val all = if (colors.isDark) (if (wide) 0.07f else 0.16f) else (if (wide) 0.3f else 0.75f)
+                val mode = if (dark) BlendMode.Plus else BlendMode.ColorDodge
+                val all = if (dark) (if (wide) 0.07f else 0.16f) else (if (wide) 0.3f else 0.75f)
                 drawRoundRect(Color.White.copy(alpha = all * amount), topLeft, area, corner, blendMode = mode)
-                val strength = amount * if (colors.isDark) 0.24f else 0.9f
+                val strength = amount * if (dark) 0.24f else 0.9f
                 val light = Brush.radialGradient(
                     0f to Color.White.copy(alpha = strength),
                     0.45f to Color.White.copy(alpha = strength * 0.8f),
@@ -143,15 +172,22 @@ private class IosIndicationNode(
             } else {
                 // A row of a menu gets a pale capsule, any other row is shaded
                 val wash = when {
-                    !menu -> colors.label.copy(alpha = 0.10f * amount)
-                    colors.isDark -> Color.White.copy(alpha = 0.14f * amount)
+                    lightOnly -> Color.Transparent
+                    !menu -> colors.label.copy(alpha = 0.08f * amount)
+                    dark -> Color.White.copy(alpha = 0.14f * amount)
                     else -> Color.White.copy(alpha = 0.3f * amount)
                 }
                 drawRoundRect(wash, topLeft, area, corner)
+                // The same light as on the address bar, round the finger. Laid over rather than
+                // dodged, so that it also shows on a white row.
+                val reach = minOf(area.height.coerceAtLeast(56.dp.toPx()) * 1.6f, maxOf(area.width, area.height))
                 val light = Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = 0.22f * amount), Color.Transparent),
+                    0f to Color.White.copy(alpha = (if (dark) 0.22f else 0.5f) * amount),
+                    0.4f to Color.White.copy(alpha = (if (dark) 0.14f else 0.32f) * amount),
+                    0.7f to Color(0xFF6FD6FF).copy(alpha = (if (dark) 0.10f else 0.22f) * amount),
+                    1f to Color.Transparent,
                     center = centre,
-                    radius = (maxOf(area.width, area.height) * (0.55f + 0.35f * pressed)).coerceAtLeast(1f)
+                    radius = (reach * (0.85f + 0.15f * pressed)).coerceAtLeast(1f)
                 )
                 drawRoundRect(light, topLeft, area, corner)
             }

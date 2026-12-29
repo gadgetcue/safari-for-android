@@ -117,7 +117,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import com.ios.safari.ui.components.IosDropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.ios.safari.ui.components.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -1160,7 +1160,7 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
                             .clip(CircleShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
-                                indication = null
+                                indication = com.ios.safari.ui.components.IosIndication.Glow
                             ) { scope.launch { pager.animateScrollToPage(i) } }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center
@@ -1292,8 +1292,8 @@ private fun TabOverviewCard(
                 .fillMaxWidth()
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    // No grey wash while the finger is down: Safari's cards only lift
-                    indication = null,
+                    // No grey wash while the finger is down: Safari's cards only lift and light up
+                    indication = com.ios.safari.ui.components.IosIndication.Glow,
                     onClick = onSelect,
                     // The lift starts at once, with the menu, not after it
                     onLongClick = { moving = false; onHeld(true); showMenu = true }

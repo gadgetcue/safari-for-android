@@ -5,8 +5,10 @@
 **Landscape, matched to Safari on iPhone**
 - Back, bookmarks, a centred address bar and share, new tab and tabs on top, with a row of your open tabs under them
 - Phones hide the status bar, and pages stay clear of the camera cut-out
-- The tab overview has one bar on top and wide cards, three to a row on phones
+- The tab overview has one bar on top and wide cards, three to a row on phones; the highlight slides between tab groups
 - The Start Page shows eight favorites to a row
+- The same liquid glass, sliding lens, touch response and address bar gestures as upright
+- Find on Page and Hide Distracting Items now show their bar in landscape
 
 ## 0.20.0
 

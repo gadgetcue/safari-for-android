@@ -221,91 +221,12 @@ fun SafariAddressChrome(
         label = "pillEdge"
     )
 
-    if (layoutMode == "ipad") {
-        PadToolbar(
-            tab = tab, address = domainText,
-            canGoBack = canGoBack || !tab.isStartPage, canGoForward = canGoForward,
-            isLoading = isLoading, progress = animatedProgress,
-            downloading = downloadBadgeCount > 0 || downloadProgress != null,
-            onAddressTap = onAddressTap,
-            onBack = onBack, onBackLongPress = onBackLongPress,
-            onForward = onForward, onForwardLongPress = onForwardLongPress,
-            onBookmarks = onBookmarks, onBookmarksLongPress = onBookmarksLongPress,
-            onPageMenu = onPageMenu, onReloadOrStop = onReloadOrStop, onVoiceSearch = onVoiceSearch,
-            onDownloads = onDownloads, onDownloadButtonPlaced = onDownloadButtonPlaced,
-            onShare = onShare, onNewTab = onNewTab, onTabs = onTabs, tabsMenu = tabsMenu,
-            modifier = modifier
-        )
-        return
-    }
-
-    // Ultra-subtle progressive scroll-edge mist (NO solid opaque slab!)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .let {
-                if (isTopLayout) it.statusBarsPadding() else it
-            }
-            .padding(
-                top = if (isTopLayout) 6.dp else 0.dp,
-                bottom = if (isTopLayout) 6.dp else edgePad.coerceAtLeast(0.dp)
-            )
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // === Primary Address Row (Compact Trio OR Wide Pill) ===
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = pillHorizontalPad.coerceAtLeast(0.dp)),
-                horizontalArrangement = Arrangement.spacedBy(if (isCompactLayout && !isCompacted) 8.dp else 0.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // LEFT SCULPTED LIQUID GLASS CIRCLE: Back (<) — Compact & Vertical modes
-                if (isCompactLayout && sideWidth > 1.dp) {
-                    Box(
-                        modifier = Modifier
-                            .size(sideWidth)
-                            .liquidPress(grow = 1.14f)
-                            .graphicsLayer {
-                                scaleX = sideScale
-                                scaleY = sideScale
-                                alpha = sideScale * MenuMorph.sideAlpha(MenuMorph.progress)
-                            }
-                    ) {
-                        LiquidGlassSurface(
-                            shape = CircleShape,
-                            elevation = 14.dp,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .combinedClickable(
-                                    enabled = canGoBack || !tab.isStartPage,
-                                    onClick = onBack,
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onBackLongPress()
-                                    }
-                                )
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                SafariGlyph(
-                                    SafariIcon.Back,
-                                    if (canGoBack || !tab.isStartPage) colors.toolbarIcon else colors.toolbarIconDisabled,
-                                    size = 20.dp,
-                                    strokeWidth = 2.15f
-                                )
-                            }
-                        }
-                    }
-                }
-
+    // The one address capsule, upright and on its side, so glass, gestures and menus are the same
+    val addressCapsule: @Composable (Modifier) -> Unit = { place ->
                 // CENTER FULL STADIUM LIQUID GLASS PILL: Address / Search Capsule
                 val elasticStretch = 1f + (abs(animatedDragX) / 1400f).coerceAtMost(0.06f)
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = place
                         .offset {
                             IntOffset(
                                 animatedDragX.roundToInt(),
@@ -337,7 +258,7 @@ fun SafariAddressChrome(
                             )
                         }
                         .pointerInput(Unit) {
-                            if (!isTopLayout) {
+                            if (!isTopLayout && layoutMode != "ipad") {
                                 detectVerticalDragGestures(
                                     onDragEnd = {
                                         if (dragY < -65f) {
@@ -551,6 +472,85 @@ fun SafariAddressChrome(
                         }
                     }
                 }
+    }
+
+    if (layoutMode == "ipad") {
+        PadToolbar(
+            tab = tab,
+            canGoBack = canGoBack || !tab.isStartPage, canGoForward = canGoForward,
+            address = addressCapsule,
+            onBack = onBack, onBackLongPress = onBackLongPress,
+            onForward = onForward, onForwardLongPress = onForwardLongPress,
+            onBookmarks = onBookmarks, onBookmarksLongPress = onBookmarksLongPress,
+            onShare = onShare, onNewTab = onNewTab, onTabs = onTabs, tabsMenu = tabsMenu,
+            modifier = modifier
+        )
+        return
+    }
+
+    // Ultra-subtle progressive scroll-edge mist (NO solid opaque slab!)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .let {
+                if (isTopLayout) it.statusBarsPadding() else it
+            }
+            .padding(
+                top = if (isTopLayout) 6.dp else 0.dp,
+                bottom = if (isTopLayout) 6.dp else edgePad.coerceAtLeast(0.dp)
+            )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // === Primary Address Row (Compact Trio OR Wide Pill) ===
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = pillHorizontalPad.coerceAtLeast(0.dp)),
+                horizontalArrangement = Arrangement.spacedBy(if (isCompactLayout && !isCompacted) 8.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // LEFT SCULPTED LIQUID GLASS CIRCLE: Back (<) — Compact & Vertical modes
+                if (isCompactLayout && sideWidth > 1.dp) {
+                    Box(
+                        modifier = Modifier
+                            .size(sideWidth)
+                            .liquidPress(grow = 1.14f)
+                            .graphicsLayer {
+                                scaleX = sideScale
+                                scaleY = sideScale
+                                alpha = sideScale * MenuMorph.sideAlpha(MenuMorph.progress)
+                            }
+                    ) {
+                        LiquidGlassSurface(
+                            shape = CircleShape,
+                            elevation = 14.dp,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .combinedClickable(
+                                    enabled = canGoBack || !tab.isStartPage,
+                                    onClick = onBack,
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onBackLongPress()
+                                    }
+                                )
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                SafariGlyph(
+                                    SafariIcon.Back,
+                                    if (canGoBack || !tab.isStartPage) colors.toolbarIcon else colors.toolbarIconDisabled,
+                                    size = 20.dp,
+                                    strokeWidth = 2.15f
+                                )
+                            }
+                        }
+                    }
+                }
+
+                addressCapsule(Modifier.weight(1f))
 
                 // RIGHT SCULPTED LIQUID GLASS CIRCLE: All Tabs (iOS 27.3 signature fix!)
                 if (isCompactLayout && sideWidth > 1.dp) {

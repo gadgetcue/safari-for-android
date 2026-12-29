@@ -493,13 +493,6 @@ fun TabOverviewScreen(
                                 MenuRow("Manage Tab Groups", SafariIcon.TabGroups, enabled = !arrangeOpen) { showMoreMenu = false; onOpenTabGroups() }
                                 MenuRow("Select Tabs", SafariIcon.CheckCircle, enabled = !arrangeOpen) { showMoreMenu = false; picked = emptySet(); selecting = true }
                             }
-                            // Its own button in portrait; on its side there is only this menu
-                            if (wide && mainGroup && !privatePage) {
-                                MenuRow("Organise Tabs Automatically", if (autoTopics) SafariIcon.Check else SafariIcon.TabGroups, enabled = !arrangeOpen) {
-                                    showMoreMenu = false
-                                    onAutoTopics(!autoTopics)
-                                }
-                            }
                             IosDivider()
                             // Opens in place, as the iOS submenu does
                             Column(Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 420f))) {
@@ -546,119 +539,7 @@ fun TabOverviewScreen(
                     "$count ${if (count == 1) "Tab" else "Tabs"}"
                 } else grp.name
             }
-            fun tappedPlus() {
-                if (selecting) { selecting = false; picked = emptySet() }
-                else if (pager.currentPage != statePage) {
-                    if (privatePage) onSelectPrivate() else group?.let { onSelectGroup(it.id) }
-                } else newTab()
-            }
-            fun tappedDone() {
-                if (selecting) { selecting = false; picked = emptySet() }
-                else {
-                    if (pager.currentPage != statePage) {
-                        if (privatePage) onSelectPrivate() else group?.let { onSelectGroup(it.id) }
-                    }
-                    expand(activeTabId, onDone)
-                }
-            }
-            fun heldPlus() {
-                if (closedTabs.isNotEmpty()) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    showClosedMenu = true
-                }
-            }
-
-            // On its side: [ ... ] [ Private | 8 Tabs | group … ] [ + search ] [ done ], all on top
-            if (wide) {
-                val sides = com.ios.safari.ui.components.landscapeSideInset() + 12.dp
-                Row(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .then(barsArrive)
-                        .background(Brush.verticalGradient(0f to bg, 0.5f to bg.copy(0.85f), 1f to Color.Transparent))
-                        .statusBarsPadding()
-                        .padding(start = sides, end = sides, top = 10.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    moreButton()
-                    if (selecting) {
-                        LiquidGlassSurface(
-                            shape = CircleShape,
-                            elevation = 10.dp,
-                            modifier = Modifier.weight(1f).height(44.dp).iosBounceClick(enabled = picked.isNotEmpty()) {
-                                picked.forEach(onCloseTab)
-                                picked = emptySet()
-                                selecting = false
-                            }
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text(
-                                    if (picked.isEmpty()) "Select Tabs" else "Close ${picked.size} ${if (picked.size == 1) "Tab" else "Tabs"}",
-                                    style = SafariTypography.callout.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (picked.isEmpty()) colors.secondaryLabel else colors.destructive
-                                )
-                            }
-                        }
-                    } else {
-                        WideGroupBar(groupLabels, pager, onPage, Modifier.weight(1f))
-                    }
-                    Box {
-                        LiquidGlassSurface(shape = CircleShape, elevation = 10.dp) {
-                            Row {
-                                Box(
-                                    Modifier.size(width = 52.dp, height = 44.dp).clip(CircleShape)
-                                        .onGloballyPositioned { plusBounds = it.boundsInRoot() }
-                                        .combinedClickable(onClick = { tappedPlus() }, onLongClick = { heldPlus() }),
-                                    contentAlignment = Alignment.Center
-                                ) { SafariGlyph(if (selecting) SafariIcon.Close else SafariIcon.Plus, onPage, size = 22.dp, strokeWidth = 2.0f) }
-                                Box(
-                                    Modifier.size(width = 52.dp, height = 44.dp).clip(CircleShape)
-                                        .clickable { showSearchBar = !showSearchBar; searchQuery = "" },
-                                    contentAlignment = Alignment.Center
-                                ) { SafariGlyph(SafariIcon.Search, if (showSearchBar) colors.accent else onPage, size = 20.dp) }
-                            }
-                        }
-                        closedMenu()
-                    }
-                    Box {
-                        LiquidGlassSurface(
-                            shape = CircleShape,
-                            elevation = 10.dp,
-                            tintColor = Color(0xFF0A84FF),
-                            modifier = Modifier.liquidPress(grow = 1.12f).size(44.dp).combinedClickable(
-                                onClick = { tappedDone() },
-                                onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); showDoneMenu = true }
-                            )
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                SafariGlyph(SafariIcon.Check, Color.White, size = 22.dp, strokeWidth = 2.4f)
-                            }
-                        }
-                        doneMenu()
-                    }
-                }
-            }
-
-            // Top: search and filter on the left, the menu on the right
-            if (!wide) Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .then(barsArrive)
-                    // Solid behind the clock and status icons, so cards don't crowd them
-                    .background(Brush.verticalGradient(0f to bg, 0.4f to bg.copy(0.9f), 1f to Color.Transparent))
-                    .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val searchButton: @Composable () -> Unit = {
                         LiquidGlassCircleButton(
                             onClick = { showSearchBar = !showSearchBar; searchQuery = "" },
                             size = 44.dp,
@@ -666,6 +547,8 @@ fun TabOverviewScreen(
                         ) {
                             SafariGlyph(SafariIcon.Search, if (showSearchBar) Color.White else onPage, size = 20.dp)
                         }
+            }
+            val organiseButton: @Composable () -> Unit = {
                         AnimatedVisibility(
                             visible = mainGroup && !privatePage,
                             enter = fadeIn() + scaleIn(initialScale = 0.4f),
@@ -706,81 +589,16 @@ fun TabOverviewScreen(
                                 }
                             }
                         }
-                    }
-
-                    moreButton()
-
-                }
-
             }
-
-            AnimatedVisibility(
-                visible = showSearchBar,
-                enter = fadeIn(tween(160)) + slideInVertically(spring(dampingRatio = 0.82f, stiffness = 340f)) { it },
-                exit = fadeOut(tween(120)) + slideOutVertically(tween(180)) { it },
-                modifier = Modifier.align(Alignment.BottomCenter)
-            ) {
-                val focus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                BackHandler { showSearchBar = false; searchQuery = "" }
-                Row(
-                    Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    LiquidGlassSurface(shape = CircleShape, elevation = 8.dp, modifier = Modifier.weight(1f).height(44.dp)) {
-                        Row(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            SafariGlyph(SafariIcon.Search, colors.secondaryLabel, size = 17.dp)
-                            Spacer(Modifier.width(8.dp))
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                singleLine = true,
-                                textStyle = SafariTypography.body.copy(color = onPage),
-                                cursorBrush = SolidColor(colors.accent),
-                                modifier = Modifier.weight(1f).focusRequester(focus),
-                                decorationBox = { inner -> Box { if (searchQuery.isEmpty()) Text("Search Tabs", style = SafariTypography.body, color = colors.tertiaryLabel); inner() } }
-                            )
-                            SafariGlyph(
-                                if (searchQuery.isEmpty()) SafariIcon.Mic else SafariIcon.CloseCircle,
-                                colors.secondaryLabel,
-                                size = 18.dp,
-                                modifier = Modifier.clickable {
-                                    if (searchQuery.isNotEmpty()) searchQuery = ""
-                                    else runCatching {
-                                        voice.launch(
-                                            android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
-                                        )
-                                    }
-                                }
-                            )
-                        }
-                    }
-                    LiquidGlassCircleButton(onClick = { showSearchBar = false; searchQuery = "" }, size = 44.dp) {
-                        SafariGlyph(SafariIcon.Close, onPage, size = 20.dp, strokeWidth = 2f)
-                    }
-                }
-            }
-
-            // Bottom: [ + ]  [ Private | 18 Tabs | group … ]  [ ✓ ]. The two circles melt away while sliding.
+            // [ + ]  [ Private | 18 Tabs | group … ]  [ ✓ ]. The two circles melt away while sliding.
             var sliding by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
                 snapshotFlow { pager.isScrollInProgress }.collectLatest { moving ->
                     if (moving) sliding = true else { delay(900); sliding = false }
                 }
             }
-            if (!wide) Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .alpha(if (showSearchBar) 0f else 1f)
-                    .then(barsArrive)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, bg.copy(0.65f), bg.copy(0.92f))))
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val groupRow: @Composable (Modifier) -> Unit = { rowModifier ->
+                Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
                     val bud = spring<IntSize>(dampingRatio = 0.72f, stiffness = 340f)
                     AnimatedVisibility(
                         visible = !sliding || selecting,
@@ -880,6 +698,117 @@ fun TabOverviewScreen(
                         }
                     }
                 }
+            }
+
+            // On its side the portrait's own controls share one row at the top
+            if (wide) {
+                val sides = com.ios.safari.ui.components.landscapeSideInset() + 12.dp
+                Row(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .then(barsArrive)
+                        .background(Brush.verticalGradient(0f to bg, 0.5f to bg.copy(0.85f), 1f to Color.Transparent))
+                        .statusBarsPadding()
+                        .padding(start = sides, end = sides, top = 8.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    searchButton()
+                    organiseButton()
+                    groupRow(Modifier.weight(1f))
+                    moreButton()
+                }
+            }
+
+            // Top: search and filter on the left, the menu on the right
+            if (!wide) Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .then(barsArrive)
+                    // Solid behind the clock and status icons, so cards don't crowd them
+                    .background(Brush.verticalGradient(0f to bg, 0.4f to bg.copy(0.9f), 1f to Color.Transparent))
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        searchButton()
+                        organiseButton()
+                    }
+
+                    moreButton()
+
+                }
+
+            }
+
+            AnimatedVisibility(
+                visible = showSearchBar,
+                enter = fadeIn(tween(160)) + slideInVertically(spring(dampingRatio = 0.82f, stiffness = 340f)) { it },
+                exit = fadeOut(tween(120)) + slideOutVertically(tween(180)) { it },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                BackHandler { showSearchBar = false; searchQuery = "" }
+                Row(
+                    Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LiquidGlassSurface(shape = CircleShape, elevation = 8.dp, modifier = Modifier.weight(1f).height(44.dp)) {
+                        Row(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            SafariGlyph(SafariIcon.Search, colors.secondaryLabel, size = 17.dp)
+                            Spacer(Modifier.width(8.dp))
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = SafariTypography.body.copy(color = onPage),
+                                cursorBrush = SolidColor(colors.accent),
+                                modifier = Modifier.weight(1f).focusRequester(focus),
+                                decorationBox = { inner -> Box { if (searchQuery.isEmpty()) Text("Search Tabs", style = SafariTypography.body, color = colors.tertiaryLabel); inner() } }
+                            )
+                            SafariGlyph(
+                                if (searchQuery.isEmpty()) SafariIcon.Mic else SafariIcon.CloseCircle,
+                                colors.secondaryLabel,
+                                size = 18.dp,
+                                modifier = Modifier.clickable {
+                                    if (searchQuery.isNotEmpty()) searchQuery = ""
+                                    else runCatching {
+                                        voice.launch(
+                                            android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    LiquidGlassCircleButton(onClick = { showSearchBar = false; searchQuery = "" }, size = 44.dp) {
+                        SafariGlyph(SafariIcon.Close, onPage, size = 20.dp, strokeWidth = 2f)
+                    }
+                }
+            }
+
+            if (!wide) Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .alpha(if (showSearchBar) 0f else 1f)
+                    .then(barsArrive)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, bg.copy(0.65f), bg.copy(0.92f))))
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                groupRow(Modifier.fillMaxWidth())
             }
             }
 
@@ -1025,7 +954,7 @@ private fun MiniStartPage(
                 Text("Private Browsing", style = SafariTypography.title2, color = ink)
                 return@Column
             }
-            if (!wide) Row(
+            Row(
                 Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(colors.pillBackground).padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1228,49 +1157,6 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
                             softWrap = false
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-/**
- * On its side the group names sit in one capsule that scrolls, with the open one picked out. Private
- * waits just off the left edge, as on iPhone.
- */
-@Composable
-private fun WideGroupBar(labels: List<String>, pager: PagerState, ink: Color, modifier: Modifier = Modifier) {
-    val colors = SafariTheme.colors
-    val scope = rememberCoroutineScope()
-    val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = 1)
-    val selected = pager.currentPage
-    LaunchedEffect(selected) {
-        val shown = list.layoutInfo.visibleItemsInfo
-        val whole = shown.any { it.index == selected && it.offset >= 0 && it.offset + it.size <= list.layoutInfo.viewportEndOffset }
-        if (shown.isNotEmpty() && !whole) list.animateScrollToItem((selected - 1).coerceAtLeast(0))
-    }
-    LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = modifier.height(44.dp)) {
-        androidx.compose.foundation.lazy.LazyRow(
-            state = list,
-            modifier = Modifier.fillMaxSize().padding(3.dp).clip(CircleShape),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items(labels.size) { index ->
-                Box(
-                    Modifier
-                        .fillParentMaxHeight()
-                        .clip(CircleShape)
-                        .background(if (index == selected) colors.label.copy(alpha = 0.14f) else Color.Transparent)
-                        .clickable { scope.launch { pager.animateScrollToPage(index) } }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        labels[index],
-                        style = SafariTypography.callout.copy(fontWeight = if (index == selected) FontWeight.SemiBold else FontWeight.Medium),
-                        color = if (index == selected) ink else ink.copy(alpha = 0.7f),
-                        maxLines = 1
-                    )
                 }
             }
         }

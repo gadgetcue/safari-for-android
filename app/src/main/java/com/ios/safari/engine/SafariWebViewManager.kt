@@ -1307,9 +1307,10 @@ class SafariWebViewManager(
         val wv = webViews[tabId] ?: return
         if (wv.width <= 0 || wv.height <= 0) return
         try {
-            val scale = 0.55f
-            val tw = (wv.width * scale).toInt().coerceIn(120, 720)
-            val th = (wv.height * scale).toInt().coerceIn(160, 1280)
+            // One scale both ways: a squashed picture jumps when the live page replaces it
+            val scale = minOf(0.55f, 720f / wv.width, 1280f / wv.height)
+            val tw = (wv.width * scale).toInt().coerceAtLeast(1)
+            val th = (wv.height * scale).toInt().coerceAtLeast(1)
             val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
             canvas.scale(tw.toFloat() / wv.width, th.toFloat() / wv.height)

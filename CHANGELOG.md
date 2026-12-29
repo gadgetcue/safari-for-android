@@ -5,6 +5,8 @@
 - A tab you have scrolled down no longer shows as a blank card in the tab overview
 - The page menu closes into a drop that joins the address bar
 - Menu glass is clearer
+- Opening a tab from the overview no longer bounces at the end
+- Switches and sliders no longer show black glass; their lens, like the tab selector's, bends at the sides only
 - The current tab group is highlighted in light mode, the held selector fills its bar with a softer bend, and the round buttons no longer show a faint square behind them
 
 ## 0.19.1

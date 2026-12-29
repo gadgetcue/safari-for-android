@@ -801,10 +801,14 @@ fun TabOverviewScreen(
                 val t = zoom.value
                 // Before the card has been laid out, the picture still fills the screen
                 val from = card?.translate(-screen.left, -screen.top)
+                // A web page sits below the status bar, so that is where its picture has to end up
+                val pageTop = if (picture == null) 0f else with(density) { statusBarTop.toPx() }
+                val pageHeight = if (picture == null) screen.height
+                    else minOf(screen.width * picture.height / picture.width, screen.height - pageTop)
                 val left = if (from == null) 0f else from.left * (1 - t)
-                val top = if (from == null) 0f else from.top * (1 - t)
+                val top = if (from == null) pageTop else from.top + (pageTop - from.top) * t
                 val width = if (from == null) screen.width else from.width + (screen.width - from.width) * t
-                val height = if (from == null) screen.height else from.height + (screen.height - from.height) * t
+                val height = if (from == null) pageHeight else from.height + (pageHeight - from.height) * t
                 val flying = Modifier
                     .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
                     .size(with(density) { width.toDp() }, with(density) { height.toDp() })

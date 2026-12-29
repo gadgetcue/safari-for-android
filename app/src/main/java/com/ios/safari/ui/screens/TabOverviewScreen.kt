@@ -1,5 +1,8 @@
 package com.ios.safari.ui.screens
 
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
 import com.ios.safari.ui.components.TAB_MAGNIFY
 import com.ios.safari.ui.components.rememberLiquidTabs
 import com.ios.safari.ui.components.liquidBar
@@ -1121,7 +1124,23 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
                     )
             )
             // Names are cut at the ends of the bar; the lens is not
-            Box(Modifier.fillMaxSize().clip(CircleShape).lensSource(behind)) {
+            Box(
+                Modifier.fillMaxSize().clip(CircleShape)
+                    // As on iPhone the text itself dims towards each end, letter by letter
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val fade = (56.dp.toPx() / size.width.coerceAtLeast(1f)).coerceAtMost(0.3f)
+                        drawRect(
+                            Brush.horizontalGradient(
+                                0f to Color.Black.copy(alpha = 0.3f), fade to Color.Black,
+                                1f - fade to Color.Black, 1f to Color.Black.copy(alpha = 0.3f)
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+                    .lensSource(behind)
+            ) {
                 labels.forEachIndexed { i, label ->
                     val x = trackWidth / 2f + center(i) - at
                     val selected = abs(position - i) < 0.5f
@@ -1132,9 +1151,6 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
                             .onSizeChanged { widths[i] = it.width }
                             .graphicsLayer {
                                 translationX = x - size.width / 2f
-                                // Names fade out as they reach the ends of the pill
-                                val edge = if (trackWidth > 0f) (abs(x - trackWidth / 2f) / (trackWidth / 2f)) else 0f
-                                alpha = (1.6f - edge * 1.3f).coerceIn(0f, 1f)
                                 // What the lens is over is magnified by it
                                 val swell = if (selected) 1f + TAB_MAGNIFY * glass.frame.lift else 1f
                                 scaleX = swell
@@ -1152,7 +1168,7 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
                         Text(
                             text = label,
                             style = SafariTypography.callout.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
-                            color = if (selected) ink else ink.copy(alpha = 0.55f),
+                            color = if (selected) ink else ink.copy(alpha = 0.45f),
                             maxLines = 1,
                             softWrap = false
                         )

@@ -627,7 +627,7 @@ fun TabOverviewScreen(
                             shape = CircleShape,
                             elevation = 10.dp,
                             tintColor = Color(0xFF0A84FF),
-                            modifier = Modifier.liquidPress(grow = 1.12f).size(44.dp).combinedClickable(
+                            modifier = Modifier.liquidPress().size(44.dp).combinedClickable(
                                 onClick = { tappedDone() },
                                 onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); showDoneMenu = true }
                             )

@@ -1,5 +1,6 @@
 package com.ios.safari.ui.components
 
+import com.ios.safari.ui.icons.roundedPath
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -365,15 +366,11 @@ private fun GlassButton(size: Dp, onClick: () -> Unit, modifier: Modifier = Modi
 private fun Icon(size: Dp, draw: DrawScope.() -> Unit) = Canvas(Modifier.size(size), onDraw = draw)
 
 private fun DrawScope.play() {
-    val path = Path().apply {
-        moveTo(size.width * 0.2f, size.height * 0.08f)
-        lineTo(size.width * 0.94f, size.height / 2)
-        lineTo(size.width * 0.2f, size.height * 0.92f)
-        close()
-    }
+    val path = roundedPath(
+        listOf(Offset(size.width * 0.14f, 0f), Offset(size.width, size.height / 2), Offset(size.width * 0.14f, size.height)),
+        radius = size.width * 0.18f, closed = true
+    )
     drawPath(path, Color.White)
-    // Rounds the corners off
-    drawPath(path, Color.White, style = Stroke(size.width * 0.12f, join = StrokeJoin.Round))
 }
 
 private fun DrawScope.pause() {
@@ -387,12 +384,13 @@ private fun DrawScope.skip(forward: Boolean) {
     drawArc(Color.White, if (forward) -30f else 210f, if (forward) 300f else -300f, false, style = stroke)
     val way = if (forward) 1f else -1f
     val base = size.width * (0.5f - way * 0.03f)
-    drawPath(Path().apply {
-        moveTo(base + way * size.width * 0.23f, 0f)
-        lineTo(base, -size.height * 0.16f)
-        lineTo(base, size.height * 0.16f)
-        close()
-    }, Color.White)
+    drawPath(
+        roundedPath(
+            listOf(Offset(base + way * size.width * 0.23f, 0f), Offset(base, -size.height * 0.16f), Offset(base, size.height * 0.16f)),
+            radius = size.width * 0.05f, closed = true
+        ),
+        Color.White
+    )
 }
 
 private fun DrawScope.close() {
@@ -417,7 +415,7 @@ private fun DrawScope.pip() {
     }, Color.White, style = line)
     drawRoundRect(Color.White, Offset(w * 0.46f, w * 0.48f), Size(w * 0.54f, w * 0.42f), CornerRadius(w * 0.09f))
     drawLine(Color.White, Offset(w * 0.21f, w * 0.29f), Offset(w * 0.4f, w * 0.48f), line.width, StrokeCap.Round)
-    drawPath(Path().apply { moveTo(w * 0.42f, w * 0.33f); lineTo(w * 0.42f, w * 0.5f); lineTo(w * 0.25f, w * 0.5f) }, Color.White, style = line)
+    drawPath(roundedPath(listOf(Offset(w * 0.42f, w * 0.33f), Offset(w * 0.42f, w * 0.5f), Offset(w * 0.25f, w * 0.5f)), radius = w * 0.06f), Color.White, style = line)
 }
 
 /** A screen with a triangle rising into it from below, as on the AirPlay button. */
@@ -435,7 +433,7 @@ private fun DrawScope.airplay() {
         quadraticTo(w * 0.95f, w * 0.7f, w * 0.83f, w * 0.7f)
         lineTo(w * 0.75f, w * 0.7f)
     }, Color.White, style = Stroke(w * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    drawPath(Path().apply { moveTo(w * 0.5f, w * 0.62f); lineTo(w * 0.73f, w * 0.92f); lineTo(w * 0.27f, w * 0.92f); close() }, Color.White)
+    drawPath(roundedPath(listOf(Offset(w * 0.5f, w * 0.6f), Offset(w * 0.77f, w * 0.93f), Offset(w * 0.23f, w * 0.93f)), radius = w * 0.09f, closed = true), Color.White)
 }
 
 /** The dial on the playback speed button. */
@@ -454,10 +452,14 @@ private fun DrawScope.gauge() {
 private fun DrawScope.speaker(level: Float) {
     val w = size.width
     val h = size.height
-    drawPath(Path().apply {
-        moveTo(0f, h * 0.34f); lineTo(w * 0.16f, h * 0.34f); lineTo(w * 0.38f, h * 0.12f)
-        lineTo(w * 0.38f, h * 0.88f); lineTo(w * 0.16f, h * 0.66f); lineTo(0f, h * 0.66f); close()
-    }, Color.White)
+    drawPath(
+        roundedPath(
+            listOf(Offset(0f, h * 0.34f), Offset(w * 0.16f, h * 0.34f), Offset(w * 0.38f, h * 0.12f),
+            Offset(w * 0.38f, h * 0.88f), Offset(w * 0.16f, h * 0.66f), Offset(0f, h * 0.66f)),
+            radius = w * 0.08f, closed = true
+        ),
+        Color.White
+    )
     for (i in 0..2) {
         val r = w * (0.17f + 0.2f * i)
         drawArc(

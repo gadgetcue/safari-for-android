@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,9 +113,8 @@ fun LandscapeSidebar(
     onGroupName: () -> Unit,
     onBookmarks: () -> Unit,
     modifier: Modifier = Modifier,
-    // The library sidebar to the left of this one, which then takes the cut-out and the top button
-    besideLibrary: Boolean = false,
-    onLibrary: () -> Unit = onHide
+    // Shown under the tabs while the sidebar is wide
+    library: SidebarLibrary? = null
 ) {
     // Narrow, a touch on the open tab floats the titles over the page without moving it
     var peek by remember { mutableStateOf(false) }
@@ -127,9 +127,10 @@ fun LandscapeSidebar(
             peek = false
         }
     }
-    val inset = if (besideLibrary) 0.dp else leftInset()
-    val open = sidebarWidth("open") - leftInset() + inset
-    val closed = sidebarWidth("narrow") - leftInset() + inset
+    val inset = leftInset()
+    val open = sidebarWidth("open")
+    val closed = sidebarWidth("narrow")
+    var tabsOpen by rememberSaveable { mutableStateOf(true) }
     val target = when {
         state == "hidden" -> 0.dp
         peek -> open
@@ -140,7 +141,7 @@ fun LandscapeSidebar(
     var shape by remember { mutableStateOf("open") }
     if (state != "hidden") shape = state
     val width by animateDpAsState(target, sidebarSpring(), label = "sidebar")
-    if (!visible || width < 1.dp) return
+    if (!visible || width < 1.dp) return  // also keeps an overshooting spring from going below nothing
 
     val colors = SafariTheme.colors
     // While titles float in or out, the sidebar is as wide as it shows and its rows stretch with it
@@ -171,22 +172,28 @@ fun LandscapeSidebar(
                 horizontalAlignment = if (narrow) Alignment.CenterHorizontally else Alignment.Start
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!besideLibrary) SidebarButton(SafariIcon.VerticalTabs, "Show Library", onLongClick = onHide, onClick = onLibrary)
-                    else Spacer(Modifier.height(42.dp))
-                    if (!narrow) Row(
-                        Modifier.padding(start = 6.dp).clip(CircleShape).iosBounceClick { onGroupName() }.padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        SafariGlyph(SafariIcon.Person, colors.label, size = 15.dp)
-                        Text(groupName, style = SafariTypography.subheadline.copy(fontWeight = FontWeight.Bold), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                    SidebarButton(SafariIcon.VerticalTabs, "Hide Sidebar", onLongClick = onBookmarks, onClick = onHide)
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)) {
                     val scroll = rememberScrollState()
                     val at = SidebarTabs.highlighted(entries, activeId)
                     KeepInSight(scroll, at, maxHeight)
-                    Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+                    Column(Modifier.fillMaxWidth().iosBounce().verticalScroll(scroll, overscrollEffect = null)) {
+                        // The open tabs fold under their heading, as on the Mac. The narrow rail has no headings.
+                        val wide = !narrow && library != null
+                        if (wide) Section(
+                            when {
+                                library?.isPrivate == true -> "Private"
+                                groupName == "Tabs" -> if (tabs.size == 1) "1 Tab" else "${tabs.size} Tabs"
+                                else -> groupName
+                            },
+                            tabsOpen, { tabsOpen = !tabsOpen }
+                        ) {}
+                        androidx.compose.animation.AnimatedVisibility(
+                            !wide || tabsOpen,
+                            enter = androidx.compose.animation.expandVertically(sidebarSpring(), expandFrom = Alignment.Top) + androidx.compose.animation.fadeIn(),
+                            exit = androidx.compose.animation.shrinkVertically(sidebarSpring(), shrinkTowards = Alignment.Top) + androidx.compose.animation.fadeOut()
+                        ) {
                         Box(Modifier.fillMaxWidth()) {
                             GroupBackings(entries, narrow)
                             if (at >= 0) {
@@ -220,6 +227,8 @@ fun LandscapeSidebar(
                                 }
                             }
                         }
+                        }
+                        if (!narrow && library != null) LibrarySections(library)
                     }
                 }
                 SidebarButton(

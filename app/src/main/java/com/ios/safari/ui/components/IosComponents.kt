@@ -1091,10 +1091,12 @@ fun SiteMonogramAvatar(
         Color(0xFF00C7BE), Color(0xFF30B0C7), Color(0xFFFF2D55),
         Color(0xFF1C1C1E)
     )
-    val autoColor = remember(url, title) {
+    val picked = remember(url, title) {
         val idx = abs((url.ifBlank { title }).hashCode()) % palette.size
         palette[idx]
     }
+    // The near-black tile would vanish into a dark card
+    val autoColor = if (picked == Color(0xFF1C1C1E) && SafariTheme.colors.isDark) Color(0xFF48484A) else picked
     val whiteMark = remember(favicon) { favicon != null && !favicon.isRecycled && isWhiteMark(favicon) }
     val shape = RoundedCornerShape(cornerRadius)
     Box(

@@ -76,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -644,7 +645,16 @@ private fun StartPageGridContent(
                     Text("Recently Viewed", style = SafariTypography.title2.copy(fontSize = 21.sp), color = primaryText)
                     if (topics.isEmpty()) Text("Pages you browse show up here.", style = SafariTypography.footnote, color = primaryText)
                     // Two cards and the edge of the next, side by side, as in Safari
-                    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // The row runs to the screen's edges, so a held card has room to lift without being cut
+                    androidx.compose.foundation.lazy.LazyRow(
+                        modifier = Modifier.layout { row, limits ->
+                            val wider = limits.maxWidth + sides.roundToPx() * 2
+                            val placed = row.measure(limits.copy(minWidth = wider, maxWidth = wider))
+                            layout(limits.maxWidth, placed.height) { placed.place(-sides.roundToPx(), 0) }
+                        },
+                        contentPadding = PaddingValues(horizontal = sides),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         items(topics.size, key = { topics[it].group.id }) { index ->
                             val entry = topics[index]
                             val latest = entry.pages.first()
@@ -937,6 +947,8 @@ private fun StartCard(
                 .clip(RoundedCornerShape(22.dp))
                 .background(if (onPhoto) Color(0x80241A22) else if (colors.isDark) Color(0xE61E1E22) else Color(0xE8FFFFFF))
                 .combinedClickable(
+                    interactionSource = null,
+                    indication = com.ios.safari.ui.components.IosIndication.Card,
                     onClick = onClick,
                     onLongClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)

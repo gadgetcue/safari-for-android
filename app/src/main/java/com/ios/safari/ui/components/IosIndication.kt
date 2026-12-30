@@ -62,10 +62,12 @@ data class IosIndication(
     // For controls over video, which are dark whatever the theme is
     private val onDark: Boolean = false,
     // For rows that are capsules from end to end, as in a sidebar
-    private val pill: Boolean = false
+    private val pill: Boolean = false,
+    // The corner of a card, in dp, so that the ring follows its edge instead of being cut by it
+    private val card: Float = 0f
 ) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
-        IosIndicationNode(interactionSource, capsule, menu, lightOnly, onDark, pill)
+        IosIndicationNode(interactionSource, capsule, menu, lightOnly, onDark, pill, card)
 
     companion object {
         /** For wide pills, such as the address bar, that would otherwise read as rows. */
@@ -74,6 +76,8 @@ data class IosIndication(
         val Glow = IosIndication(lightOnly = true)
         val OnVideo = IosIndication(onDark = true)
         val SidebarRow = IosIndication(pill = true)
+        /** The Start Page cards. */
+        val Card = IosIndication(card = 22f)
     }
 }
 
@@ -83,7 +87,8 @@ private class IosIndicationNode(
     private val menu: Boolean,
     private val lightOnly: Boolean,
     private val onDark: Boolean,
-    private val pill: Boolean
+    private val pill: Boolean,
+    private val card: Float
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode, PointerInputModifierNode {
 
     private val press = Animatable(0f)
@@ -144,6 +149,7 @@ private class IosIndicationNode(
         val dark = onDark || colors.isDark
         val shape = if (menu) menuHighlight(size.width / density, size.height / density)
             else if (pill) HighlightShape(Rect(0f, 0f, size.width / density, size.height / density), minOf(size.width, size.height) / density / 2f)
+            else if (card > 0f) HighlightShape(Rect(0f, 0f, size.width / density, size.height / density), card)
             else highlightShape(size.width / density, size.height / density, capsule)
         val topLeft = Offset(shape.bounds.left, shape.bounds.top) * density
         val area = Size(shape.bounds.width, shape.bounds.height) * density

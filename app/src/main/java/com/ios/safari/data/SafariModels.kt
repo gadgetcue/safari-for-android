@@ -214,7 +214,7 @@ data class SafariSettings(
     val blockCookieBanners: Boolean = false,
     val preventCrossSiteTracking: Boolean = true,
     val blockAllCookies: Boolean = false,
-    // Say what the engine really is and accept third-party cookies, for sites that fail sign-in or captchas
+    // Accept third-party cookies, for sites that fail sign-in or captchas
     val fixSignIn: Boolean = false,
     val requireBiometricForPrivate: Boolean = false,
     val closeTabsPolicy: String = "manual", // "manual", "day", "week", "month"

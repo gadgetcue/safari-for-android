@@ -562,7 +562,7 @@ fun SafariSettingsSheetContent(
                     IosDivider()
                     IosRow(
                         title = "Fix Sign-In and Captchas",
-                        subtitle = "Act as Chrome, allow cookies",
+                        subtitle = "Allow cross-site cookies",
                         trailing = { IosToggleSwitch(settings.fixSignIn, { v -> onUpdateSettings { it.copy(fixSignIn = v) } }) }
                     )
                     IosDivider()

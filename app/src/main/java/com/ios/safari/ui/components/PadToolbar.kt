@@ -1,6 +1,15 @@
 package com.ios.safari.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -17,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.CircleShape
@@ -80,6 +90,18 @@ private fun PadButton(icon: SafariIcon, enabled: Boolean = true, onLongClick: ((
     }
 }
 
+/** What the open tab puts at the start of the address field. */
+val LocalAddressLeading = compositionLocalOf<(@Composable () -> Unit)?> { null }
+
+/** The open tabs, where the Compact layout puts them in the landscape toolbar itself. */
+class CompactTabs(
+    val tabs: List<TabItem>,
+    val faviconsByTab: Map<String, Bitmap>,
+    val faviconsByHost: Map<String, Bitmap>,
+    val onSelect: (String) -> Unit,
+    val onClose: (String) -> Unit
+)
+
 /**
  * Landscape, as Safari on iPhone: one bar on top with back (and forward) and bookmarks, the
  * address in the middle of the screen, then share, new tab and tabs.
@@ -102,6 +124,8 @@ fun PadToolbar(
     tabsMenu: TabsMenuModel?,
     sidebarShown: Boolean = false,
     onSidebar: (() -> Unit)? = null,
+    compact: CompactTabs? = null,
+    atBottom: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var showTabsMenu by remember { mutableStateOf(false) }
@@ -110,10 +134,55 @@ fun PadToolbar(
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .then(if (atBottom) Modifier.navigationBarsPadding() else Modifier.statusBarsPadding())
             .height(PAD_BAR)
             .padding(start = (if (sidebarShown) 0.dp else side) + 12.dp, end = side + 12.dp, top = 10.dp, bottom = 6.dp)
     ) {
+        val leading: @Composable () -> Unit = {
+            Row(
+                Modifier.align(Alignment.CenterStart),
+                horizontalArrangement = Arrangement.spacedBy(if (sidebarShown) 12.dp else 8.dp)
+            ) {
+                if (!sidebarShown && onSidebar != null) {
+                    LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
+                        PadButton(SafariIcon.VerticalTabs, onClick = onSidebar)
+                    }
+                }
+                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
+                    Row {
+                        PadButton(SafariIcon.Back, canGoBack, onBackLongPress, onBack)
+                        // Forward only takes room once there is somewhere to go, as on iPhone
+                        if (canGoForward) PadButton(SafariIcon.Forward, true, onForwardLongPress, onForward)
+                    }
+                }
+                // In the compact bar bookmarks are in the sidebar, as on iPad
+                if (!sidebarShown && (compact == null || onSidebar == null)) {
+                    LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
+                        PadButton(SafariIcon.Book, onLongClick = onBookmarksLongPress, onClick = onBookmarks)
+                    }
+                }
+            }
+        }
+        val trailing: @Composable (Modifier) -> Unit = { place ->
+            LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = place.liquidPress()) {
+                Row {
+                    PadButton(SafariIcon.Share, !tab.isStartPage, onClick = onShare)
+                    PadButton(SafariIcon.Plus, onClick = onNewTab)
+                    Box {
+                        tabsMenu?.let { TabsMenu(showTabsMenu, { showTabsMenu = false }, it) }
+                        PadButton(SafariIcon.Tabs, onLongClick = { showTabsMenu = true }, onClick = onTabs)
+                    }
+                }
+            }
+        }
+        if (compact != null) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                leading()
+                CompactTabRow(compact, tab.id, address, Modifier.weight(1f).padding(horizontal = 8.dp))
+                trailing(Modifier)
+            }
+            return@BoxWithConstraints
+        }
         // The address sits in the middle of the screen, clear of the wider of the two groups
         val history = if (canGoForward) 88.dp else 44.dp
         // With the sidebar showing, its own button and the bookmarks button leave the bar, as on iPad
@@ -127,39 +196,80 @@ fun PadToolbar(
         val squeezed = centred < 160.dp
         val addressWidth = if (squeezed) (maxWidth - leftWidth - 144.dp - 16.dp).coerceAtLeast(80.dp)
             else centred.coerceAtMost(if (phone) 368.dp else 620.dp)
-        Row(
-            Modifier.align(Alignment.CenterStart),
-            horizontalArrangement = Arrangement.spacedBy(if (sidebarShown) 12.dp else 8.dp)
-        ) {
-            if (!sidebarShown && onSidebar != null) {
-                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
-                    PadButton(SafariIcon.VerticalTabs, onClick = onSidebar)
-                }
-            }
-            LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
-                Row {
-                    PadButton(SafariIcon.Back, canGoBack, onBackLongPress, onBack)
-                    // Forward only takes room once there is somewhere to go, as on iPhone
-                    if (canGoForward) PadButton(SafariIcon.Forward, true, onForwardLongPress, onForward)
-                }
-            }
-            if (!sidebarShown) {
-                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
-                    PadButton(SafariIcon.Book, onLongClick = onBookmarksLongPress, onClick = onBookmarks)
-                }
-            }
-        }
         address(
             if (squeezed) Modifier.align(Alignment.CenterStart).padding(start = leftWidth + 8.dp).width(addressWidth)
             else Modifier.align(Alignment.Center).width(addressWidth)
         )
-        LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.align(Alignment.CenterEnd).liquidPress()) {
-            Row {
-                PadButton(SafariIcon.Share, !tab.isStartPage, onClick = onShare)
-                PadButton(SafariIcon.Plus, onClick = onNewTab)
-                Box {
-                    tabsMenu?.let { TabsMenu(showTabsMenu, { showTabsMenu = false }, it) }
-                    PadButton(SafariIcon.Tabs, onLongClick = { showTabsMenu = true }, onClick = onTabs)
+        trailing(Modifier.align(Alignment.CenterEnd))
+    }
+}
+
+/**
+ * The Compact Tab Bar of iPad: one long capsule of tabs, in which the open one is the address field.
+ * The others keep to their icon and title, and the row slides when they no longer all fit.
+ */
+@Composable
+private fun CompactTabRow(model: CompactTabs, activeId: String, address: @Composable (Modifier) -> Unit, modifier: Modifier) {
+    val colors = SafariTheme.colors
+    val tabs = model.tabs
+    val at = tabs.indexOfFirst { it.id == activeId }.coerceAtLeast(0)
+    BoxWithConstraints(modifier.fillMaxHeight()) {
+        val room = maxWidth
+        val others = (tabs.size - 1).coerceAtLeast(1)
+        val active = (room * 0.42f).coerceIn(220.dp.coerceAtMost(room), 360.dp.coerceAtMost(room))
+        val other = ((room - active) / others).coerceAtLeast(112.dp)
+        val scroll = rememberScrollState()
+        val step = with(LocalDensity.current) { (other + 1.dp).roundToPx() }
+        // The open tab is kept in sight, with its neighbour before it
+        LaunchedEffect(at, step, tabs.size) { scroll.animateScrollTo(((at - 1) * step).coerceAtLeast(0)) }
+        LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.matchParentSize()) {}
+        Row(Modifier.matchParentSize().clip(CircleShape).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEachIndexed { index, item ->
+                key(item.id) {
+                    val open = item.id == activeId
+                    val width by animateDpAsState(if (open) active else other, spring(dampingRatio = 0.9f, stiffness = 420f), label = "compactTab")
+                    // A hairline between two tabs, neither of them the open one
+                    if (index > 0) Box(
+                        Modifier.width(1.dp).height(18.dp)
+                            .background(if (open || tabs[index - 1].id == activeId) Color.Transparent else colors.label.copy(alpha = 0.14f))
+                    )
+                    if (open) Box(Modifier.width(width).fillMaxHeight()) {
+                        CompositionLocalProvider(
+                            LocalAddressLeading provides {
+                                Box(
+                                    Modifier.size(32.dp).clip(CircleShape)
+                                        .semantics { contentDescription = "Close Tab" }
+                                        .iosBounceClick { model.onClose(item.id) },
+                                    contentAlignment = Alignment.Center
+                                ) { SafariGlyph(SafariIcon.CloseCircle, colors.label, size = 17.dp) }
+                            }
+                        ) { address(Modifier.fillMaxWidth().align(Alignment.Center)) }
+                    } else Row(
+                        Modifier.width(width.coerceAtLeast(0.dp)).fillMaxHeight().clip(CircleShape)
+                            .semantics {
+                                role = Role.Tab
+                                selected = false
+                            }
+                            .iosBounceClick { model.onSelect(item.id) }
+                            .padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (item.isStartPage) SafariGlyph(SafariIcon.Grid3x3, colors.label, size = 14.dp)
+                        else SiteMonogramAvatar(
+                            title = item.title, url = item.url, size = 16.dp, cornerRadius = 4.dp,
+                            favicon = model.faviconsByTab[item.id] ?: model.faviconsByHost[BrowserUtils.extractHost(item.url)]
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (item.isStartPage) "Start Page" else item.title.ifBlank { item.url },
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = SafariTypography.caption.copy(fontWeight = FontWeight.Medium, fontSize = 13.sp),
+                            color = colors.secondaryLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

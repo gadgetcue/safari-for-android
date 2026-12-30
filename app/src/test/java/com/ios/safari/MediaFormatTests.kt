@@ -49,3 +49,14 @@ class MediaFormatTests {
         assertEquals("Video.mp4", MediaFormats.fileName("...", "video:720"))
     }
 }
+
+class SizeEstimateTests {
+    @org.junit.Test fun theSizeShownIsTheFileThatArrives() {
+        val json = """{"title":"a","duration":100,"formats":[
+            {"ext":"mp4","vcodec":"avc1.4d401f","acodec":"none","height":720,"tbr":2000},
+            {"ext":"mp4","vcodec":"avc1.4d401f","acodec":"none","height":720,"tbr":600,"filesize":7500000},
+            {"ext":"mp4","vcodec":"av01.0.05M.08","acodec":"none","height":720,"tbr":700,"filesize":9000000},
+            {"ext":"m4a","vcodec":"none","acodec":"mp4a","tbr":128,"filesize":1000000}]}"""
+        org.junit.Assert.assertEquals(10_000_000L, com.ios.safari.engine.MediaFormats.parse(json).video.single().bytes)
+    }
+}

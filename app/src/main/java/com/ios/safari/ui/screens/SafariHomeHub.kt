@@ -39,6 +39,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -53,7 +54,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import com.ios.safari.ui.components.glide
-import androidx.compose.ui.layout.onPlaced
 import com.ios.safari.ui.components.iosBounce
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -154,6 +154,8 @@ fun SafariHomeHub(
     onOpenCustomize: () -> Unit,
     onOpenTabGroups: () -> Unit,
     modifier: Modifier = Modifier,
+    /** How much wider the page will still get once the sidebar has finished moving. */
+    sidebarToGo: Dp = 0.dp,
     onOpenTab: (String) -> Unit = {},
     onOpenInGroup: (List<String>, String) -> Unit = { _, _ -> },
     onHideTopic: (String) -> Unit = {},
@@ -237,7 +239,8 @@ fun SafariHomeHub(
                         onRestoreClosedTab = onRestoreClosedTab,
                         onOpenCustomize = onOpenCustomize,
                         onOpenTabGroups = onOpenTabGroups,
-                        onOpenSettings = onOpenSettings
+                        onOpenSettings = onOpenSettings,
+                        sidebarToGo = sidebarToGo
                     )
                         } else {
                             androidx.activity.compose.BackHandler { topic = null }
@@ -412,7 +415,8 @@ private fun StartPageGridContent(
     onOpenCustomize: () -> Unit,
     onOpenTabGroups: () -> Unit,
     readingList: List<ReadingListItem>,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    sidebarToGo: Dp
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
@@ -421,16 +425,17 @@ private fun StartPageGridContent(
     // Eight to a row on its side, four upright, as on iPhone
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     // On its side the row holds what fits, so it takes more or fewer as a sidebar closes or opens
-    var room by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val glides = remember { com.ios.safari.ui.components.GlideStore() }
     val tile = if (wide) 52.dp else 62.dp
     val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 24.dp else 16.dp
-    val columns = if (!wide) 4 else if (room == 0) 8
-        else with(density) { ((room.toDp() - sides * 2) / 84.dp).toInt() }.coerceIn(4, 12)
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // The row holds what fits once the sidebar has arrived, so the tiles set off once, straight there
+    val columns = if (!wide) 4 else ((maxWidth + sidebarToGo - sides * 2) / 84.dp).toInt().coerceIn(4, 12)
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().onSizeChanged { room = it.width }.iosBounce(),
+        modifier = Modifier.fillMaxSize().iosBounce(),
         overscrollEffect = null,
         contentPadding = PaddingValues(start = sides, end = sides, top = topPad + 8.dp, bottom = bottomPad + 24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
@@ -496,14 +501,14 @@ private fun StartPageGridContent(
                     var drag by remember { mutableStateOf(Offset.Zero) }
                     var menuFor by remember { mutableStateOf<String?>(null) }
                     var tileSize by remember { mutableStateOf(IntSize.Zero) }
-                    val favoriteRow: @Composable (List<BookmarkItem?>) -> Unit = { rowItems ->
+                    val favoriteRow: @Composable (Int, List<BookmarkItem?>) -> Unit = { line, rowItems ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .zIndex(if (rowItems.any { it != null && it.id == dragId }) 1f else 0f),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            rowItems.forEach { item ->
+                            rowItems.forEachIndexed { column, item ->
                                 if (item == null) {
                                     Column(
                                         modifier = Modifier.weight(1f).iosBounceClick { onAddFavorite() },
@@ -529,7 +534,7 @@ private fun StartPageGridContent(
                                         modifier = Modifier
                                             .weight(1f)
                                             .zIndex(if (lifted) 1f else 0f)
-                                            .glide(item.id, glides)
+                                            .glide(item.id, glides, column, line, columns, 12.dp)
                                             .onSizeChanged { tileSize = it }
                                             .graphicsLayer {
                                                 scaleX = lift
@@ -591,9 +596,9 @@ private fun StartPageGridContent(
                             repeat((columns - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    Column(Modifier.onPlaced { glides.anchor = it }) {
+                    Column {
                         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                            rows.take(2).forEach { favoriteRow(it) }
+                            rows.take(2).forEachIndexed { line, items -> favoriteRow(line, items) }
                         }
                         androidx.compose.animation.AnimatedVisibility(
                             visible = favoritesOpen,
@@ -605,7 +610,7 @@ private fun StartPageGridContent(
                                 androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(280))
                         ) {
                             Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                                rows.drop(2).forEach { favoriteRow(it) }
+                                rows.drop(2).forEachIndexed { line, items -> favoriteRow(line + 2, items) }
                             }
                         }
                     }
@@ -792,6 +797,7 @@ private fun StartPageGridContent(
                 }
             }
         }
+    }
     }
 }
 

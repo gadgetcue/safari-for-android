@@ -408,6 +408,7 @@ fun SafariBrowserApp(
                         }
                 ) {
                     SafariHomeHub(
+                                            sidebarToGo = if (isVerticalLayout) 0.dp else sidebarWidth - sidebarTarget,
                                             selectedSegment = controller.homeSegment,
                                             onSelectSegment = { controller.homeSegment = it },
                                             config = state.settings.startPage,

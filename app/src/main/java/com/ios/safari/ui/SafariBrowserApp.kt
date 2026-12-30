@@ -479,9 +479,11 @@ fun SafariBrowserApp(
                     StartPageTheme(startTone, settings.appearanceMode, controller.isPrivateMode, settings.liquidGlassTint) {
 SafariHomeHub(
                                             modifier = Modifier.topBlur(
-                                                height = if (layoutMode == "ipad" && !barAtBottom) statusBarTop + topBar else 0.dp,
+                                                // Whatever is above the page: the bars where they are at the top, else the status bar
+                                                height = statusBarTop + pageTop + (if (pageTop == 0.dp) 12.dp else 0.dp),
                                                 tint = (if (SafariTheme.colors.isDark || controller.isPrivateMode) Color(0xFF1C1C1E) else Color(0xFFF9F9FB)).copy(alpha = 0.55f),
-                                                line = SafariTheme.colors.label.copy(alpha = 0.08f)
+                                                line = SafariTheme.colors.label.copy(alpha = 0.08f),
+                                                soft = pageTop == 0.dp
                                             ),
                                             sidebarToGo = if (isVerticalLayout) 0.dp else sidebarWidth - sidebarTarget,
                                             selectedSegment = controller.homeSegment,

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A scrolled Start Page is frosted under the status bar too, so names no longer run into the clock
+
 - The Start Page shows every favorite, with Add after the last one, and a touched favorite darkens its icon only
 
 **Tab overview on its side, as on iPad**

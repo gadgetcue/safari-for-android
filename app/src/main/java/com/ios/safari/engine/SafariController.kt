@@ -164,6 +164,8 @@ class SafariController(
         scheduleDownloadPoll(0L)
         webViewManager.pruneHistory(Profiles.allTabIds(persistedState))
         DownloadFolder.tree = settings.downloadFolder
+        DownloadNetwork.wifiOnly = settings.downloadWifiOnly
+        DownloadNetwork.combine = settings.downloadCombine
         webViewManager.onHistorySwipe = { steps -> if (steps < 0) goBack() else goForward() }
         syncOfflineReading()
         if (BackupManager.afterRestore(context, persistedState)) {
@@ -1529,6 +1531,11 @@ class SafariController(
     private fun applySettings(transform: (SafariSettings) -> SafariSettings) {
         updateState { state -> state.copy(settings = transform(state.settings)) }
         DownloadFolder.tree = settings.downloadFolder
+        if (DownloadNetwork.wifiOnly != settings.downloadWifiOnly || DownloadNetwork.combine != settings.downloadCombine) {
+            DownloadNetwork.wifiOnly = settings.downloadWifiOnly
+            DownloadNetwork.combine = settings.downloadCombine
+            DownloadHub.networkChanged()
+        }
         webViewManager.applyAllSettings()
         webViewManager.syncShieldScripts()
         if (!activeTab.isStartPage) {

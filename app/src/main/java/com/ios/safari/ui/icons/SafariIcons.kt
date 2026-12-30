@@ -43,7 +43,8 @@ enum class SafariIcon {
     FilterLines, VerticalTabs, MoonStars, ShieldBan,
     MenuBarsLeft, Grid3x3, ArrowDownLeftCircle, BookmarkRibbon, Bell, Puzzle,
     Assistant, PlusSquare, ShieldHalf, ReportBubble, FindDoc, HalfCircle, Shrink, PictureInPicture,
-    CheckCircle, ArrowRight, Link, Camera, Expand, Person, Ellipsis
+    CheckCircle, ArrowRight, Link, Camera, Expand, Person, Ellipsis,
+    FileVideo, FileImage, FileDoc, FileArchive, Wifi, CellBars
 }
 
 @Composable
@@ -454,6 +455,36 @@ private fun DrawScope.drawGlyph(
             drawCircle(c, radius = x(0.38f), center = p(0.50f, 0.50f), style = stroke)
             drawLine(c, p(0.50f, 0.28f), p(0.50f, 0.52f), strokeWidth = sw, cap = StrokeCap.Round)
             drawLine(c, p(0.50f, 0.52f), p(0.66f, 0.60f), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+        SafariIcon.FileVideo -> {
+            drawPath(roundedPath(listOf(p(0.12f, 0.20f), p(0.88f, 0.20f), p(0.88f, 0.80f), p(0.12f, 0.80f)), radius = x(0.14f), closed = true), c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.41f, 0.36f), p(0.66f, 0.50f), p(0.41f, 0.64f)), radius = x(0.05f), closed = true), c, style = stroke)
+        }
+        SafariIcon.FileImage -> {
+            drawPath(roundedPath(listOf(p(0.14f, 0.18f), p(0.86f, 0.18f), p(0.86f, 0.82f), p(0.14f, 0.82f)), radius = x(0.14f), closed = true), c, style = stroke)
+            drawCircle(c, radius = x(0.07f), center = p(0.36f, 0.39f), style = stroke)
+            drawPath(roundedPath(listOf(p(0.22f, 0.80f), p(0.60f, 0.50f), p(0.86f, 0.70f)), radius = x(0.08f)), c, style = stroke)
+        }
+        SafariIcon.FileDoc -> {
+            drawPath(roundedPath(listOf(p(0.22f, 0.12f), p(0.58f, 0.12f), p(0.78f, 0.32f), p(0.78f, 0.88f), p(0.22f, 0.88f)), radius = x(0.09f), closed = true), c, style = stroke)
+            listOf(0.52f, 0.68f).forEach { drawLine(c, p(0.36f, it), p(0.64f, it), strokeWidth = sw, cap = StrokeCap.Round) }
+        }
+        SafariIcon.FileArchive -> {
+            drawPath(roundedPath(listOf(p(0.18f, 0.14f), p(0.82f, 0.14f), p(0.82f, 0.86f), p(0.18f, 0.86f)), radius = x(0.16f), closed = true), c, style = stroke)
+            listOf(0.16f to 0.26f, 0.37f to 0.46f, 0.57f to 0.66f).forEach { (from, to) ->
+                drawLine(c, p(0.50f, from), p(0.50f, to), strokeWidth = sw, cap = StrokeCap.Round)
+            }
+        }
+        SafariIcon.Wifi -> {
+            listOf(0.56f, 0.34f).forEach { r ->
+                drawArc(c, 225f, 90f, false, p(0.50f - r, 0.78f - r), Size(x(r * 2), y(r * 2)), style = stroke)
+            }
+            drawCircle(c, radius = x(0.08f), center = p(0.50f, 0.74f))
+        }
+        SafariIcon.CellBars -> {
+            listOf(0.20f to 0.62f, 0.40f to 0.48f, 0.60f to 0.34f, 0.80f to 0.20f).forEach { (at, top) ->
+                drawLine(c, p(at, top), p(at, 0.80f), strokeWidth = sw * 1.3f, cap = StrokeCap.Round)
+            }
         }
         SafariIcon.Folder -> {
             drawPath(roundedPath(listOf(p(0.14f, 0.28f), p(0.40f, 0.28f), p(0.48f, 0.38f), p(0.86f, 0.38f), p(0.86f, 0.78f), p(0.14f, 0.78f)), radius = x(0.09f), closed = true), c, style = stroke)

@@ -202,4 +202,33 @@ class DownloadTests {
         assertEquals("a.zip", merged[0].fileName)
         assertEquals(true, merged[0].resumable)
     }
+    @Test
+    fun aSecondNetworkTakesItsShareAndIsCountedApart() {
+        val state = TransferState()
+        delayMs = 5
+        val run = RangeDownload(
+            address, part, state, { emptyMap() }, connections = 6, minSegmentBytes = 100_000, pieces = 24,
+            link = { worker, _ -> RangeDownload.Link(worker % 2 == 1) { it.openConnection() } }
+        )
+        assertEquals(RangeDownload.Result.Completed, run.run())
+        assertEquals(24, state.segments.size)
+        assertTrue(run.mobileBytes.get() in 1 until content.size.toLong())
+        assertArrayEquals(content, part.readBytes())
+    }
+
+    @Test
+    fun aSecondNetworkThatFailsIsDoneWithout() {
+        val state = TransferState()
+        val run = RangeDownload(
+            address, part, state, { emptyMap() }, minSegmentBytes = 500_000, retryDelaysMs = longArrayOf(10, 20),
+            link = { worker, failures ->
+                if (worker % 2 == 1 && failures == 0) RangeDownload.Link(true) { throw java.io.IOException("no route") }
+                else RangeDownload.Link.DEFAULT
+            }
+        )
+        assertEquals(RangeDownload.Result.Completed, run.run())
+        assertEquals(0L, run.mobileBytes.get())
+        assertArrayEquals(content, part.readBytes())
+    }
+
 }

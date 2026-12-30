@@ -66,23 +66,27 @@ internal fun SheetFrame(
     button: @Composable BoxScope.(Modifier) -> Unit,
     scrolled: Boolean,
     leading: (@Composable BoxScope.(Modifier) -> Unit)? = null,
+    /** A switcher that belongs to the bar, under the title. */
+    below: (@Composable () -> Unit)? = null,
     list: @Composable (behind: Modifier, top: Dp) -> Unit
 ) {
     val colors = SafariTheme.colors
     val behind = rememberBackdrop(true, true)
+    val bar = if (below == null) HEADER else HEADER + 48.dp
     Box(Modifier.fillMaxSize()) {
-        list(Modifier.fillMaxSize().backdropSource(behind).background(colors.groupedBackground), HEADER)
+        list(Modifier.fillMaxSize().backdropSource(behind).background(colors.groupedBackground), bar)
         // Clipped, or the blurred copy of the whole list spills down over the rows
-        Box(Modifier.fillMaxWidth().height(HEADER).clipToBounds().backdropBlur(behind)) {
+        Box(Modifier.fillMaxWidth().height(bar).clipToBounds().backdropBlur(behind)) {
             // Thinner when the blur is there to show through it
             Box(Modifier.matchParentSize().background(colors.groupedBackground.copy(
                 alpha = if (behind != null) (0.78f + 0.4f * (colors.liquidGlassTint - 0.42f)).coerceIn(0.6f, 0.96f) else 1f
             )))
-            Box(Modifier.matchParentSize().padding(top = 8.dp)) {
+            Box(Modifier.fillMaxWidth().height(HEADER).padding(top = 8.dp)) {
                 Text(title, style = SafariTypography.headline, color = colors.label, modifier = Modifier.align(Alignment.Center))
                 button(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))
                 leading?.invoke(this, Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
             }
+            if (below != null) Box(Modifier.align(Alignment.BottomCenter)) { below() }
             if (scrolled) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = colors.separator)
         }
     }

@@ -135,6 +135,7 @@ data class DownloadItem(
     val status: String = "completed", // downloading, paused, completed, failed
     val createdAt: Long = System.currentTimeMillis(),
     val bytesPerSecond: Long = 0L,
+    val mobileBytesPerSecond: Long = 0L,
     /** The server takes byte ranges, so the download can be paused. */
     val resumable: Boolean = false,
     val error: String = ""
@@ -251,7 +252,11 @@ data class SafariSettings(
     val cameraAccess: String = "ask", // "ask", "allow", "deny"
     val microphoneAccess: String = "ask",
     val locationAccess: String = "ask",
-    val saveReadingOffline: Boolean = false
+    val saveReadingOffline: Boolean = false,
+    // Downloads
+    val downloadWifiOnly: Boolean = false,
+    /** Uses mobile data beside Wi-Fi, so it starts off. */
+    val downloadCombine: Boolean = false
 )
 
 @Serializable

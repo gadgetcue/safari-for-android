@@ -1256,7 +1256,7 @@ fun SafariBrowserApp(
                     else -> 0.93f
                 },
                 dragStripOverContent = sheet == SafariSheet.SETTINGS || sheet == SafariSheet.CUSTOMIZE_MENU ||
-                    sheet == SafariSheet.CUSTOMIZE_START
+                    sheet == SafariSheet.CUSTOMIZE_START || sheet == SafariSheet.DOWNLOADS
             ) {
                 when (sheet) {
                     SafariSheet.PAGE_MENU -> Unit
@@ -1323,7 +1323,9 @@ fun SafariBrowserApp(
 
                     SafariSheet.DOWNLOADS -> DownloadsSheetContent(
                         downloads = state.downloads,
-                        cleanup = settings.downloadCleanup,
+                        settings = settings,
+                        onUpdateSettings = { controller.updateSettings(it) },
+                        onError = { controller.showToast(it) },
                         onCleanupChange = { rule ->
                             controller.updateSettings { it.copy(downloadCleanup = rule) }
                             controller.tidyDownloads()

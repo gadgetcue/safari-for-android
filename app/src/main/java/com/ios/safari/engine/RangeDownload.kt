@@ -27,8 +27,21 @@ class RangeDownload(
     private val onResponse: (finalUrl: String, contentType: String, disposition: String) -> Unit = { _, _, _ -> },
     private val connections: Int = 4,
     private val minSegmentBytes: Long = 1L shl 20,
-    private val retryDelaysMs: LongArray = longArrayOf(1_000, 2_000, 4_000, 8_000, 15_000, 30_000, 30_000, 30_000)
+    private val retryDelaysMs: LongArray = longArrayOf(1_000, 2_000, 4_000, 8_000, 15_000, 30_000, 30_000, 30_000),
+    /** How many ranges a new file is cut into. More than [connections] lets a faster network take more of them. */
+    private val pieces: Int = connections,
+    /** The network a connection goes over. [failures] is how many times running its worker has failed. */
+    private val link: (worker: Int, failures: Int) -> Link = { _, _ -> Link.DEFAULT }
 ) {
+    class Link(val mobile: Boolean, val open: (URL) -> java.net.URLConnection) {
+        companion object {
+            val DEFAULT = Link(false) { it.openConnection() }
+        }
+    }
+
+    /** Bytes this run has had over mobile data, for the speed shown. */
+    val mobileBytes = java.util.concurrent.atomic.AtomicLong()
+
     sealed class Result {
         object Completed : Result()
         object Stopped : Result()
@@ -117,7 +130,7 @@ class RangeDownload(
             val readyFor = if (ready != null) pending.poll() else null
             Thread({
                 try {
-                    work(pending, alive, readyFor, ready)
+                    work(index, pending, alive, readyFor, ready)
                 } catch (e: Throwable) {
                     errors.add(e)
                     aborted = true
@@ -179,7 +192,7 @@ class RangeDownload(
     }
 
     private fun split(total: Long): List<DownloadSegment> {
-        val count = (total / minSegmentBytes).coerceIn(1L, connections.toLong())
+        val count = (total / minSegmentBytes).coerceIn(1L, pieces.toLong())
         val size = total / count
         return (0 until count).map { i ->
             DownloadSegment(i * size, if (i == count - 1) total - 1 else (i + 1) * size - 1)
@@ -187,6 +200,7 @@ class RangeDownload(
     }
 
     private fun work(
+        worker: Int,
         pending: ConcurrentLinkedQueue<Int>,
         alive: AtomicInteger,
         readyFor: Int?,
@@ -198,13 +212,16 @@ class RangeDownload(
         while (index != null && !stopped && !aborted) {
             val segment = state.segments[index]
             val before = segment.done
+            val over = link(worker, failures)
             try {
-                fetch(segment, connection)
+                fetch(segment, connection, over)
                 connection = null
                 failures = 0
                 index = pending.poll()
             } catch (e: Changed) {
-                throw e
+                // A carrier can answer differently from the Wi-Fi: ask again the usual way before believing it
+                if (!over.mobile || connection != null) throw e
+                failures++
             } catch (e: IOException) {
                 connection = null
                 if (stopped || aborted) break
@@ -236,9 +253,11 @@ class RangeDownload(
         stopSignal.await(retryDelaysMs[failures], TimeUnit.MILLISECONDS)
     }
 
-    private fun fetch(segment: DownloadSegment, ready: HttpURLConnection?) {
+    private fun fetch(segment: DownloadSegment, ready: HttpURLConnection?, over: Link) {
         val from = segment.start + segment.done
-        val connection = ready ?: connect(url, "bytes=$from-${segment.end}", state.validator.ifEmpty { null })
+        val connection = ready ?: connect(url, "bytes=$from-${segment.end}", state.validator.ifEmpty { null }, over)
+        // The connection that found out about the file was made the usual way
+        val mobile = ready == null && over.mobile
         try {
             if (ready == null) {
                 val code = connection.responseCode
@@ -256,6 +275,7 @@ class RangeDownload(
                         if (read < 0) break
                         out.write(buffer, 0, read)
                         segment.done += read
+                        if (mobile) mobileBytes.addAndGet(read.toLong())
                         left -= read
                     }
                 }
@@ -272,10 +292,10 @@ class RangeDownload(
     }
 
     /** Follows redirects by hand so each host gets only its own cookies. */
-    private fun connect(address: String, range: String?, ifRange: String?): HttpURLConnection {
+    private fun connect(address: String, range: String?, ifRange: String?, over: Link = Link.DEFAULT): HttpURLConnection {
         var target = URL(address)
         repeat(10) {
-            val connection = target.openConnection() as HttpURLConnection
+            val connection = over.open(target) as HttpURLConnection
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 20_000
             connection.readTimeout = 30_000

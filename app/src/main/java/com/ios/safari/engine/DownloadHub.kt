@@ -32,7 +32,9 @@ data class DownloadProgress(
     val bytesPerSecond: Long,
     val resumable: Boolean,
     val localPath: String,
-    val error: String
+    val error: String,
+    /** The part of [bytesPerSecond] that comes over mobile data. */
+    val mobileBytesPerSecond: Long = 0L
 )
 
 /** Speed over the last few seconds, so the figure does not jump with every packet. */
@@ -58,6 +60,8 @@ object DownloadHub {
         var run: RangeDownload? = null
         val meter = SpeedMeter()
         var speed = 0L
+        val mobileMeter = SpeedMeter()
+        var mobileSpeed = 0L
         var cookies: ((String) -> String?)? = null
     }
 
@@ -78,6 +82,7 @@ object DownloadHub {
                     val bytes = task.run!!.downloaded
                     task.record.bytes = bytes
                     task.speed = task.meter.add(now, bytes)
+                    task.mobileSpeed = task.mobileMeter.add(now, task.run!!.mobileBytes.get())
                     save(task.record)
                 }
                 ticking = active.isNotEmpty()
@@ -89,6 +94,7 @@ object DownloadHub {
     }
 
     private const val TICK_MS = 800L
+    const val WAITING = "Waiting for Wi-Fi"
 
     @Synchronized
     fun attach(context: Context) {
@@ -105,6 +111,7 @@ object DownloadHub {
             record.bytes = record.state.segments.sumOf { it.done }.coerceAtLeast(if (record.status == "completed") record.bytes else 0L)
             tasks[record.id] = Task(record)
         }
+        DownloadNetwork.watch(application) { main.post { networkChanged() } }
     }
 
     fun addListener(listener: () -> Unit) = synchronized(this) { listeners.add(listener) }.let { }
@@ -135,7 +142,8 @@ object DownloadHub {
             bytesPerSecond = if (r.status == "downloading") task.speed else 0L,
             resumable = r.state.ranged,
             localPath = r.localPath,
-            error = r.error
+            error = r.error,
+            mobileBytesPerSecond = if (r.status == "downloading") task.mobileSpeed else 0L
         )
     }
 
@@ -162,6 +170,37 @@ object DownloadHub {
         }
         changed()
         refreshService()
+    }
+
+    /** Holds downloads back while they may only use Wi-Fi and there is none, and lets them go when there is. */
+    fun networkChanged() {
+        val context = app ?: return
+        if (DownloadNetwork.waits(context)) {
+            val running = synchronized(this) { tasks.values.filter { it.run != null && it.record.status == "downloading" }.map { it.record.id } }
+            if (running.isEmpty()) return
+            synchronized(this) { running.forEach { id -> tasks[id]?.let { hold(it) } } }
+            changed()
+            refreshService()
+        } else {
+            val held = synchronized(this) { tasks.values.filter { it.record.status == "paused" && it.record.error == WAITING }.map { it.record.id } }
+            held.forEach { resume(context, it) }
+            updateMobile()
+        }
+    }
+
+    private fun hold(task: Task) {
+        task.record.status = "paused"
+        task.record.error = WAITING
+        task.run?.let { task.record.bytes = it.downloaded; it.stop() }
+        save(task.record)
+        settled.add(progressOf(task))
+    }
+
+    /** Mobile data is kept up only while a download could be using it. */
+    private fun updateMobile() {
+        val context = app ?: return
+        val busy = synchronized(this) { tasks.values.any { it.record.status == "downloading" } }
+        DownloadNetwork.holdMobile(context, busy && DownloadNetwork.combining())
     }
 
     /** Carries on a paused download, or tries a failed one again, keeping what it already has. */
@@ -210,10 +249,14 @@ object DownloadHub {
         val context = app ?: return
         val record = task.record
         val part = partFile(context, record.id)
+        val both = DownloadNetwork.combining()
         val run = RangeDownload(
             url = record.url,
             part = part,
             state = record.state,
+            connections = if (both) 6 else 4,
+            pieces = if (both) 24 else 4,
+            link = { worker, failures -> DownloadNetwork.link(context, worker, failures) },
             headersFor = { address ->
                 buildMap {
                     if (record.userAgent.isNotBlank()) put("User-Agent", record.userAgent)
@@ -234,6 +277,17 @@ object DownloadHub {
             }
         )
         task.run = run
+        if (DownloadNetwork.waits(context)) {
+            // Not started at all; it goes when Wi-Fi comes
+            task.run = null
+            record.status = "paused"
+            record.error = WAITING
+            save(record)
+            settled.add(progressOf(task))
+            main.post { changed(); refreshService() }
+            return
+        }
+        updateMobile()
         Thread({ finish(task, run, part, run.run()) }, "download").start()
         if (!ticking) {
             ticking = true
@@ -354,6 +408,8 @@ object DownloadHub {
     }
 
     private fun refreshService() {
+        // Whatever changed may have ended the last download that mobile data was up for
+        updateMobile()
         main.post { DownloadService.refresh() }
     }
 
@@ -370,6 +426,7 @@ object DownloadHub {
                 downloadedBytes = now.downloadedBytes,
                 sizeBytes = if (now.totalBytes > 0L) now.totalBytes else item.sizeBytes,
                 bytesPerSecond = now.bytesPerSecond,
+                mobileBytesPerSecond = now.mobileBytesPerSecond,
                 resumable = now.resumable,
                 localPath = now.localPath.ifEmpty { item.localPath },
                 error = now.error

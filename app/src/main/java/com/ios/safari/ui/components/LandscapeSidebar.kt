@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
@@ -173,10 +174,11 @@ fun LandscapeSidebar(
 
     // Floating titles cover the toolbar's buttons rather than sit under them
     Box(modifier.then(if (floating) Modifier.zIndex(1f) else Modifier).width(width).fillMaxHeight().clipToBounds()) {
-        // Laid out at its full width and moved, so nothing reflows while it slides
+        // Laid out at its full width and held by its right edge, so nothing reflows while it slides.
+        // It has to be let past the narrower box, or it is squeezed and its edge trails the page's
         Box(
             Modifier
-                .offset(x = width - full)
+                .wrapContentWidth(Alignment.End, unbounded = true)
                 .width(full)
                 .fillMaxHeight()
                 .background(fill)

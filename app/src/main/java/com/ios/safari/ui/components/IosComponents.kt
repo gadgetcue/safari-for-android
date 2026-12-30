@@ -880,7 +880,9 @@ fun IosRow(
     titleColor: Color = SafariTheme.colors.label,
     showChevron: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    /** A picture in place of [leadingIcon]. */
+    leading: (@Composable () -> Unit)? = null
 ) {
     val colors = SafariTheme.colors
     Row(
@@ -890,7 +892,10 @@ fun IosRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (leadingIcon != null) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(12.dp))
+        } else if (leadingIcon != null) {
             if (leadingIconBg != null) {
                 Box(
                     modifier = Modifier

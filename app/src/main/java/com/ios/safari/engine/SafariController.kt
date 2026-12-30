@@ -1911,8 +1911,8 @@ class SafariController(
 
     val supportsProfiles: Boolean get() = webViewManager.supportsProfiles
 
-    fun createProfile(name: String, color: Int, favoritesFolderId: String) {
-        val profile = Profile(name = name.trim().ifBlank { "Profile" }, color = color, favoritesFolderId = favoritesFolderId)
+    fun createProfile(name: String, color: Int, favoritesFolderId: String, avatar: String = "") {
+        val profile = Profile(name = name.trim().ifBlank { "Profile" }, color = color, favoritesFolderId = favoritesFolderId, avatar = avatar)
         updateState { Profiles.add(it, profile) }
         switchProfile(profile.id)
     }

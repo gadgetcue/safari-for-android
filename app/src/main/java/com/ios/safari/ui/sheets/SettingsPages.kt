@@ -545,8 +545,22 @@ private fun ProfilePage(controller: SafariController, id: String?, onDone: () ->
     var color by remember(id) { mutableStateOf(existing?.color ?: (Profiles.all(state).size.coerceAtLeast(1) % PROFILE_COLORS.size)) }
     var folder by remember(id) { mutableStateOf(existing?.favoritesFolderId ?: BookmarkItem.FAVORITES_FOLDER_ID) }
     var confirming by remember(id) { mutableStateOf(false) }
+    var avatar by remember(id) {
+        mutableStateOf(
+            if (existing != null) profilePicture(existing.avatar, existing.id).key
+            else {
+                // A new profile starts on an animal nobody is wearing yet.
+                val worn = Profiles.all(state).map { profilePicture(it.avatar, it.id).key }.toSet()
+                PROFILE_PICTURES.drop(1).firstOrNull { it.key !in worn }?.key ?: PROFILE_PICTURES[1].key
+            }
+        )
+    }
+    val picture = profilePicture(avatar, id)
 
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            ProfileAvatar(picture, color, 112.dp, picture.label)
+        }
         IosInsetGroup {
             Field("Name", name, { name = it })
             IosDivider()
@@ -564,6 +578,9 @@ private fun ProfilePage(controller: SafariController, id: String?, onDone: () ->
                 }
             }
         }
+        IosInsetGroup(header = "Picture") {
+            ProfilePicturePicker(picture, color) { avatar = it.key }
+        }
         IosInsetGroup(header = "Favorites Folder") {
             state.bookmarkFolders.filterNot { it.id.startsWith(BookmarkItem.GROUP_PREFIX) }.forEachIndexed { i, f ->
                 if (i > 0) IosDivider()
@@ -573,12 +590,12 @@ private fun ProfilePage(controller: SafariController, id: String?, onDone: () ->
         IosInsetGroup {
             if (existing == null) {
                 ActionRow("Create Profile", enabled = name.isNotBlank()) {
-                    controller.createProfile(name, color, folder)
+                    controller.createProfile(name, color, folder, avatar)
                     onDone()
                 }
             } else {
                 ActionRow("Save", enabled = name.isNotBlank()) {
-                    controller.updateProfile(Profile(existing.id, name.trim(), color, folder))
+                    controller.updateProfile(Profile(existing.id, name.trim(), color, folder, avatar))
                     onDone()
                 }
                 if (existing.id != state.activeProfileId) {

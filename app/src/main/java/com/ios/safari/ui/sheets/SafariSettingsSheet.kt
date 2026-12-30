@@ -692,8 +692,7 @@ fun SafariSettingsSheetContent(
                         IosRow(
                             title = profile.name,
                             value = if (profile.id == state.activeProfileId) "In use" else null,
-                            leadingIcon = SafariIcon.Person,
-                            leadingIconTint = profileColor(profile.color),
+                            leading = { ProfileAvatar(profile) },
                             showChevron = true,
                             onClick = { page = "profile:${profile.id}" }
                         )

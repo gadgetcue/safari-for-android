@@ -181,7 +181,7 @@ fun LandscapeSidebar(
                 horizontalAlignment = if (narrow) Alignment.CenterHorizontally else Alignment.Start
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SidebarButton(SafariIcon.VerticalTabs, "Hide Sidebar", onLongClick = onBookmarks, onClick = onHide)
+                    SidebarButton(SafariIcon.VerticalTabs, "Hide Sidebar", flat = floating, onLongClick = onBookmarks, onClick = onHide)
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)) {
                     val scroll = rememberScrollState()
@@ -245,11 +245,12 @@ fun LandscapeSidebar(
                     SidebarButton(
                         if (narrow) SafariIcon.Expand else SafariIcon.Shrink,
                         if (narrow) "Widen Sidebar" else "Narrow Sidebar",
+                        flat = floating,
                         onClick = { peek = false; onResize() }
                     )
                 }
                 val settings = @Composable {
-                    SidebarButton(SafariIcon.Gear, "Settings", onClick = { peek = false; onSettings() })
+                    SidebarButton(SafariIcon.Gear, "Settings", flat = floating, onClick = { peek = false; onSettings() })
                 }
                 if (narrow) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { resize(); settings() }
                 else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { resize(); settings() }
@@ -370,9 +371,16 @@ private fun PageRow(
 /** A round glass button of the sidebar, the same glass and touch as the toolbar's. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun SidebarButton(icon: SafariIcon, label: String, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+internal fun SidebarButton(
+    icon: SafariIcon,
+    label: String,
+    onLongClick: (() -> Unit)? = null,
+    // Floating, glass would take its colour from the page under the sidebar, so a plain circle stands in
+    flat: Boolean = false,
+    onClick: () -> Unit
+) {
     val haptic = LocalHapticFeedback.current
-    LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.liquidPress()) {
+    val face: @Composable () -> Unit = {
         Box(
             Modifier.size(42.dp).clip(CircleShape)
                 .semantics { contentDescription = label }
@@ -385,4 +393,6 @@ internal fun SidebarButton(icon: SafariIcon, label: String, onLongClick: (() -> 
             SafariGlyph(icon, SafariTheme.colors.toolbarIcon, size = 19.dp)
         }
     }
+    if (flat) Box(Modifier.liquidPress().clip(CircleShape).background(SafariTheme.colors.label.copy(alpha = 0.12f))) { face() }
+    else LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.liquidPress()) { face() }
 }

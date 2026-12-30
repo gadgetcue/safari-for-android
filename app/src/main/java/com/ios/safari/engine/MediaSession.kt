@@ -19,6 +19,7 @@ class MediaSession(private val context: Context) {
         private set
     var isPrivate = false
         private set
+    private var ordinary = false
     var step by mutableStateOf(Step.LOOKING)
         private set
     var progress by mutableFloatStateOf(0f)
@@ -37,10 +38,11 @@ class MediaSession(private val context: Context) {
     private var asked = 0
     private var installing = false
 
-    fun open(url: String, isPrivate: Boolean) {
+    fun open(url: String, isPrivate: Boolean, otherProfile: Boolean = false) {
         run?.kill()
         this.url = url
         this.isPrivate = isPrivate
+        ordinary = !isPrivate && !otherProfile
         asked++
         info = null
         picture = null
@@ -76,7 +78,7 @@ class MediaSession(private val context: Context) {
         }.start()
     }
 
-    fun retry() = open(url, isPrivate)
+    fun retry() = open(url, isPrivate, otherProfile = !isPrivate && !ordinary)
 
     private fun look() {
         step = Step.LOOKING
@@ -84,7 +86,7 @@ class MediaSession(private val context: Context) {
         val address = url
         Thread {
             val result = runCatching {
-                val started = MediaEngine.start(context, address, listOf("--dump-single-json"))
+                val started = MediaEngine.start(context, address, listOf("--dump-single-json"), ordinary)
                 main.post { if (request == asked) run = started else started.kill() }
                 MediaFormats.parse(started.await())
             }
@@ -120,10 +122,14 @@ class MediaSession(private val context: Context) {
         step = Step.PROBLEM
     }
 
-    private fun reason(error: String): String = when {
-        "Unsupported URL" in error -> "There's nothing to download on this page."
-        "DRM" in error -> "This video is copy protected, so it can't be downloaded."
-        "Sign in" in error || "login" in error.lowercase() -> "This video needs you to sign in, which downloads can't do."
-        else -> "Couldn't read this page. Try again."
+    private fun reason(output: String): String {
+        val error = MediaPages.errorLine(output)
+        return when {
+            "Unsupported URL" in error -> "There's nothing to download on this page."
+            "DRM" in error -> "This video is copy protected, so it can't be downloaded."
+            "not a bot" in error -> "YouTube wants to check you're not a bot. Play the video here for a moment, then try again."
+            "Sign in" in error || "login" in error.lowercase() -> "This video needs you to sign in, which downloads can't do."
+            else -> "Couldn't read this page. Try again."
+        }
     }
 }

@@ -1164,6 +1164,8 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                 message = toastMessage.takeIf { !controller.showUndoCloseBanner },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    // Above the sheets: some messages are raised from inside one
+                    .zIndex(50f)
                     .statusBarsPadding()
                     .padding(top = if (isTopLayout) topBar + 10.dp else 12.dp)
             )

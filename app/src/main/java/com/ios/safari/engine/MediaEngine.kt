@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.system.Os
 import android.system.OsConstants
+import android.util.Log
+import android.webkit.CookieManager
 import com.ios.safari.data.DownloadRecord
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
@@ -26,7 +28,7 @@ object MediaEngine {
     }
 
     /** One run of yt-dlp. [kill] stops it and whatever it started. */
-    class Run(private val process: Process) {
+    class Run(private val process: Process, private val cookies: File?, private val log: Boolean) {
         @Volatile private var group = 0
 
         fun kill() {
@@ -41,19 +43,25 @@ object MediaEngine {
                 runCatching {
                     process.errorStream.bufferedReader().forEachLine { line ->
                         if (line.startsWith("SAFARI_PID ")) group = line.substringAfter(' ').toIntOrNull() ?: 0
-                        else if (errors.length < 8_000) errors.appendLine(line)
+                        else {
+                            // Why a page failed can only be seen here
+                            if (log && (line.startsWith("ERROR") || line.startsWith("WARNING"))) Log.w("SafariDownload", line.take(600))
+                            if (line.startsWith("ERROR:") || errors.length < 8_000) errors.appendLine(line)
+                        }
                     }
                 }
             }.apply { start() }
             val out = runCatching { process.inputStream.bufferedReader().readText() }.getOrDefault("")
             val code = process.waitFor()
             reader.join()
+            cookies?.delete()
             check(code == 0) { errors.toString() }
             return out
         }
     }
 
-    internal fun start(context: Context, url: String, options: List<String>): Run {
+    /** [ordinary] is a tab that is neither private nor in another profile: only then are its visitor cookies lent. */
+    internal fun start(context: Context, url: String, options: List<String>, ordinary: Boolean): Run {
         check(supported) { "Downloading from web pages needs a 64-bit phone" }
         require(url.startsWith("http://", true) || url.startsWith("https://", true)) { "Not a web link" }
         EnginePack.install(context)
@@ -63,13 +71,18 @@ object MediaEngine {
         val script = File(home, "run.py")
         context.assets.open("engine/run.py").use { input -> script.outputStream().use { input.copyTo(it) } }
         val linker = "/system/bin/linker64".takeIf { Build.VERSION.SDK_INT >= 29 }
+        // YouTube is warier of a visitor it has never seen than of the browser it was just open in
+        val cookies = if (ordinary && MediaPages.isYouTube(url)) {
+            MediaPages.visitorCookieFile(runCatching { CookieManager.getInstance().getCookie("https://www.youtube.com") }.getOrNull())
+                ?.let { text -> File.createTempFile("visitor", ".txt", context.cacheDir).apply { writeText(text) } }
+        } else null
         val command = listOfNotNull(
             linker, File(home, "libpython.so").path, script.path,
             "--no-playlist", "--no-cache-dir",
             // YouTube hides its links behind a script that needs a JavaScript engine
             "--js-runtimes", "quickjs:" + File(home, "libqjs.so").path,
             "--ffmpeg-location", File(home, "libffmpeg.so").path
-        ) + options + listOf("--", url)
+        ) + (cookies?.let { listOf("--cookies", it.path) } ?: emptyList()) + options + listOf("--", url)
 
         val builder = ProcessBuilder(command)
         val python = File(home, "python/usr")
@@ -82,12 +95,8 @@ object MediaEngine {
             put("SAFARI_ENGINE", home.path)
             if (linker != null) put("SAFARI_LINKER", linker)
         }
-        return Run(builder.start())
+        return Run(builder.start(), cookies, ordinary)
     }
-
-    /** What the page at [url] offers. */
-    fun inspect(context: Context, url: String): MediaInfo =
-        MediaFormats.parse(start(context, url, listOf("--dump-single-json")).await())
 }
 
 /**
@@ -131,7 +140,7 @@ class MediaDownload(
                 if (value != null) options.add(value)
             }
             if (stopped) return RangeDownload.Result.Stopped
-            val started = MediaEngine.start(context, record.url, options)
+            val started = MediaEngine.start(context, record.url, options, ordinary = !record.isPrivate && record.profile.isEmpty())
             running = started
             // A stop that arrived while it was starting
             if (stopped) started.kill()
@@ -155,10 +164,8 @@ class MediaDownload(
         }
     }
 
-    private fun explain(message: String): String {
-        val line = message.lineSequence().lastOrNull { it.startsWith("ERROR:") }?.removePrefix("ERROR:")?.trim()
-        return line?.substringAfter(": ")?.take(120) ?: "Download failed"
-    }
+    private fun explain(message: String): String =
+        MediaPages.errorLine(message).substringAfter(": ").take(120).ifEmpty { "Download failed" }
 
     companion object {
         fun folder(context: Context, id: String) =

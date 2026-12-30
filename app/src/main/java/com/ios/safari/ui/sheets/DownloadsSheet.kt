@@ -257,7 +257,7 @@ private fun SpeedRow(downloads: List<DownloadItem>, onPause: (DownloadItem) -> U
             Column(Modifier.weight(1f)) {
                 val files = if (running.size == 1) "1 file" else "${running.size} files"
                 Text(if (running.isEmpty()) "Paused" else "Downloading $files", style = SafariTypography.footnote, color = colors.secondaryLabel)
-                val (figure, unit) = BrowserUtils.formatFileSize(total).let { it.substringBeforeLast(' ') to it.substringAfterLast(' ') }
+                val (figure, unit) = (if (total > 0L) BrowserUtils.formatFileSize(total) else "0 KB").let { it.substringBeforeLast(' ') to it.substringAfterLast(' ') }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(figure, style = SafariTypography.title3, color = colors.label, modifier = Modifier.alignByBaseline())
                     Text("$unit/s", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.secondaryLabel, modifier = Modifier.alignByBaseline())

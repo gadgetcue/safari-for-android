@@ -29,6 +29,30 @@ object MediaPages {
         }
     }
 
+    /** What YouTube hands any visitor, signed in or not. Nothing that names an account is in this list. */
+    private val visitorCookies = setOf(
+        "VISITOR_INFO1_LIVE", "VISITOR_PRIVACY_METADATA", "YSC", "PREF", "SOCS", "CONSENT", "GPS", "__Secure-ROLLOUT_TOKEN"
+    )
+
+    fun isYouTube(url: String): Boolean {
+        val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase() ?: return false
+        return host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com")
+    }
+
+    /** The visitor cookies in a Cookie header, as the file yt-dlp reads; null when there are none. */
+    fun visitorCookieFile(header: String?): String? {
+        val kept = header.orEmpty().split(';').map { it.trim() }
+            .filter { it.substringBefore('=') in visitorCookies && '=' in it }
+        if (kept.isEmpty()) return null
+        return kept.joinToString("\n", prefix = "# Netscape HTTP Cookie File\n", postfix = "\n") {
+            ".youtube.com\tTRUE\t/\tTRUE\t2147483647\t${it.substringBefore('=')}\t${it.substringAfter('=')}"
+        }
+    }
+
+    /** The line yt-dlp gave as the reason; its warnings are left out. */
+    fun errorLine(output: String): String =
+        output.lineSequence().lastOrNull { it.startsWith("ERROR:") }?.removePrefix("ERROR:")?.trim().orEmpty()
+
     private val link = Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE)
 
     /** The first web address in what was copied, which is often a sentence with a link in it. */

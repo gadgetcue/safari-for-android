@@ -1437,7 +1437,7 @@ class SafariController(
 
     /** Opens the download sheet for the page at [url]. */
     fun openMediaSheet(url: String) {
-        media.open(url, isPrivateMode)
+        media.open(url, isPrivateMode, otherProfile = webProfile() != null)
         activeSheet = SafariSheet.MEDIA
     }
 

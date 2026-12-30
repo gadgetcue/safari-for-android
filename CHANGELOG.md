@@ -50,6 +50,7 @@
 
 **Sidebars, as on iPad**
 
+- A Settings button sits at the bottom of the landscape sidebar.
 - The open tab's capsule stays one even shade in the floating sidebar, so its title can be read.
 - Sidebar colours follow Safari on iPad in light and dark, beside light and dark web pages, and the page's colour no longer paints over the top of the sidebar.
 - The sidebar, the page and the favourites now move together on one spring timed from iPadOS, and each favourite goes straight to its new place.

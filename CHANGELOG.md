@@ -28,8 +28,6 @@
 - Settings for Websites: notifications, page zoom, desktop site, Reader, dark mode, camera, microphone and location
 - Reading List can save pages for offline reading
 
-## 0.20.2
-
 **Landscape, matched to Safari on iPhone**
 - Back, bookmarks, a centred address bar and share, new tab and tabs on top, with a row of your open tabs under them
 - Phones hide the status bar, and pages stay clear of the camera cut-out
@@ -41,16 +39,12 @@
 - The landscape tab overview laid out as on iPad: sidebar and menu buttons, the tab groups, new tab with search, done, and four cards to a row
 - Tab group names that are not open are dimmer and fade out at the ends of the bar, upright and on its side
 
-## Unreleased
-
 **Android TV**
 - Safari installs on Android TV and Google TV, with its own banner on the home screen
 - A pointer driven by the remote works pages, toolbar, menus and video
 
 **Keyboard and mouse**
 - Desktop Safari's shortcuts, right-click menus, middle-click and Ctrl with the wheel to zoom
-
-## 0.20.1
 
 **Sidebars, as on iPad**
 
@@ -76,6 +70,15 @@
 - Glass buttons and bars swell under your finger, a round button by about a third and a long bar only slightly
 - The touched control lights up: white in light mode, brighter in dark mode
 - Small buttons grow when pressed instead of shrinking, including round filled ones such as Done
+
+**Also new**
+- In a YouTube web app on the Home Screen, the Picture in Picture window keeps playing
+- The Settings gear is drawn like the iOS one
+
+**Checked on a phone or not**
+- The automated tests and the release build pass. Tab opening and the landscape layouts were checked on a OnePlus 7T, as was Picture in Picture from the YouTube web app and from Safari (one try each)
+- Not yet checked: signing in or booking on irctc.co.in, Picture in Picture with the screen off, Android TV on a real TV, and many of the new settings
+- A tab that has no saved picture yet can still show black once while it loads
 
 ## 0.20.0
 

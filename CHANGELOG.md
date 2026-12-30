@@ -2,6 +2,14 @@
 
 ## 0.21.0
 
+**Downloads and browsing**
+- New download manager: total speed, filters for videos, images, documents and others, and files grouped by day
+- Wi-Fi Only, and Combine Wi-Fi and Mobile (off unless you turn it on)
+- Swipe from the side of a page to go back or forward
+- Sign-in box for password-protected pages
+- Edit, rename and move bookmarks and folders
+- Hold and drag tabs to reorder them
+
 **Settings, matched to Safari on iPad**
 - In landscape, a sidebar of sections beside the page of the one chosen
 - Default Browser: make Safari the default from its own settings

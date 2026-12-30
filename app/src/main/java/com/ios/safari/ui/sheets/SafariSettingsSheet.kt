@@ -426,6 +426,13 @@ fun SafariSettingsSheetContent(
                             modifier = Modifier.weight(1f)
                         )
                         TabLayoutOption(
+                            label = "iPad",
+                            mode = "ipad",
+                            selected = settings.tabBarPosition == "ipad",
+                            onClick = { onUpdateSettings { it.withTabBar("ipad") } },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TabLayoutOption(
                             label = "Vertical",
                             mode = "vertical",
                             selected = settings.tabBarPosition == "vertical",
@@ -917,7 +924,7 @@ private fun TabLayoutOption(
     ) {
         Box(
             modifier = Modifier
-                .width(64.dp)
+                .fillMaxWidth()
                 .height(104.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(colors.pillBackground)
@@ -939,6 +946,19 @@ private fun TabLayoutOption(
                         Box(Modifier.size(11.dp).clip(CircleShape).background(activeTint))
                         Box(Modifier.weight(1f).height(11.dp).clip(CircleShape).background(activeTint))
                         Box(Modifier.size(11.dp).clip(CircleShape).background(activeTint))
+                    }
+                }
+                // The address on top with the open tabs in a row under it
+                "ipad" -> {
+                    Column(
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Box(Modifier.fillMaxWidth().height(11.dp).clip(CircleShape).background(activeTint))
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.65f)))
+                            Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.35f)))
+                        }
                     }
                 }
                 "bottom" -> {

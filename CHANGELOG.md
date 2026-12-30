@@ -1,5 +1,10 @@
 # Change log
 
+## 0.21.1
+
+- In landscape, searching opens a panel at the top over the dimmed page, and on a new tab you type straight into the toolbar, as on iPad
+- New iPad choice under Settings > Tabs: the address and tab pills on top when the phone is upright, with the sidebar sliding over the page
+
 ## 0.21.0
 
 **Downloads and browsing**

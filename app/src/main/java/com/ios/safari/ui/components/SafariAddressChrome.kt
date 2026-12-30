@@ -1,5 +1,10 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.layout.boundsInRoot
@@ -233,6 +238,7 @@ fun SafariAddressChrome(
                 val elasticStretch = 1f + (abs(animatedDragX) / 1400f).coerceAtMost(0.06f)
                 Box(
                     modifier = place
+                        .onGloballyPositioned { AddressAnchor.bounds = it.boundsInWindow() }
                         .offset {
                             IntOffset(
                                 animatedDragX.roundToInt(),
@@ -243,7 +249,7 @@ fun SafariAddressChrome(
                             scaleX = elasticStretch
                             scaleY = 1f / elasticStretch.coerceAtLeast(1f)
                             // The page menu's drop takes the pill in
-                            alpha = MenuMorph.pillAlpha(MenuMorph.progress)
+                            alpha = if (AddressAnchor.covered) 0f else MenuMorph.pillAlpha(MenuMorph.progress)
                         }
                         .pointerInput(tab.id) {
                             // The pill moves while the finger does, so measure in screen distance
@@ -717,6 +723,12 @@ fun BottomNavigationGlassPill(
  * - Recent Searches + Clear All with rounded-square magnifiers and circular insert arrows
  * - Bottom Search pill + circular X close button pinned directly above the keyboard!
  */
+/** Where the toolbar's address field is, so that a new tab can be typed into right there, as on iPad. */
+private object AddressAnchor {
+    var bounds by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    var covered by mutableStateOf(false)
+}
+
 @Composable
 fun SafariOmniboxOverlay(
     visible: Boolean,
@@ -741,6 +753,8 @@ fun SafariOmniboxOverlay(
     safariSuggestions: Boolean = true,
     quickSites: List<com.ios.safari.data.QuickSite> = emptyList(),
     onTopHit: (String) -> Unit = {},
+    /** Landscape keeps the field at the top, as Safari on iPad. */
+    fieldOnTop: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -763,21 +777,125 @@ fun SafariOmniboxOverlay(
         }
     }
 
+    // A new tab in landscape is typed into in the toolbar itself, with the Start Page left showing
+    val anchor = AddressAnchor.bounds.takeIf { fieldOnTop && currentUrl.isEmpty() }
+    DisposableEffect(visible && anchor != null) {
+        AddressAnchor.covered = visible && anchor != null
+        onDispose { AddressAnchor.covered = false }
+    }
+    val density = LocalDensity.current
+
+    val searchRow: @Composable (() -> Unit) -> Unit = { submitTyped ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (anchor != null) 0.dp else 14.dp, vertical = if (anchor != null) 0.dp else 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val capsule: @Composable () -> Unit = {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (fieldOnTop) {
+                            if (currentUrl.isEmpty()) SafariGlyph(SafariIcon.Search, colors.secondaryLabel, size = 18.dp)
+                            else SiteMonogramAvatar(
+                                title = "", url = currentUrl, size = 22.dp, cornerRadius = 11.dp,
+                                favicon = faviconsByHost[BrowserUtils.extractHost(currentUrl)]
+                            )
+                            Spacer(Modifier.width(12.dp))
+                        }
+                        BasicTextField(
+                            value = field,
+                            onValueChange = {
+                                field = it
+                                if (it.text != query) onQueryChange(it.text)
+                            },
+                            singleLine = true,
+                            textStyle = SafariTypography.body.copy(color = colors.label),
+                            cursorBrush = SolidColor(colors.accent),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { submitTyped() }),
+                            modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                            decorationBox = { inner ->
+                                if (query.isEmpty()) {
+                                    Text(
+                                        "Search or enter website name",
+                                        style = SafariTypography.callout,
+                                        color = colors.secondaryLabel,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                inner()
+                            }
+                        )
+                        if (query.isNotEmpty()) {
+                            Box(modifier = Modifier.size(28.dp).clickable { onQueryChange("") }, contentAlignment = Alignment.Center) {
+                                SafariGlyph(SafariIcon.CloseCircle, colors.secondaryLabel, size = 18.dp)
+                            }
+                        } else {
+                            Box(modifier = Modifier.size(28.dp).clickable { onVoiceSearch() }, contentAlignment = Alignment.Center) {
+                                SafariGlyph(SafariIcon.Mic, colors.label, size = 18.dp)
+                            }
+                        }
+                    }
+                }
+                // In the panel the field lies flat on it, as on iPad, and a tap outside closes
+                val height = anchor?.let { with(density) { it.height.toDp() } } ?: 48.dp
+                if (fieldOnTop && anchor == null) Box(Modifier.weight(1f).height(height)) { capsule() }
+                else LiquidGlassSurface(shape = CircleShape, elevation = 12.dp, modifier = Modifier.weight(1f).height(height)) { capsule() }
+                if (!fieldOnTop) LiquidGlassCircleButton(onClick = onDismiss, size = 48.dp) {
+                    SafariGlyph(SafariIcon.Close, colors.label, size = 18.dp, strokeWidth = 2.2f)
+                }
+            }
+    }
+
     AnimatedVisibility(
         visible = visible,
         // The field rises with the keyboard and the results settle in behind it
-        enter = fadeIn(SafariMotion.quickFade) + slideInVertically(spring(dampingRatio = 0.82f, stiffness = 340f)) { it / 7 },
-        exit = fadeOut(SafariMotion.quickFade) + slideOutVertically { it / 10 }
+        enter = fadeIn(SafariMotion.quickFade) + slideInVertically(spring(dampingRatio = 0.82f, stiffness = 340f)) { if (anchor != null) 0 else if (fieldOnTop) -it / 14 else it / 7 },
+        exit = fadeOut(SafariMotion.quickFade) + slideOutVertically { if (anchor != null) 0 else if (fieldOnTop) -it / 20 else it / 10 }
     ) {
+        // Landscape, as iPad: a panel at the top of the dimmed page; a tap beside it closes it
+        // On a new tab nothing is dimmed and the Start Page still takes taps
+        val screen = if (!fieldOnTop || anchor != null) Modifier.fillMaxSize() else Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = if (colors.isDark) 0.5f else 0.3f))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+        Box(screen) {
         Column(
-            modifier = Modifier
+            modifier = if (!fieldOnTop) Modifier
                 .fillMaxSize()
                 .background(if (colors.isDark) Color(0xFF000000) else colors.groupedBackground)
                 .statusBarsPadding()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+            else if (anchor != null) Modifier
+                .windowInsetsPadding(WindowInsets.ime)
+                .offset { IntOffset(anchor.left.roundToInt(), anchor.top.roundToInt()) }
+                .width(with(density) { anchor.width.toDp() })
+                // Only once something is typed is there a list, and a panel under the field to hold it
+                .then(
+                    if (query.isEmpty()) Modifier else Modifier
+                        .shadow(24.dp, RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(if (colors.isDark) Color(0xF52C2C2E) else Color(0xF5F2F2F7))
+                )
+            else Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .widthIn(max = 620.dp)
+                .fillMaxWidth()
+                .shadow(24.dp, RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape(26.dp))
+                .background(if (colors.isDark) Color(0xF52C2C2E) else Color(0xF5F2F2F7))
+                .pointerInput(Unit) { detectTapGestures { } }
         ) {
             // Exact photo-4 TOP 4-icon Liquid Glass pill (Search active!)
-            com.ios.safari.ui.screens.TopHomeSegmentPill(
+            if (!fieldOnTop) com.ios.safari.ui.screens.TopHomeSegmentPill(
                 selectedIndex = 0,
                 firstIcon = SafariIcon.Search,
                 onSelect = { idx ->
@@ -818,6 +936,7 @@ fun SafariOmniboxOverlay(
             val favoritesFolder = LocalFavoritesFolder.current
             val favorites = remember(bookmarks, favoritesFolder) { com.ios.safari.data.startFavorites(bookmarks, favoritesFolder) }
             val submitTyped = { onSubmit(query) }
+            if (fieldOnTop) searchRow(submitTyped)
             val matchingTabs = remember(query, openTabs) {
                 if (qLower.isEmpty()) emptyList()
                 else openTabs.filter { !it.isStartPage && (it.title.lowercase().contains(qLower) || it.url.lowercase().contains(qLower)) }.take(2)
@@ -844,9 +963,9 @@ fun SafariOmniboxOverlay(
             ).distinctBy { it.first }.take(5).map { it.second }.takeIf { safariSuggestions }.orEmpty()
 
             // Middle Scrollable List: Recent Searches (when empty) OR live results (when typing)
-            LazyColumn(
+            if (anchor == null || typed.isNotEmpty()) LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f, fill = !fieldOnTop).fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -855,7 +974,8 @@ fun SafariOmniboxOverlay(
                         item {
                             Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Text("Favorites", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.secondaryLabel)
-                                favorites.take(8).chunked(4).forEach { row ->
+                                val across = if (fieldOnTop && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 6 else 4
+                                favorites.take(if (fieldOnTop) 18 else 8).chunked(across).forEach { row ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         row.forEach { fav ->
                                             Column(
@@ -867,7 +987,7 @@ fun SafariOmniboxOverlay(
                                                 Text(fav.title, style = SafariTypography.caption, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
-                                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                                        repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
                             }
@@ -1009,63 +1129,8 @@ fun SafariOmniboxOverlay(
                 }
             }
 
-            // Exact photo-4 BOTTOM search pill + circular X button right above keyboard!
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                LiquidGlassSurface(
-                    shape = CircleShape,
-                    elevation = 12.dp,
-                    modifier = Modifier.weight(1f).height(48.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BasicTextField(
-                            value = field,
-                            onValueChange = {
-                                field = it
-                                if (it.text != query) onQueryChange(it.text)
-                            },
-                            singleLine = true,
-                            textStyle = SafariTypography.body.copy(color = colors.label),
-                            cursorBrush = SolidColor(colors.accent),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { submitTyped() }),
-                            modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                            decorationBox = { inner ->
-                                if (query.isEmpty()) {
-                                    Text(
-                                        "Search or enter website name",
-                                        style = SafariTypography.callout,
-                                        color = colors.secondaryLabel,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                inner()
-                            }
-                        )
-                        if (query.isNotEmpty()) {
-                            Box(modifier = Modifier.size(28.dp).clickable { onQueryChange("") }, contentAlignment = Alignment.Center) {
-                                SafariGlyph(SafariIcon.CloseCircle, colors.secondaryLabel, size = 18.dp)
-                            }
-                        } else {
-                            Box(modifier = Modifier.size(28.dp).clickable { onVoiceSearch() }, contentAlignment = Alignment.Center) {
-                                SafariGlyph(SafariIcon.Mic, colors.label, size = 18.dp)
-                            }
-                        }
-                    }
-                }
-                LiquidGlassCircleButton(onClick = onDismiss, size = 48.dp) {
-                    SafariGlyph(SafariIcon.Close, colors.label, size = 18.dp, strokeWidth = 2.2f)
-                }
-            }
+            if (!fieldOnTop) searchRow(submitTyped)
+        }
         }
     }
 }

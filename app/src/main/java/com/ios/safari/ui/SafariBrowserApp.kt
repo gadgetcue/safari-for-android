@@ -293,6 +293,12 @@ fun SafariBrowserApp(
         // On its side the Tab Bar setting still counts: Bottom keeps the toolbar at the bottom
         val barAtBottom = landscape && settings.tabBarPosition == "bottom"
         val sideTabs = settings.tabBarPosition == "vertical" && settings.landscapeSidebarEnabled
+        // Searching in landscape opens a panel over the page, unless the Tab Bar is kept at the bottom
+        val panelSearch = layoutMode == "ipad" && !barAtBottom
+        // The iPad style upright: its sidebar comes out over the page and is put away again
+        var uprightSidebar by remember { mutableStateOf(false) }
+        val upright = layoutMode == "ipad" && !landscape
+        if (!upright) uprightSidebar = false
         val isTopLayout = layoutMode == "top" || (layoutMode == "ipad" && !barAtBottom)
         // The sidebar takes the place of the row of tabs, and everything else makes room beside it
         val sidebar = if (landscape && settings.landscapeSidebarEnabled) settings.landscapeSidebar else "hidden"
@@ -702,7 +708,14 @@ fun SafariBrowserApp(
             }
 
             // 2b. The landscape sidebar of tabs, as Safari on iPad
-            if (landscape) {
+            if (upright && uprightSidebar) {
+                androidx.activity.compose.BackHandler { uprightSidebar = false }
+                Box(
+                    Modifier.fillMaxSize().zIndex(4f).background(Color.Black.copy(alpha = 0.35f))
+                        .clickable(interactionSource = null, indication = null) { uprightSidebar = false }
+                )
+            }
+            if (landscape || upright) {
                 fun saved(segment: Int) {
                     controller.bookmarksInitialSegment = segment
                     controller.activeSheet = SafariSheet.BOOKMARKS
@@ -710,17 +723,18 @@ fun SafariBrowserApp(
                 // Its glass sits on the sidebar, not the page: sampling the page turns it white on a white one
                 CompositionLocalProvider(com.ios.safari.ui.components.LocalGlassSource provides null) {
                     com.ios.safari.ui.components.LandscapeSidebar(
-                        state = sidebar,
-                        visible = !covered && !controller.isEditingAddress,
+                        resizable = !upright,
+                        state = if (landscape) sidebar else if (uprightSidebar) "open" else "hidden",
+                        visible = !covered && (!controller.isEditingAddress || panelSearch),
                         groupName = controller.activeGroupName,
                         tabs = controller.visibleTabs,
                         activeId = activeTab.id,
                         faviconsByTab = controller.webViewManager.faviconsByTab,
                         faviconsByHost = controller.webViewManager.faviconsByHost,
-                        onSelect = { controller.selectTab(it) },
+                        onSelect = { controller.selectTab(it); uprightSidebar = false },
                         onClose = { controller.closeTab(it) },
-                        onHide = { setSidebar("hidden") },
-                        onResize = { setSidebar(if (sidebar == "open") "narrow" else "open") },
+                        onHide = { if (upright) uprightSidebar = false else setSidebar("hidden") },
+                        onResize = { if (upright) uprightSidebar = false else setSidebar(if (sidebar == "open") "narrow" else "open") },
                         onGroupName = { controller.activeSheet = SafariSheet.TAB_GROUPS },
                         onBookmarks = {
                             controller.bookmarksInitialSegment = 0
@@ -743,7 +757,7 @@ fun SafariBrowserApp(
                         page = controller.activeTab
                             .takeIf { settings.websiteTinting && !it.isStartPage && !controller.isPrivateMode }
                             ?.let { BrowserUtils.parseHexColor(it.themeColorHex) },
-                        modifier = Modifier.align(Alignment.CenterStart)
+                        modifier = Modifier.align(Alignment.CenterStart).then(if (upright) Modifier.zIndex(5f) else Modifier)
                     )
                 }
 
@@ -771,14 +785,14 @@ fun SafariBrowserApp(
             // 4. Floating Safari iOS 27.3 Liquid Glass Address Chrome
             com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
             CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
-            if (!controller.isEditingAddress && !covered) {
+            if ((!controller.isEditingAddress || panelSearch) && !covered) {
                 val barShrunk = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage
                 val chromeBar = @Composable {
                     SafariAddressChrome(
                         tab = controller.asShown(activeTab),
                         tabCount = controller.visibleTabs.size,
                         // Scrolled down on its side, the bar shrinks to the small address pill, as upright
-                        layoutMode = if (landscape && barShrunk) (if (barAtBottom) "bottom" else "top") else layoutMode,
+                        layoutMode = if (layoutMode == "ipad" && barShrunk) (if (barAtBottom) "bottom" else "top") else layoutMode,
                         barAtBottom = barAtBottom,
                         widthTaken = sidebarWidth,
                         progress = liveState?.progress ?: 0f,
@@ -866,7 +880,8 @@ fun SafariBrowserApp(
                             onSelect = { controller.selectTab(it) },
                             onClose = { controller.closeTab(it) }
                         ) else null,
-                        onSidebar = if (settings.landscapeSidebarEnabled) ({ setSidebar("open") }) else null,
+                        onSidebar = if (upright) ({ uprightSidebar = true })
+                            else if (settings.landscapeSidebarEnabled) ({ setSidebar("open") }) else null,
                         onTabDrag = { dragTabs(it) },
                         onTabDragEnd = { releaseTabs(it) },
                         onSwipeUpOverview = {
@@ -1095,6 +1110,7 @@ fun SafariBrowserApp(
                         controller.startFindOnPage()
                         controller.updateFindQuery(it)
                     },
+                    fieldOnTop = panelSearch,
                     onDismiss = { controller.isEditingAddress = false }
                 )
             }

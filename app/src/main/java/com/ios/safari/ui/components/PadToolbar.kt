@@ -138,6 +138,11 @@ fun PadToolbar(
             .height(PAD_BAR)
             .padding(start = (if (sidebarShown) 0.dp else side) + 12.dp, end = side + 12.dp, top = 10.dp, bottom = 6.dp)
     ) {
+        // As on iPad, bookmarks live in the sidebar in the compact bar, and on a phone held upright
+        val bookmarksButton = onSidebar == null || (compact == null && this@BoxWithConstraints.maxWidth >= 600.dp)
+        // A phone upright has no room for Share beside the address; it stays in the page menu
+        val shareButton = this@BoxWithConstraints.maxWidth >= 500.dp
+        val trailingWidth = if (shareButton) 144.dp else 96.dp
         val leading: @Composable () -> Unit = {
             Row(
                 Modifier.align(Alignment.CenterStart),
@@ -156,7 +161,7 @@ fun PadToolbar(
                     }
                 }
                 // In the compact bar bookmarks are in the sidebar, as on iPad
-                if (!sidebarShown && (compact == null || onSidebar == null)) {
+                if (!sidebarShown && bookmarksButton) {
                     LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
                         PadButton(SafariIcon.Book, onLongClick = onBookmarksLongPress, onClick = onBookmarks)
                     }
@@ -166,7 +171,7 @@ fun PadToolbar(
         val trailing: @Composable (Modifier) -> Unit = { place ->
             LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = place.liquidPress()) {
                 Row {
-                    PadButton(SafariIcon.Share, !tab.isStartPage, onClick = onShare)
+                    if (shareButton) PadButton(SafariIcon.Share, !tab.isStartPage, onClick = onShare)
                     PadButton(SafariIcon.Plus, onClick = onNewTab)
                     Box {
                         tabsMenu?.let { TabsMenu(showTabsMenu, { showTabsMenu = false }, it) }
@@ -188,13 +193,13 @@ fun PadToolbar(
         // With the sidebar showing, its own button and the bookmarks button leave the bar, as on iPad
         val leftWidth = when {
             sidebarShown -> history
-            onSidebar == null -> history + 56.dp
+            onSidebar == null || !bookmarksButton -> history + 56.dp
             else -> history + 104.dp
         }
-        val centred = maxWidth - (if (leftWidth > 144.dp) leftWidth else 144.dp) * 2 - 24.dp
+        val centred = maxWidth - (if (leftWidth > trailingWidth) leftWidth else trailingWidth) * 2 - 24.dp
         // With both sidebars out there is no room in the middle, so it takes what is between the groups
         val squeezed = centred < 160.dp
-        val addressWidth = if (squeezed) (maxWidth - leftWidth - 144.dp - 16.dp).coerceAtLeast(80.dp)
+        val addressWidth = if (squeezed) (maxWidth - leftWidth - trailingWidth - 16.dp).coerceAtLeast(80.dp)
             else centred.coerceAtMost(if (phone) 368.dp else 620.dp)
         leading()
         address(
@@ -217,7 +222,8 @@ private fun CompactTabRow(model: CompactTabs, activeId: String, address: @Compos
     BoxWithConstraints(modifier.fillMaxHeight()) {
         val room = maxWidth
         val others = (tabs.size - 1).coerceAtLeast(1)
-        val active = (room * 0.42f).coerceIn(220.dp.coerceAtMost(room), 360.dp.coerceAtMost(room))
+        // Measured from the iPad: half the bar with two tabs, about a third with more
+        val active = (room * (if (tabs.size <= 2) 0.5f else 0.36f)).coerceAtLeast(220.dp.coerceAtMost(room))
         val other = ((room - active) / others).coerceAtLeast(112.dp)
         val scroll = rememberScrollState()
         val step = with(LocalDensity.current) { (other + 1.dp).roundToPx() }

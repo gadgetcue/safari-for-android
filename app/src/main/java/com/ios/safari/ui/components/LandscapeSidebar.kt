@@ -118,7 +118,9 @@ fun LandscapeSidebar(
     // Shown under the tabs while the sidebar is wide
     library: SidebarLibrary? = null,
     // The open web page's colour, which the sidebar's glass picks up a little of
-    page: Color? = null
+    page: Color? = null,
+    // Held upright it only opens and closes
+    resizable: Boolean = true
 ) {
     // Narrow, a touch on the open tab floats the titles over the page without moving it
     var peek by remember { mutableStateOf(false) }
@@ -166,7 +168,7 @@ fun LandscapeSidebar(
     val entries = SidebarTabs.entries(tabs, activeId, chosen)
 
     // Floating titles cover the toolbar's buttons rather than sit under them
-    Box(modifier.zIndex(if (floating) 1f else 0f).width(width).fillMaxHeight().clipToBounds()) {
+    Box(modifier.then(if (floating) Modifier.zIndex(1f) else Modifier).width(width).fillMaxHeight().clipToBounds()) {
         // Laid out at its full width and moved, so nothing reflows while it slides
         Box(
             Modifier
@@ -245,7 +247,7 @@ fun LandscapeSidebar(
                 }
                 // Settings sits at the very bottom: under the resize button on the rail, across from it when wide
                 val resize = @Composable {
-                    SidebarButton(
+                    if (resizable) SidebarButton(
                         if (narrow) SafariIcon.Expand else SafariIcon.Shrink,
                         if (narrow) "Widen Sidebar" else "Narrow Sidebar",
                         flat = floating,

@@ -81,6 +81,7 @@ import com.ios.safari.ui.components.iosBounceClick
 import com.ios.safari.ui.icons.SafariCompassLogo
 import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
+import com.ios.safari.ui.theme.DisplaySize
 import com.ios.safari.ui.theme.SafariTheme
 import com.ios.safari.ui.theme.SafariTypography
 
@@ -651,6 +652,8 @@ fun SafariSettingsSheetContent(
                         )
                     }
                     IosDivider()
+                    DisplaySizeRow(settings.displaySize) { size -> onUpdateSettings { it.copy(displaySize = size) } }
+                    IosDivider()
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -848,6 +851,37 @@ fun SafariSettingsSheetContent(
         }
         Box(Modifier.width(0.5.dp).fillMaxHeight().background(colors.separator))
         Box(Modifier.weight(1f).fillMaxHeight()) { frame() }
+    }
+}
+
+/** Resizes the whole app, so only once the slider is let go. */
+@Composable
+private fun DisplaySizeRow(current: Int, onChange: (Int) -> Unit) {
+    val colors = SafariTheme.colors
+    var chosen by remember(current) { mutableStateOf(DisplaySize.clean(current)) }
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Display Size", style = SafariTypography.body, color = colors.label)
+            Text(
+                if (chosen == DisplaySize.DEFAULT) "Default" else "$chosen%",
+                style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accent
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Smaller", style = SafariTypography.caption, color = colors.secondaryLabel)
+            IosGlassSlider(
+                value = DisplaySize.toSlider(chosen),
+                onValueChange = { chosen = DisplaySize.fromSlider(it) },
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                onValueChangeFinished = { if (chosen != current) onChange(chosen) }
+            )
+            Text("Larger", style = SafariTypography.caption, color = colors.secondaryLabel)
+        }
     }
 }
 

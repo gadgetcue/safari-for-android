@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -177,7 +176,7 @@ internal fun GlassMenuPopup(
     if (!expanded && gone) return
     val window = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
-    val tallest = (LocalConfiguration.current.screenHeightDp - 96).dp
+    val tallest = (com.ios.safari.ui.theme.screenConfiguration().screenHeightDp - 96).dp
     val closing by rememberUpdatedState(!expanded)
     CompositionLocalProvider(LocalEnclosingBackdrop provides null) {
         Popup(

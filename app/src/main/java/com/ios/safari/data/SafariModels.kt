@@ -220,6 +220,8 @@ data class SafariSettings(
     val closeTabsPolicy: String = "manual", // "manual", "day", "week", "month"
     val defaultDesktopMode: Boolean = false,
     val defaultZoomPercent: Int = 100,
+    /** The size of the whole app, pages included, against what the phone would draw. */
+    val displaySize: Int = 100,
     val readerTheme: String = "white", // "white", "sepia", "gray", "dark"
     val readerFont: String = "serif", // "serif", "sans", "charter", "mono"
     val readerFontSizeSp: Int = 18,

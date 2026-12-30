@@ -14,6 +14,12 @@
 - In landscape, searching opens a panel at the top over the dimmed page, and on a new tab you type straight into the toolbar, as on iPad
 - New iPad choice under Settings > Tabs: the address and tab pills on top when the phone is upright, with the sidebar sliding over the page
 
+**Wallpapers**
+
+- Solid colour backgrounds: 18 ready-made colours and a colour wheel, at Customize Start Page > Solid Colour. The Start Page's titles, cards and status bar turn light or dark to suit the colour.
+- Online Gallery: search wallpapers from Wallhaven and Wikimedia Commons, set one as the background or download it to Photos. Nothing is inside the app.
+- The 50 built-in gallery wallpapers from 0.17.0 are gone.
+
 ## 0.21.0
 
 **Downloads and browsing**

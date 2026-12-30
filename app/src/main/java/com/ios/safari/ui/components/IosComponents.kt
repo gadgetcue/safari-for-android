@@ -1,7 +1,7 @@
 package com.ios.safari.ui.components
 
 import androidx.compose.ui.unit.toSize
-import com.ios.safari.engine.OnlineWallpapers
+import com.ios.safari.engine.WebWallpapers
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.addOutline
@@ -973,10 +973,9 @@ fun SafariWallpaperBackground(
         PhotoWallpaperBackground(wallpaperId, modifier)
         return
     }
-    if (!isPrivate && OnlineWallpapers.isOnline(wallpaperId)) {
+    if (!isPrivate && WebWallpapers.isWeb(wallpaperId)) {
         Box(modifier.fillMaxSize()) {
-            OnlineWallpaperBackground(wallpaperId)
-            // As on the drawn wallpapers, a light one is dimmed in dark mode
+            WebWallpaperBackground(wallpaperId)
             if (colors.isDark && !isDarkWallpaper(wallpaperId)) Box(Modifier.fillMaxSize().background(Color(0x99000000)))
         }
         return
@@ -1011,7 +1010,7 @@ fun SafariWallpaperBackground(
             return@Canvas
         }
 
-        when (wallpaperId) {
+        when (if (wallpaperId.startsWith("online:")) "ocean" else wallpaperId) {
             "ocean" -> {
                 drawRect(Brush.linearGradient(listOf(Color(0xFFD6F0FF), Color(0xFFB3D9FF), Color(0xFFE0ECFF))))
                 drawCircle(Brush.radialGradient(listOf(Color(0xB840C4FF), Color.Transparent), Offset(w * 0.2f, h * 0.15f), w * 0.9f), w * 0.9f, Offset(w * 0.2f, h * 0.15f))

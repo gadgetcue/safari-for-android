@@ -223,7 +223,14 @@ fun SafariBrowserApp(
             androidx.compose.animation.core.tween(350),
             label = "pageColor"
         )
-        val darkStatusIcons = if (pageColorShown) pageColor!!.luminance() >= 0.45f else !colors.isDark
+        // A colour or picture on the Start Page decides whether it is dressed dark or light
+        val startTone = com.ios.safari.ui.components.wallpaperTone(settings.startPage.wallpaperId, colors.isDark)
+            .takeIf { activeTab.isStartPage && !controller.isPrivateMode && controller.homeSegment == 0 }
+        val darkStatusIcons = when {
+            pageColorShown -> pageColor!!.luminance() >= 0.45f
+            startTone != null && !controller.showTabOverview && !controller.isEditingAddress -> !startTone
+            else -> !colors.isDark
+        }
         LaunchedEffect(colors.isDark) { controller.webViewManager.applyColorScheme() }
         LaunchedEffect(darkStatusIcons) {
             onStatusBarDarkIcons(darkStatusIcons)
@@ -455,7 +462,8 @@ fun SafariBrowserApp(
                             alpha = 1f - 0.6f * tabRise.value
                         }
                 ) {
-                    SafariHomeHub(
+                    StartPageTheme(startTone, settings.appearanceMode, controller.isPrivateMode, settings.liquidGlassTint) {
+SafariHomeHub(
                                             modifier = Modifier.topBlur(
                                                 height = if (layoutMode == "ipad" && !barAtBottom) statusBarTop + topBar else 0.dp,
                                                 tint = (if (SafariTheme.colors.isDark || controller.isPrivateMode) Color(0xFF1C1C1E) else Color(0xFFF9F9FB)).copy(alpha = 0.62f),
@@ -517,12 +525,14 @@ fun SafariBrowserApp(
                                             onOpenSettings = { controller.activeSheet = SafariSheet.SETTINGS },
                                             onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS }
                                         )
+}
                 }
                 // Hoisted sibling Top 4-icon Liquid Glass pill so it gets REAL live scroll-reactive GPU blur!
                 // iPad keeps Bookmarks, Reading List and History in its sidebar
                 if (!covered && !controller.isEditingAddress && (layoutMode != "ipad" || controller.homeSegment != 0)) {
                     CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
-                    com.ios.safari.ui.screens.TopHomeSegmentPill(
+                    StartPageTheme(startTone, settings.appearanceMode, controller.isPrivateMode, settings.liquidGlassTint) {
+com.ios.safari.ui.screens.TopHomeSegmentPill(
                         selectedIndex = controller.homeSegment,
                         onSelect = { controller.homeSegment = it },
                         modifier = Modifier
@@ -531,6 +541,7 @@ fun SafariBrowserApp(
                             .padding(start = startPad)
                             .padding(start = 16.dp, end = 16.dp, top = topChromePad + 8.dp)
                     )
+}
                     }
                 }
             } else {
@@ -791,7 +802,8 @@ fun SafariBrowserApp(
             Box(Modifier.align(Alignment.TopCenter).padding(start = startPad).fillMaxWidth().height(statusBarTop).background(barColor))
 
             // 4. Floating Safari iOS 27.3 Liquid Glass Address Chrome
-            com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
+            StartPageTheme(startTone, settings.appearanceMode, controller.isPrivateMode, settings.liquidGlassTint) {
+com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
             CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
             if ((!controller.isEditingAddress || panelSearch) && !covered) {
                 val barShrunk = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage
@@ -1016,6 +1028,7 @@ fun SafariBrowserApp(
             }
             }
             }
+}
 
             if (favoritesBar && !controller.isEditingAddress && !covered) {
                 // Follows the toolbar up when it shrinks on scroll, leaving no gap
@@ -1829,3 +1842,18 @@ private fun SafariContextMenuOverlay(
 /** The colour an iPad's bar is made of before the page shows through it. */
 private fun padGlass(dark: Boolean) =
     if (dark) androidx.compose.ui.graphics.Color(0xFF202022) else androidx.compose.ui.graphics.Color(0xFFF7F7F9)
+
+/** The appearance for what sits on the Start Page's background. */
+@Composable
+private fun StartPageTheme(tone: Boolean?, appearance: String, isPrivate: Boolean, glassTint: Float, content: @Composable () -> Unit) {
+    com.ios.safari.ui.theme.ProvideSafariTheme(
+        appearanceMode = when (tone) {
+            true -> "dark"
+            false -> "light"
+            null -> appearance
+        },
+        isPrivate = isPrivate,
+        liquidGlassTint = glassTint,
+        content = content
+    )
+}

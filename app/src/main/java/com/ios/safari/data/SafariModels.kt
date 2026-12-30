@@ -161,6 +161,8 @@ data class StartPageConfig(
     val showFrequentlyVisited: Boolean = true,
     val showRecentlyClosed: Boolean = true,
     val showRecentlyViewed: Boolean = true,
+    /** The tile that opens the download manager. */
+    val showDownloads: Boolean = true,
     val sectionOrder: List<String> = SECTIONS,
     // Tab groups taken out of Recently Viewed with "Hide Topic"
     val hiddenTopics: List<String> = emptyList()
@@ -169,7 +171,7 @@ data class StartPageConfig(
         sectionOrder.filter { it in SECTIONS }.distinct().let { kept -> kept + SECTIONS.filter { it !in kept } }
 
     companion object {
-        val SECTIONS = listOf("favorites", "recentlyViewed", "privacy", "readingList", "suggestions", "recentlyClosed")
+        val SECTIONS = listOf("favorites", "recentlyViewed", "privacy", "readingList", "suggestions", "recentlyClosed", "downloads")
     }
 }
 

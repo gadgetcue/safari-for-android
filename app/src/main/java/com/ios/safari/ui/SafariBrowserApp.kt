@@ -436,6 +436,8 @@ fun SafariBrowserApp(
                                             history = state.history,
                                             closedTabs = state.closedTabs,
                                             trackersBlocked = controller.trackersBlockedLast7Days.size,
+                                            downloads = state.downloads,
+                                            onOpenDownloads = { controller.activeSheet = SafariSheet.DOWNLOADS },
                                             faviconsByHost = controller.webViewManager.faviconsByHost,
                                             topContentPadding = topChromePad,
                                             bottomContentPadding = bottomChromePad,

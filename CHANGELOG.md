@@ -5,6 +5,7 @@
 **Downloads and browsing**
 - New download manager: total speed, filters for videos, images, documents and others, and files grouped by day
 - A Downloads section in Settings
+- A Downloads tile on the Start Page, with its own switch and place in Customize Start Page
 - Wi-Fi Only, and Combine Wi-Fi and Mobile (off unless you turn it on)
 - Swipe from the side of a page to go back or forward
 - Sign-in box for password-protected pages

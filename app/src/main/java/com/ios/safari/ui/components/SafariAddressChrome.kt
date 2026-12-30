@@ -169,6 +169,7 @@ fun SafariAddressChrome(
     onSidebar: (() -> Unit)? = null,
     compactTabs: CompactTabs? = null,
     barAtBottom: Boolean = false,
+    padGroup: Pair<String, () -> Unit>? = null,
     /** Width beside the bar that it cannot use: the landscape sidebar. */
     widthTaken: androidx.compose.ui.unit.Dp = 0.dp,
     modifier: Modifier = Modifier
@@ -502,6 +503,7 @@ fun SafariAddressChrome(
             onShare = onShare, onNewTab = onNewTab, onTabs = onTabs, tabsMenu = tabsMenu,
             sidebarShown = sidebarShown, onSidebar = onSidebar,
             compact = compactTabs,
+            group = padGroup,
             atBottom = barAtBottom,
             modifier = modifier
         )

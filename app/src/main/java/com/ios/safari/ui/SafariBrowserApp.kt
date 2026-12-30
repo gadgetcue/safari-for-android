@@ -321,7 +321,9 @@ fun SafariBrowserApp(
         // With Compact chosen the tabs sit in the toolbar itself, as iPad's Compact Tab Bar
         val compactBar = layoutMode == "ipad" && settings.tabBarPosition == "compact" && !sidebarShown && controller.visibleTabs.size > 1
         // With Vertical the tabs are in the sidebar, never in a row
-        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1 && !sidebarShown && !compactBar && !sideTabs
+        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1 && !compactBar && !sideTabs &&
+            // With the separate tab bar chosen, it stays when the sidebar is out, as on iPad
+            (!sidebarShown || settings.tabBarPosition == "top" || settings.tabBarPosition == "ipad")
         fun setSidebar(value: String) = controller.updateSettings { it.copy(landscapeSidebar = value) }
         // A phone on its side gives the clock's strip to the page, as iPhone does
         com.ios.safari.ui.components.HideStatusBar(landscape && configuration.smallestScreenWidthDp < 600)
@@ -678,6 +680,8 @@ com.ios.safari.ui.screens.TopHomeSegmentPill(
 
             // 1b. iOS 27.3 Vertical Tabs Liquid Glass Rail
             if (isVerticalLayout && !covered && !controller.isEditingAddress) {
+                // Their text turns light or dark with the page behind them, as the toolbar's does
+                com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                 VerticalTabsRail(
                     tabs = controller.visibleTabs,
                     activeTabId = activeTab.id,
@@ -692,6 +696,7 @@ com.ios.safari.ui.screens.TopHomeSegmentPill(
                     },
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
+                }
             }
 
             // 2. Native iOS Reader Mode Overlay
@@ -893,6 +898,8 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                         activeGroupId = state.activeGroupId,
                         onSelectGroup = { controller.selectTabGroup(it) },
                         sidebarShown = sidebarShown,
+                        padGroup = controller.activeGroupName.takeIf { it != "Tabs" && !controller.isPrivateMode }
+                            ?.let { name -> name to { controller.activeSheet = SafariSheet.TAB_GROUPS } },
                         compactTabs = if (compactBar) com.ios.safari.ui.components.CompactTabs(
                             controller.visibleTabs,
                             controller.webViewManager.faviconsByTab,
@@ -1035,6 +1042,8 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                 val under by androidx.compose.animation.core.animateDpAsState(
                     if (!isTopLayout) 0.dp else if (controller.isBarCompacted) 34.dp else topBar, label = "favoritesTop"
                 )
+                // Their text turns light or dark with the page behind them, as the toolbar's does
+                com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                 com.ios.safari.ui.components.FavoritesBar(
                     favorites = favorites,
                     style = settings.favoritesBarStyle,
@@ -1046,6 +1055,7 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                         .padding(start = startPad)
                         .padding(start = 8.dp, end = 8.dp, top = under + 2.dp)
                 )
+                }
             }
             controller.hoveredLink?.takeIf { !activeTab.isStartPage && !controller.isEditingAddress && !controller.showTabOverview }?.let {
                 com.ios.safari.ui.components.LinkHoverPill(

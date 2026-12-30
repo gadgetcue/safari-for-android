@@ -9,6 +9,8 @@
 - A card swells a little under your finger
 
 **Search and tabs, as on iPad**
+- The Favorites Bar and the upright tab rail stay readable over white and dark pages
+- A tab group's name shows beside the sidebar button, and the separate tab bar stays when the sidebar is out
 - The Add tile is always in Favorites, and the open tab stands out in light mode
 - The Start Page now passes under a frosted strip below the toolbar and tabs, as on iPad
 - In landscape, searching opens a panel at the top over the dimmed page, and on a new tab you type straight into the toolbar, as on iPad

@@ -1,5 +1,6 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -126,6 +127,8 @@ fun PadToolbar(
     onSidebar: (() -> Unit)? = null,
     compact: CompactTabs? = null,
     atBottom: Boolean = false,
+    /** The open tab group's name and what tapping it does, or null outside a group. */
+    group: Pair<String, () -> Unit>? = null,
     modifier: Modifier = Modifier
 ) {
     var showTabsMenu by remember { mutableStateOf(false) }
@@ -139,7 +142,9 @@ fun PadToolbar(
             .padding(start = (if (sidebarShown) 0.dp else side) + 12.dp, end = side + 12.dp, top = 10.dp, bottom = 6.dp)
     ) {
         // As on iPad, bookmarks live in the sidebar in the compact bar, and on a phone held upright
-        val bookmarksButton = onSidebar == null || (compact == null && this@BoxWithConstraints.maxWidth >= 600.dp)
+        val bookmarksButton = onSidebar == null
+        // As on iPad the group is named beside the sidebar button, where there is room for it
+        val named = group.takeIf { !sidebarShown && this@BoxWithConstraints.maxWidth >= 600.dp }
         // A phone upright has no room for Share beside the address; it stays in the page menu
         val shareButton = this@BoxWithConstraints.maxWidth >= 500.dp
         val trailingWidth = if (shareButton) 144.dp else 96.dp
@@ -151,6 +156,17 @@ fun PadToolbar(
                 if (!sidebarShown && onSidebar != null) {
                     LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
                         PadButton(SafariIcon.VerticalTabs, onClick = onSidebar)
+                    }
+                }
+                if (named != null) LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
+                    Box(
+                        Modifier.height(44.dp).clip(CircleShape).iosBounceClick { named.second() }.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            named.first, modifier = Modifier.widthIn(max = 100.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = SafariTheme.colors.label
+                        )
                     }
                 }
                 // The compact bar has no Back until there is somewhere to go back to
@@ -197,14 +213,15 @@ fun PadToolbar(
             onSidebar == null || !bookmarksButton -> history + 56.dp
             else -> history + 104.dp
         }
-        val centred = maxWidth - (if (leftWidth > trailingWidth) leftWidth else trailingWidth) * 2 - 24.dp
+        val leftSide = leftWidth + if (named != null) 136.dp else 0.dp
+        val centred = maxWidth - (if (leftSide > trailingWidth) leftSide else trailingWidth) * 2 - 24.dp
         // With both sidebars out there is no room in the middle, so it takes what is between the groups
         val squeezed = centred < 160.dp
-        val addressWidth = if (squeezed) (maxWidth - leftWidth - trailingWidth - 16.dp).coerceAtLeast(80.dp)
+        val addressWidth = if (squeezed) (maxWidth - leftSide - trailingWidth - 16.dp).coerceAtLeast(80.dp)
             else centred.coerceAtMost(if (phone) 368.dp else 620.dp)
         leading()
         address(
-            if (squeezed) Modifier.align(Alignment.CenterStart).padding(start = leftWidth + 8.dp).width(addressWidth)
+            if (squeezed) Modifier.align(Alignment.CenterStart).padding(start = leftSide + 8.dp).width(addressWidth)
             else Modifier.align(Alignment.Center).width(addressWidth)
         )
         trailing(Modifier.align(Alignment.CenterEnd))

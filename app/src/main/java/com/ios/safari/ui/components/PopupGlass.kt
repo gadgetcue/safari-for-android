@@ -172,7 +172,7 @@ internal fun GlassMenuPopup(
     modifier: Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val drop = rememberDrop(expanded)
+    val drop = rememberDrop(expanded, quickClose = true)
     val gone by remember { derivedStateOf { drop.value <= 0.004f } }
     if (!expanded && gone) return
     val window = LocalWindowInfo.current.containerSize

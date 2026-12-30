@@ -27,11 +27,10 @@ object ContentBlocker {
         Thread({
             fun read(tag: String, vararg names: String) = runCatching {
                 FilterEngine().also { engine ->
-                    names.forEach { name ->
-                        val downloaded = FilterUpdater.fresh(app, name)
-                        val stream = downloaded?.inputStream() ?: app.assets.open("filters/$name")
-                        stream.bufferedReader().useLines { engine.load(it, tag) }
-                    }
+                    fun open(name: String) =
+                        (FilterUpdater.fresh(app, name)?.inputStream() ?: app.assets.open("filters/$name")).bufferedReader()
+                    names.forEach { name -> open(name).useLines { engine.withdraw(it) } }
+                    names.forEach { name -> open(name).useLines { engine.load(it, tag) } }
                 }
             }.getOrNull()
             // EasyList with uBlock's own and Brave's rules, as Brave's shields combine them
@@ -163,6 +162,9 @@ object ContentBlocker {
         val reqHost = extractHost(requestUrl)?.removePrefix("www.") ?: return null
         val reqRoot = extractRootDomain(reqHost)
 
+        // A site's check that a person is browsing: stopped, the site shows a CAPTCHA or nothing at all
+        if (isBotCheck(reqHost, requestUrl) && findMatch(reqHost, customBlockedDomains) == null) return null
+
         val third = pageRoot.isNotBlank() && reqRoot != pageRoot
         val type = FilterEngine.guessType(requestUrl, accept)
         // The filter lists also carry rules for a site's own ad paths, so they see first-party requests
@@ -205,6 +207,16 @@ object ContentBlocker {
             return BlockDecision(reqRoot, "tracker")
         }
         return null
+    }
+
+    private val botCheckHosts: Set<String> = hashSetOf("challenges.cloudflare.com", "datadome.co", "captcha-delivery.com")
+    // Cloudflare and Akamai serve theirs from the site's own address
+    private val botCheckPaths = listOf("/cdn-cgi/challenge-platform/", "/akam/")
+
+    private fun isBotCheck(host: String, url: String): Boolean {
+        if (findMatch(host, botCheckHosts) != null) return true
+        val path = url.substringBefore('?').substringBefore('#')
+        return botCheckPaths.any { path.contains(it) }
     }
 
     /** Backward-compatible helper returning only the matched tracker/ad domain. */

@@ -161,7 +161,8 @@ fun SafariAddressChrome(
     tabsMenu: TabsMenuModel? = null,
     onTabDrag: (distance: Float) -> Unit,
     onTabDragEnd: (distance: Float) -> Unit,
-    onSwipeUpOverview: () -> Unit,
+    onSwipeUpDrag: (Offset) -> Unit,
+    onSwipeUpEnd: (Boolean) -> Unit,
     tabGroups: List<TabGroup> = emptyList(),
     activeGroupId: String = "",
     onSelectGroup: (String) -> Unit = {},
@@ -185,7 +186,7 @@ fun SafariAddressChrome(
     val latestTabDragEnd by androidx.compose.runtime.rememberUpdatedState(onTabDragEnd)
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var dragX by remember { mutableFloatStateOf(0f) }
-    var dragY by remember { mutableFloatStateOf(0f) }
+    val barAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     var showTabsQuickMenu by remember { mutableStateOf(false) }
 
     val animatedDragX by animateFloatAsState(dragX, SafariMotion.snappySpring, label = "pillDragX")
@@ -246,7 +247,7 @@ fun SafariAddressChrome(
                         .offset {
                             IntOffset(
                                 animatedDragX.roundToInt(),
-                                dragY.roundToInt().coerceIn(-40, 10)
+                                0
                             )
                         }
                         .graphicsLayer {
@@ -274,20 +275,36 @@ fun SafariAddressChrome(
                             )
                         }
                         // Keyed on the layout, or the swipe keeps the rule of the layout it started in
+                        .onGloballyPositioned { barAt[0] = it }
                         .pointerInput(layoutMode) {
                             if (!isTopLayout && layoutMode != "ipad") {
+                                // The page follows the finger. Positions are read on the screen,
+                                // since this bar shrinks along with the page it belongs to
+                                var start = Offset.Zero
+                                var total = Offset.Zero
+                                val speed = androidx.compose.ui.input.pointer.util.VelocityTracker()
                                 detectVerticalDragGestures(
-                                    onDragEnd = {
-                                        if (dragY < -65f) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onSwipeUpOverview()
-                                        }
-                                        dragY = 0f
+                                    onDragStart = {
+                                        start = Offset.Unspecified
+                                        total = Offset.Zero
+                                        speed.resetTracking()
                                     },
-                                    onDragCancel = { dragY = 0f },
-                                    onVerticalDrag = { _, delta ->
-                                        if (delta < 0 || dragY < 0) {
-                                            dragY = (dragY + delta * 0.6f).coerceIn(-90f, 0f)
+                                    onDragEnd = {
+                                        if (start != Offset.Unspecified) {
+                                            val rise = speed.calculateVelocity().y
+                                            val up = total.y < -65.dp.toPx() && rise < 300.dp.toPx() || rise < -800.dp.toPx()
+                                            if (up) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onSwipeUpEnd(up)
+                                        }
+                                    },
+                                    onDragCancel = { if (start != Offset.Unspecified) onSwipeUpEnd(false) },
+                                    onVerticalDrag = { change, delta ->
+                                        val at = barAt[0]?.takeIf { it.isAttached }?.localToRoot(change.position)
+                                        if (at != null && (start != Offset.Unspecified || delta < 0)) {
+                                            if (start == Offset.Unspecified) start = at
+                                            total = at - start
+                                            speed.addPosition(change.uptimeMillis, at)
+                                            onSwipeUpDrag(total)
                                         }
                                     }
                                 )

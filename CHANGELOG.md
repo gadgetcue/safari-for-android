@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Held upright, the live page now shrinks into its tab card and grows back out, with no picture standing in for it.
+- Swiping up on the bottom bar picks the page up: it follows your finger while the tab grid sits blurred behind it, then drops into its card, or springs back if you let go low down.
+
 - A tab card swiped left in the overview grows slightly, stays upright, and the others glide into the gap. A short swipe, or a swipe to the right, springs back, as on iPhone.
 - Card size and spacing in the overview now follow iPhone.
 - Shake the phone to undo closing a tab. The "Tab Closed, Undo" pill now shows over the tab overview too.

@@ -339,8 +339,11 @@ fun TabOverviewScreen(
         } else if (canZoom(activeTabId)) {
             zoom.snapTo(1f)
             fly(activeTabId)
+            // While the finger still has the page, the grid waits behind it
+            if (window != null) snapshotFlow { window.holding }.first { !it }
             withTimeoutOrNull(500) { snapshotFlow { cardBounds[activeTabId] }.filterNotNull().first() }
             zoom.animateTo(0f, zoomSpring)
+            window?.held = null
             window?.settled = true
             fly(null)
         } else window?.settled = true
@@ -419,7 +422,7 @@ fun TabOverviewScreen(
 
         Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { screen = it.boundsInRoot() }.background(bg)) {
             // The grid goes soft behind an empty search field and behind a card that is growing
-            val soften = if (zoomTab != null) 14f * zoom.value else if (showSearchBar && searchQuery.isBlank()) 18f else 0f
+            val soften = if (window?.holding == true) 24f else if (zoomTab != null) 24f * zoom.value else if (showSearchBar && searchQuery.isBlank()) 18f else 0f
             HorizontalPager(
                 state = pager,
                 userScrollEnabled = !showSearchBar,

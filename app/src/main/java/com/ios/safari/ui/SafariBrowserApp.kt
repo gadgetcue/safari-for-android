@@ -369,7 +369,8 @@ fun SafariBrowserApp(
                 .background(colors.background)
         ) {
             // Everything under the pop-ups; each pop-up blurs only the part it covers
-            Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
+            // The flying window is inside this Box, so this is what has to come above the overview
+            Box(Modifier.fillMaxSize().zIndex(if (flying) 1f else 0f).backdropSource(backdrop)) {
             androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.components.LocalEnclosingBackdrop provides backdrop) {
             // Swiping the address bar drags the page sideways with the next tab beside it, as in iOS
             val tabSwipe = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -405,7 +406,6 @@ fun SafariBrowserApp(
             // The page, its bar and the sidebar are one window, which flies to its card and back
             Box(
                 Modifier.fillMaxSize()
-                    .zIndex(if (flying) 1f else 0f)
                     .tabWindow(tabWindow, flying)
                     .then(if (flying) Modifier.background(colors.background) else Modifier)
             ) {

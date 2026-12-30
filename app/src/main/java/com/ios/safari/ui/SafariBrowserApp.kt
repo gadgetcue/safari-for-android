@@ -1934,6 +1934,8 @@ private fun SafariContextMenuOverlay(
                             .width(264.dp)
                             .heightIn(max = menuMax)
                             .popupGlass(colors, 26.dp)
+                            // Over a white page the dark glass turns pale, and white rows are hard to read
+                            .background(if (colors.isDark) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f) else androidx.compose.ui.graphics.Color.Transparent)
                             .verticalScroll(rememberScrollState())
                             .padding(vertical = 8.dp)
                     ) {
@@ -1970,6 +1972,8 @@ private fun SafariContextMenuOverlay(
                                 .width(264.dp)
                                 .heightIn(max = menuMax)
                                 .popupGlass(colors, 26.dp)
+                                // Over a white page the dark glass turns pale, and white rows are hard to read
+                                .background(if (colors.isDark) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f) else androidx.compose.ui.graphics.Color.Transparent)
                                 .verticalScroll(rememberScrollState())
                                 .padding(vertical = 8.dp)
                         ) {

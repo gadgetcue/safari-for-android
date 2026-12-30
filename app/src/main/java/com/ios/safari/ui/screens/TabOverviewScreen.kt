@@ -478,7 +478,9 @@ fun TabOverviewScreen(
                     val columns = if (wide && !autoTopics) shown.size.coerceIn(1, most) else most
                     val single = if (!wide) 0.dp else minOf(
                         configuration.screenWidthDp.dp * 0.66f,
-                        (configuration.screenHeightDp.dp - statusBarTop - navBarBottom - 120.dp) * 1.6f
+                        // What the grid really has, less its padding and the name under the card
+                        ((if (gridBounds.height > 0f) (gridBounds.height / density).dp else configuration.screenHeightDp.dp - 24.dp) -
+                            statusBarTop - navBarBottom - 72.dp - 16.dp - 44.dp) * 1.6f
                     )
                     // A new card may be below the fold
                     var count by remember { mutableIntStateOf(shown.size) }
@@ -533,7 +535,13 @@ fun TabOverviewScreen(
                             ).zIndex(if (dragged) 1f else 0f).then(
                                 if (!alone) Modifier else if (wide) Modifier.wrapContentWidth().width(single) else Modifier.padding(horizontal = 64.dp)
                             ).then(
-                                if (!wide || dragged) Modifier else Modifier.animateBounds(reflow, boundsTransform = { _, _ -> spring(dampingRatio = 1f, stiffness = 400f) })
+                                if (!wide || dragged) Modifier else Modifier.animateBounds(
+                                    reflow,
+                                    boundsTransform = { _, _ -> spring(dampingRatio = 1f, stiffness = 400f) },
+                                    // The grid moves its cards as one frame of reference, so without this
+                                    // only their size would glide; while scrolling they must not lag
+                                    animateMotionFrameOfReference = !gridState.isScrollInProgress
+                                )
                             ).onGloballyPositioned { slot[0] = it; drag.slots[tab.id] = it.boundsInRoot() }
                                 .then(
                                     if (selecting) Modifier else Modifier.holdToDrag(

@@ -821,6 +821,9 @@ fun IosInsetGroup(
     header: String? = null,
     footer: String? = null,
     backgroundColor: Color? = null,
+    /** A link that ends the footer, or stands under the group by itself. */
+    footerLink: String? = null,
+    onFooterLink: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -843,9 +846,20 @@ fun IosInsetGroup(
                 .background(backgroundColor ?: colors.cardBackground),
             content = content
         )
-        if (footer != null) {
+        if (footer != null || footerLink != null) {
             Text(
-                text = footer,
+                text = androidx.compose.ui.text.buildAnnotatedString {
+                    append(footer.orEmpty())
+                    if (footerLink != null) {
+                        if (footer != null) append(" ")
+                        val link = androidx.compose.ui.text.LinkAnnotation.Clickable(
+                            "footer", androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(color = colors.accent))
+                        ) { onFooterLink() }
+                        pushLink(link)
+                        append(footerLink)
+                        pop()
+                    }
+                },
                 style = SafariTypography.caption.copy(fontWeight = FontWeight.Normal),
                 color = colors.secondaryLabel,
                 modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 7.dp)
@@ -897,7 +911,7 @@ fun IosRow(
                 text = title,
                 style = SafariTypography.body,
                 color = titleColor,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {

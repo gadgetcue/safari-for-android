@@ -69,7 +69,7 @@ val PROFILE_COLORS = listOf(0xFF007AFF, 0xFF34C759, 0xFFFF9500, 0xFFFF3B30, 0xFF
 
 fun profileColor(index: Int) = Color(PROFILE_COLORS[index.mod(PROFILE_COLORS.size)])
 
-internal fun settingsPageTitle(page: String): String = when (page.substringBefore(':')) {
+internal fun settingsPageTitle(page: String): String = when (page.substringAfterLast('/').substringBefore(':')) {
     "autofill" -> "AutoFill"
     "quicksearch" -> "Quick Website Search"
     "favorites" -> "Start Page Favorites"
@@ -90,7 +90,24 @@ internal fun settingsPageTitle(page: String): String = when (page.substringBefor
     "camera" -> "Camera"
     "microphone" -> "Microphone"
     "location" -> "Location"
-    else -> "Safari Settings"
+    "engine" -> "Search Engine"
+    "privateengine" -> "Private Search Engine"
+    "links" -> "Open Links"
+    "closetabs" -> "Close Tabs"
+    "import" -> "Import"
+    "advanced" -> "Advanced"
+    "websitedata" -> "Website Data"
+    "fingerprint" -> "Fingerprinting Protection"
+    "appearance" -> "Appearance & Liquid Glass"
+    "icon" -> "App Icon"
+    "layout" -> "Tabs & Layout"
+    "startpage" -> "Start Page"
+    "widgets" -> "Widgets"
+    "vpn" -> "VPN"
+    "blockers" -> "Content Blockers"
+    "backup" -> "Backup & Restore"
+    "about" -> "About"
+    else -> "Safari"
 }
 
 internal val BAR_STYLES = listOf("both" to "Show Icons and Text", "icons" to "Show Icons Only", "text" to "Show Text Only")
@@ -160,7 +177,22 @@ internal fun LazyListScope.settingsPage(
     onGo: (String) -> Unit,
     onOpenPasswords: () -> Unit
 ) {
-    when (page.substringBefore(':')) {
+    val leaf = page.substringAfterLast('/')
+    when (leaf.substringBefore(':')) {
+        "engine", "privateengine" -> item { EnginePage(controller, leaf == "privateengine") }
+        "links" -> item {
+            ChoicePage(
+                listOf("tab" to "In New Tab", "background" to "In Background"),
+                if (controller.settings.openTabsInBackground) "background" else "tab"
+            ) { id -> controller.updateSettings { it.copy(openTabsInBackground = id == "background") } }
+        }
+        "closetabs" -> item {
+            ChoicePage(CLOSE_TABS, controller.settings.closeTabsPolicy) { id -> controller.updateSettings { it.copy(closeTabsPolicy = id) } }
+        }
+        "import" -> item { ImportPage(controller) }
+        "advanced" -> item { AdvancedPage(controller) { onGo("$page/$it") } }
+        "websitedata" -> item { WebsiteDataPage(controller) }
+        "fingerprint" -> item { FingerprintPage(controller) }
         "autofill" -> item { AutoFillPage(controller, onOpenPasswords) }
         "quicksearch" -> item { QuickSearchPage(controller) }
         "favorites" -> item { FavoritesPage(controller) }
@@ -187,7 +219,7 @@ internal fun LazyListScope.settingsPage(
         "downloads" -> item { DownloadsPage(controller) }
         "hideip" -> item { HideIpPage(controller) }
         "newprofile" -> item { ProfilePage(controller, null) { onGo("") } }
-        "profile" -> item { ProfilePage(controller, page.substringAfter(':')) { onGo("") } }
+        "profile" -> item { ProfilePage(controller, leaf.substringAfter(':')) { onGo("") } }
         "searchinfo" -> item { Info(SEARCH_PRIVACY) }
         "privacyinfo" -> item { Info(SAFARI_PRIVACY) }
         "export" -> item { ExportPage(controller) }

@@ -1947,6 +1947,16 @@ class SafariController(
         webViewManager.pruneHistory(Profiles.allTabIds(persistedState))
     }
 
+    // --- Website data ---
+
+    /** The sites the pages in this profile have been to that still keep something on the phone. */
+    fun websiteData(done: (List<WebsiteData>) -> Unit) {
+        val visited = (persistedState.history.map { it.url } + persistedState.tabs.filterNot { it.isPrivate }.map { it.url })
+        webViewManager.websiteData(visited, done)
+    }
+
+    fun removeWebsiteData(sites: List<WebsiteData>) = webViewManager.removeWebsiteData(sites)
+
     // --- Import ---
 
     /** Adds what an import file held. Returns a line saying what came in. */

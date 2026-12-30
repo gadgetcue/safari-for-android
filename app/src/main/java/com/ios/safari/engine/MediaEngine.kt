@@ -72,7 +72,10 @@ object MediaEngine {
 
         val home = EnginePack.home(context)
         val script = File(home, "run.py")
-        context.assets.open("engine/run.py").use { input -> script.outputStream().use { input.copyTo(it) } }
+        // Swapped in whole: another run may be reading it at this moment
+        val fresh = File.createTempFile("run", ".py", home)
+        context.assets.open("engine/run.py").use { input -> fresh.outputStream().use { input.copyTo(it) } }
+        check(fresh.renameTo(script)) { "Couldn't start the download tools" }
         val linker = "/system/bin/linker64".takeIf { Build.VERSION.SDK_INT >= 29 }
         // YouTube is warier of a visitor it has never seen than of the browser it was just open in
         val cookies = if (ordinary && lend) {

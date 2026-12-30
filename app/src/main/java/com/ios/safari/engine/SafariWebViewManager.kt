@@ -125,6 +125,12 @@ class SafariWebViewManager(
     fun clearSavedIcons() = com.ios.safari.data.SiteIcons.clear(context)
     private val webViews = mutableMapOf<String, WebView>()
 
+    /** Whether the tab's page is showing a video of a size worth keeping. */
+    fun findVideo(tabId: String, onResult: (Boolean) -> Unit) {
+        val view = webViews[tabId] ?: return onResult(false)
+        view.evaluateJavascript(MediaPages.HAS_VIDEO_JS) { onResult(it == "true") }
+    }
+
     /** Something is drawn over the page, so it gives its edges back to the system's Back gesture. */
     var pageCovered = false
         set(value) {

@@ -42,6 +42,7 @@ class NewFeatureTests {
         assertEquals("Videos", downloadKind("video/mp4", "a"))
         assertEquals("Videos", downloadKind("application/octet-stream", "film.MKV"))
         assertEquals("Images", downloadKind("", "photo.jpg"))
+        assertEquals("Audio", downloadKind("audio/mpeg", "song.mp3"))
         assertEquals("Docs", downloadKind("application/pdf", "bill"))
         assertEquals("Other", downloadKind("application/zip", "a.zip"))
     }

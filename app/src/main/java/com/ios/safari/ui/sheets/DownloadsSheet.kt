@@ -89,13 +89,14 @@ import kotlin.math.roundToInt
 val downloadCleanupChoices = listOf("manual" to "Manually", "day" to "After One Day", "exit" to "When Safari Closes", "done" to "Upon Completion")
 
 /** The kinds the list can be narrowed to. */
-internal val downloadKinds = listOf("All", "Videos", "Images", "Docs", "Other")
+internal val downloadKinds = listOf("All", "Videos", "Audio", "Images", "Docs", "Other")
 
 internal fun downloadKind(mimeType: String, fileName: String): String {
     val type = mimeType.lowercase()
     val extension = fileName.substringAfterLast('.', "").lowercase()
     return when {
         type.startsWith("video/") || extension in setOf("mp4", "mkv", "webm", "mov", "avi", "m4v", "3gp") -> "Videos"
+        type.startsWith("audio/") || extension in setOf("mp3", "m4a", "wav", "ogg", "flac", "aac", "opus") -> "Audio"
         type.startsWith("image/") || extension in setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "svg", "avif") -> "Images"
         type.startsWith("text/") || type == "application/pdf" || extension in setOf(
             "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "odt", "ods", "odp", "csv", "epub"
@@ -133,7 +134,8 @@ fun DownloadsSheetContent(
     onDeleteDownload: (String) -> Unit,
     onClearAll: () -> Unit,
     onError: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onPasteLink: () -> Unit = {}
 ) {
     var options by rememberSaveable { mutableStateOf(false) }
     var kind by rememberSaveable { mutableIntStateOf(0) }
@@ -183,6 +185,15 @@ fun DownloadsSheetContent(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (kind == 0) item(key = "paste") {
+                    DownloadCard {
+                        IosRow(
+                            "Paste Link", subtitle = "Download from a link you copied",
+                            leadingIcon = SafariIcon.Download, leadingIconBg = colors.accent,
+                            showChevron = true, onClick = onPasteLink
+                        )
+                    }
+                }
                 if (downloads.any { it.isActive }) item(key = "speed") {
                     SpeedCard(downloads, onPauseDownload, onResumeDownload)
                 }
@@ -427,6 +438,7 @@ private fun DownloadRow(
         ) {
             val (tint, glyph) = when (downloadKind(item.mimeType, item.fileName)) {
                 "Videos" -> Color(0xFFAF52DE) to SafariIcon.FileVideo
+                "Audio" -> Color(0xFFFF2D55) to SafariIcon.Waveform
                 "Images" -> colors.green to SafariIcon.FileImage
                 "Docs" -> Color(0xFFFF9500) to SafariIcon.FileDoc
                 else -> colors.accent to if (item.fileName.substringAfterLast('.', "").lowercase() in setOf("zip", "rar", "7z", "gz", "tar", "apk")) SafariIcon.FileArchive else SafariIcon.Download

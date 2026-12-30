@@ -46,7 +46,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.webkit.ProfileStore
-import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -140,8 +139,6 @@ class SafariWebViewManager(
     private val untrustedHosts = mutableSetOf<String>()
     /** The address each tab is loading or showing as its page, to tell a bad page certificate from a bad image's. */
     private val mainFrameUrls = ConcurrentHashMap<String, String>()
-    /** Sites that refused the iPhone name; they are told the engine's own from then on. */
-    private val refusedAsIPhone = ConcurrentHashMap.newKeySet<String>()
 
     /** Counts the times a tab's page had to be rebuilt, so the screen puts the new one on show. */
     val rendererRestarts = mutableStateMapOf<String, Int>()
@@ -205,16 +202,6 @@ class SafariWebViewManager(
     companion object {
         private const val PRIVATE_PROFILE = "safari_private"
         private const val CRASH_LOOP_MS = 30_000L
-        private const val WEBVIEW_BRAND = "Android WebView"
-
-        const val MOBILE_USER_AGENT =
-            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1"
-        const val DESKTOP_USER_AGENT =
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15"
-
-        /** A page itself turned down with 403 while claiming to be an iPhone. A sent form is never repeated. */
-        internal fun isRefusalOfIPhone(status: Int, mainFrame: Boolean, method: String?, userAgent: String?): Boolean =
-            status == 403 && mainFrame && method == "GET" && userAgent == MOBILE_USER_AGENT
     }
 
     fun getOrCreateWebView(tabId: String, isPrivate: Boolean, desktopMode: Boolean): WebView {
@@ -358,37 +345,15 @@ class SafariWebViewManager(
         diskWriter.execute { dir.deleteRecursively() }
     }
 
-    /**
-     * The name, and the details sent beside it. Left alone, the engine goes on calling itself an
-     * Android WebView under the Chrome name, which bot filters refuse.
-     */
-    private fun introduce(settings: WebSettings, userAgent: String) {
-        settings.userAgentString = userAgent
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
-        val asChrome = userAgent != MOBILE_USER_AGENT && userAgent != DESKTOP_USER_AGENT
-        runCatching {
-            val metadata = if (asChrome) {
-                val own = WebSettingsCompat.getUserAgentMetadata(settings)
-                UserAgentMetadata.Builder(own).setBrandVersionList(
-                    own.brandVersionList.map { if (it.brand == WEBVIEW_BRAND) asChromeBrand(it) else it }
-                ).build()
-            } else {
-                UserAgentMetadata.Builder().build() // back to the engine's own
-            }
-            WebSettingsCompat.setUserAgentMetadata(settings, metadata)
-        }
-    }
-
-    private fun asChromeBrand(own: UserAgentMetadata.BrandVersion): UserAgentMetadata.BrandVersion =
-        UserAgentMetadata.BrandVersion.Builder().setBrand("Google Chrome")
-            .setMajorVersion(own.majorVersion).setFullVersion(own.fullVersion).build()
-
     /** Changing the name restarts whatever is loading, so that is stopped first. */
-    private fun changeUserAgent(webView: WebView, userAgent: String) {
-        if (webView.settings.userAgentString == userAgent) return
+    private fun changeUserAgent(webView: WebView, desktop: Boolean) {
+        if (!namedOtherwise(webView, desktop)) return
         webView.stopLoading()
-        introduce(webView.settings, userAgent)
+        BrowserIdentity.apply(context, webView.settings, desktop)
     }
+
+    private fun namedOtherwise(webView: WebView, desktop: Boolean) =
+        webView.settings.userAgentString != BrowserIdentity.userAgent(context, desktop)
 
     private val hasPrivateProfile: Boolean
         get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -549,7 +514,7 @@ class SafariWebViewManager(
         callbacks.webProfile()?.takeIf { hasPrivateProfile }?.let { WebViewCompat.setProfile(web, it) }
         web.settings.javaScriptEnabled = false
         web.settings.blockNetworkImage = true
-        introduce(web.settings, userAgentFor(url, callbacks.getSettings().defaultDesktopMode))
+        BrowserIdentity.apply(context, web.settings, callbacks.getSettings().defaultDesktopMode)
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
                 if (request != null && blocked(request, url)) {
@@ -766,21 +731,6 @@ class SafariWebViewManager(
                 if (request?.isForMainFrame == true) failed = request.url.toString()
             }
 
-            // Bot filters (Akamai on irctc.co.in) refuse an iPhone name on an Android engine
-            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
-                if (view == null || request == null || tabId in popupOpeners) return
-                if (!isRefusalOfIPhone(
-                        errorResponse?.statusCode ?: 0, request.isForMainFrame, request.method, view.settings.userAgentString
-                    )
-                ) return
-                val address = request.url.toString()
-                val host = BrowserUtils.extractHost(address)
-                // Remembered until Safari closes, so this asks again only once per site
-                if (host.isBlank() || !refusedAsIPhone.add(host)) return
-                changeUserAgent(view, userAgentFor(address, false))
-                view.loadUrl(address)
-            }
-
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                 view?.let { dropDeadWebView(tabId, it) }
                 return true
@@ -848,10 +798,9 @@ class SafariWebViewManager(
                     if (tabId !in popupOpeners && scheme.startsWith("http") && request.isForMainFrame && view != null) {
                         val host = BrowserUtils.extractHost(uri.toString())
                         val desktop = callbacks.getDesktopForHost(host, desktopMode)
-                        val expected = userAgentFor(uri.toString(), desktop)
-                        if (view.settings.userAgentString != expected) {
+                        if (namedOtherwise(view, desktop)) {
                             // Changing the name alone would keep the old one for this request
-                            changeUserAgent(view, expected)
+                            changeUserAgent(view, desktop)
                             view.loadUrl(uri.toString())
                             return true
                         }
@@ -1099,8 +1048,8 @@ class SafariWebViewManager(
                 val popupId = callbacks.onOpenPopup(tabId, isPrivate)
                 popupOpeners[popupId] = tabId
                 val popup = getOrCreateWebView(popupId, isPrivate, desktopMode)
-                // Told the truth about the engine from the start: renaming it later would reload the pop-up
-                introduce(popup.settings, userAgentFor("https://accounts.google.com/", desktopMode))
+                // Named before it loads: renaming it later would reload the pop-up
+                BrowserIdentity.apply(context, popup.settings, desktopMode)
                 transport.webView = popup
                 resultMsg.sendToTarget()
                 return true
@@ -1267,10 +1216,6 @@ class SafariWebViewManager(
         ws.setSupportZoom(true)
         ws.setSupportMultipleWindows(true)
         ws.javaScriptCanOpenWindowsAutomatically = !settings.blockPopups
-        // Never name this app to websites; bot filters refuse pages that arrive from inside an app
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
-            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(ws, emptySet())
-        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
             WebSettingsCompat.setSafeBrowsingEnabled(ws, settings.fraudWarning)
         }
@@ -1279,12 +1224,10 @@ class SafariWebViewManager(
         ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         ws.mediaPlaybackRequiresUserGesture = false
         ws.cacheMode = if (isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
-        // Set only when it differs, and for the page that is open (Google hosts get their own)
+        // Set only when it differs, and for the page that is open
         // A choice made for this site wins over "All Websites"
         val desktop = callbacks.getDesktopForHost(BrowserUtils.extractHost(webView.url.orEmpty()), desktopMode)
-        val userAgent = webView.url?.takeIf { it.startsWith("http") }?.let { userAgentFor(it, desktop) }
-            ?: userAgentFor("", desktop)
-        changeUserAgent(webView, userAgent)
+        changeUserAgent(webView, desktop)
         ws.textZoom = settings.defaultZoomPercent
 
         val dark = callbacks.isDarkModeEffective()
@@ -1355,20 +1298,6 @@ class SafariWebViewManager(
         }
     }
 
-    /**
-     * Google checks the claimed browser against how the engine behaves, and an iPhone name on an
-     * Android engine gets a CAPTCHA. Its sites are told the truth; the rest still see iOS.
-     */
-    internal fun userAgentFor(url: String, desktop: Boolean): String {
-        if (desktop) return DESKTOP_USER_AGENT
-        val host = BrowserUtils.extractHost(url)
-        val asChrome = callbacks.getSettings().fixSignIn || BrowserUtils.isGoogleHost(host) ||
-            SitePermissions.isStreamingSite(host) || host in refusedAsIPhone
-        if (!asChrome) return MOBILE_USER_AGENT
-        val own = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
-        return own?.replace("; wv", "")?.replace(Regex(" Version/\\d+\\.\\d+"), "") ?: MOBILE_USER_AGENT
-    }
-
     private fun applyHostOverrides(webView: WebView?, url: String, tabDesktop: Boolean) {
         webView ?: return
         val host = BrowserUtils.extractHost(url)
@@ -1376,10 +1305,7 @@ class SafariWebViewManager(
         val zoom = callbacks.getZoomForHost(host)
         webView.settings.textZoom = zoom
         val desktop = callbacks.getDesktopForHost(host, tabDesktop)
-        val expectedUa = userAgentFor(url, desktop)
-        if (webView.settings.userAgentString != expectedUa) {
-            introduce(webView.settings, expectedUa)
-        }
+        if (namedOtherwise(webView, desktop)) BrowserIdentity.apply(context, webView.settings, desktop)
     }
 
     fun applyAllSettings() {
@@ -1433,7 +1359,7 @@ class SafariWebViewManager(
                 // Not the current page's choice, which belongs to its site alone
                 BrowserUtils.extractHost(target), false
             )
-            changeUserAgent(wv, userAgentFor(target, desktop))
+            changeUserAgent(wv, desktop)
         }
         wv.goBackOrForward(steps)
         return true
@@ -1445,7 +1371,7 @@ class SafariWebViewManager(
 
     fun setDesktopMode(tabId: String, desktop: Boolean) {
         val wv = webViews[tabId] ?: return
-        introduce(wv.settings, userAgentFor(tabUrls[tabId].orEmpty(), desktop))
+        BrowserIdentity.apply(context, wv.settings, desktop)
         wv.settings.useWideViewPort = true
         wv.settings.loadWithOverviewMode = true
         wv.reload()
@@ -1673,7 +1599,7 @@ class SafariWebViewManager(
                 fileName = item.fileName,
                 mimeType = item.mimeType,
                 contentDisposition = contentDisposition,
-                userAgent = userAgent ?: MOBILE_USER_AGENT,
+                userAgent = userAgent ?: BrowserIdentity.userAgent(context),
                 isPrivate = isPrivate,
                 profile = if (isPrivate) "" else callbacks.webProfile().orEmpty()
             )

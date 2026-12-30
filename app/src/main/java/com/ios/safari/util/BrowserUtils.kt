@@ -84,9 +84,6 @@ object BrowserUtils {
         }
     }
 
-    fun isGoogleHost(host: String): Boolean =
-        Regex("(^|\\.)(google\\.(com?\\.)?[a-z]{2,3}|recaptcha\\.net)$").containsMatchIn(host.lowercase())
-
     fun extractHost(url: String): String {
         return try {
             Uri.parse(url).host?.lowercase()?.removePrefix("www.") ?: ""

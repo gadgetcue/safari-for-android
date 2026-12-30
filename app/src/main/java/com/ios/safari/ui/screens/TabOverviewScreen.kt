@@ -428,7 +428,10 @@ fun TabOverviewScreen(
                 state = pager,
                 // Groups change from the bottom bar only, never by a swipe over the cards
                 userScrollEnabled = false,
-                modifier = Modifier.fillMaxSize().backdropSource(chrome).then(if (soften > 0.5f) Modifier.blur(soften.dp) else Modifier),
+                modifier = Modifier.fillMaxSize().backdropSource(chrome)
+                    // Behind a window in flight the grid comes up out of the dark, as on iPhone
+                    .graphicsLayer { if (window != null && zoomTab != null) alpha = 1f - zoom.value.coerceIn(0f, 1f) }
+                    .then(if (soften > 0.5f) Modifier.blur(soften.dp) else Modifier),
                 pageSpacing = 16.dp
             ) { page ->
                 val pageGroup = tabGroups.getOrNull(page - 1)
@@ -606,7 +609,7 @@ fun TabOverviewScreen(
                                         if (selecting) picked = if (tab.id in picked) picked - tab.id else picked + tab.id
                                         else expand(tab.id) { onSelectTab(tab.id) }
                                     },
-                                    zooming = (window == null && zoomTab == tab.id) || (liftedId == tab.id && !dragged),
+                                    zooming = zoomTab == tab.id || (liftedId == tab.id && !dragged),
                                     menuAsked = menuAsked,
                                     onSwiping = { swiping = it },
                                     dragged = dragged,

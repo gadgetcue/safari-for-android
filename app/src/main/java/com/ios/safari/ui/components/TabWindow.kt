@@ -62,7 +62,6 @@ fun Modifier.tabWindow(window: TabWindow, active: Boolean): Modifier = graphicsL
         override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
             Outline.Rounded(RoundRect(0f, cut, size.width, (cut + tall).coerceAtMost(size.height), CornerRadius(round)))
     }
+    // Solid all the way into its card, as on iPhone: the grid keeps that place empty until it lands
     clip = true
-    // The last stretch turns into the card's own picture
-    alpha = (t / 0.25f).coerceIn(0f, 1f)
 }

@@ -1,5 +1,7 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -170,6 +172,8 @@ internal fun GlassMenuPopup(
     colors: SafariColors,
     source: Rect,
     modifier: Modifier,
+    /** Dims all but [source], as iOS does behind the menu of a long press. */
+    dims: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val drop = rememberDrop(expanded, quickClose = true)
@@ -186,10 +190,13 @@ internal fun GlassMenuPopup(
             properties = PopupProperties(focusable = expanded, clippingEnabled = false)
         ) {
             var origin by remember { mutableStateOf(Offset.Zero) }
+            val slide = remember { MenuSlide() }
+            val scroll = rememberScrollState()
             Layout(
                 content = {
                     Column(
                         modifier = modifier
+                            .menuSlide(slide) { scroll.maxValue == 0 }
                             .dropFrom(source, { drop.value }, shadow = popupShadowAlpha(colors.isDark))
                             .popupGlass(colors, 26.dp, lifted = false)
                             // Taps between rows stay in the menu
@@ -200,10 +207,10 @@ internal fun GlassMenuPopup(
                             .width(IntrinsicSize.Max)
                             .heightIn(max = tallest)
                             .iosBounce()
-                            .verticalScroll(rememberScrollState(), overscrollEffect = null)
+                            .verticalScroll(scroll, overscrollEffect = null)
                     ) {
                         CountAsOpenMenu()
-                        CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides IosIndication.MenuRow) {
+                        CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides IosIndication.MenuRow, LocalMenuSlide provides slide) {
                             content()
                         }
                     }
@@ -211,6 +218,14 @@ internal fun GlassMenuPopup(
                 modifier = Modifier
                     .size(with(density) { window.width.toDp() }, with(density) { window.height.toDp() })
                     .onGloballyPositioned { origin = it.positionOnScreen() }
+                    .drawBehind {
+                        if (!dims || source.isEmpty) return@drawBehind
+                        val bar = source.translate(-origin.x, -origin.y)
+                        val hole = Path().apply { addRoundRect(RoundRect(bar, CornerRadius(bar.height / 2f))) }
+                        clipPath(hole, ClipOp.Difference) {
+                            drawRect(Color.Black.copy(alpha = 0.42f * drop.value.coerceIn(0f, 1f)))
+                        }
+                    }
                     .pointerInput(onDismissRequest) { detectTapGestures { onDismissRequest() } }
             ) { measurables, constraints ->
                 val menu = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))

@@ -166,6 +166,11 @@ fun SafariBrowserApp(
         websiteTinting = settings.websiteTinting
     ) {
         val colors = SafariTheme.colors
+    // Every list bounces past its ends as on iOS
+    val bounceDensity = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.foundation.LocalOverscrollFactory provides remember(bounceDensity) { com.ios.safari.ui.components.RubberBandFactory(bounceDensity) }
+    ) {
     var addingToHome by remember { mutableStateOf<Pair<String, String>?>(null) }
     var listening by remember { mutableStateOf(false) }
     val startVoice = {
@@ -1190,7 +1195,7 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                     .padding(bottom = if (controller.showTabOverview) 76.dp else 82.dp)
             ) {
                 val dark = SafariTheme.colors.isDark
-                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, tintColor = if (dark) Color(0xEB1C1C1E) else Color(0xEBFFFFFF)) {
+                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, tintColor = SafariTheme.colors.popupTint) {
                     Row(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1884,7 +1889,8 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
         }
         }
     }
-}
+    }
+    }
 
 @Composable
 private fun SafariContextMenuOverlay(
@@ -1993,7 +1999,6 @@ private fun SafariContextMenuOverlay(
                             .heightIn(max = menuMax)
                             .popupGlass(colors, 26.dp)
                             // Over a white page the dark glass turns pale, and white rows are hard to read
-                            .background(if (colors.isDark) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f) else androidx.compose.ui.graphics.Color.Transparent)
                             .verticalScroll(rememberScrollState())
                             .padding(vertical = 8.dp)
                     ) {
@@ -2031,7 +2036,6 @@ private fun SafariContextMenuOverlay(
                                 .heightIn(max = menuMax)
                                 .popupGlass(colors, 26.dp)
                                 // Over a white page the dark glass turns pale, and white rows are hard to read
-                                .background(if (colors.isDark) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f) else androidx.compose.ui.graphics.Color.Transparent)
                                 .verticalScroll(rememberScrollState())
                                 .padding(vertical = 8.dp)
                         ) {

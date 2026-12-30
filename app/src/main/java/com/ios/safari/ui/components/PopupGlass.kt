@@ -122,7 +122,8 @@ fun Modifier.popupGlass(colors: SafariColors, corner: Dp, lifted: Boolean = true
     val frosted = LocalFrostedGlass.current
     val fill = when {
         !blurs -> colors.glassElevated.copy(alpha = 0.98f)
-        frosted -> colors.popupTint
+        // The same dark glass whatever the style, so every menu and bar is one colour
+        frosted || colors.isDark -> colors.popupTint
         // Thinner than a frosted menu, so the slider has to move it further to be seen
         else -> colors.popupTint.copy(
             alpha = (colors.popupTint.alpha * 0.62f + 0.35f * (colors.liquidGlassTint - 0.42f)).coerceIn(0.35f, 0.9f)

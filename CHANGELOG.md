@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Long press lifts a tab card so it can be carried to a new place; it is a little see-through on the way and springs into its slot.
+- Tab groups change from the bottom bar only, not by swiping over the cards.
+- Every list and page of the app bounces past its ends as on iOS.
+- Dark menus and bars share one neutral glass, matched to iPhone.
+
 - Held upright, the live page now shrinks into its tab card and grows back out, with no picture standing in for it.
 - Swiping up on the bottom bar picks the page up: it follows your finger while the tab grid sits blurred behind it, then drops into its card, or springs back if you let go low down.
 

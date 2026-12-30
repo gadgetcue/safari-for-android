@@ -80,6 +80,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -425,7 +426,8 @@ fun TabOverviewScreen(
             val soften = if (window?.holding == true) 24f else if (zoomTab != null) 24f * zoom.value else if (showSearchBar && searchQuery.isBlank()) 18f else 0f
             HorizontalPager(
                 state = pager,
-                userScrollEnabled = !showSearchBar,
+                // Groups change from the bottom bar only, never by a swipe over the cards
+                userScrollEnabled = false,
                 modifier = Modifier.fillMaxSize().backdropSource(chrome).then(if (soften > 0.5f) Modifier.blur(soften.dp) else Modifier),
                 pageSpacing = 16.dp
             ) { page ->
@@ -531,6 +533,7 @@ fun TabOverviewScreen(
                             var swiping by remember(tab.id) { mutableStateOf(false) }
                             val slot = remember(tab.id) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                             val canDrag = !selecting && q.isEmpty() && list.size > 1
+                            val settle = remember(tab.id) { Animatable(Offset.Zero, Offset.VectorConverter) }
                             Box(Modifier.animateItem(
                                 // On a wide screen a new card waits for the others to make room
                                 fadeInSpec = if (wide) tween(140, delayMillis = 220) else spring(stiffness = 400f),
@@ -571,16 +574,25 @@ fun TabOverviewScreen(
                                                 onMoveTab(tab.id, other)
                                             }
                                         },
-                                        onDrop = { drag.end() },
+                                        onDrop = {
+                                            // Let go, it springs into its slot
+                                            val from = drag.shift(tab.id)
+                                            drag.end()
+                                            scope.launch {
+                                                settle.snapTo(from)
+                                                settle.animateTo(Offset.Zero, spring(dampingRatio = 1f, stiffness = 440f))
+                                            }
+                                        },
                                         onMenu = { menuAsked++ }
                                     )
                                 )
                             ) {
                             Box(Modifier.graphicsLayer {
-                                val shift = drag.shift(tab.id)
+                                val shift = drag.shift(tab.id) + settle.value
                                 translationX = shift.x
                                 translationY = shift.y
-                                if (dragged) { scaleX = 1.06f; scaleY = 1.06f }
+                                // Carried over the others it is a little see-through
+                                if (dragged) { scaleX = 1.06f; scaleY = 1.06f; alpha = 0.8f }
                             }) {
                                 TabOverviewCard(
                                     tab = tab,
@@ -1505,6 +1517,8 @@ private fun TabOverviewCard(
     LaunchedEffect(showMenu) { onHeld(showMenu) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (showMenu) onHeld(false) } }
     var moving by remember { mutableStateOf(false) }
+    // Once the card is carried off, its menu goes
+    LaunchedEffect(dragged) { if (dragged) showMenu = false }
     LaunchedEffect(menuAsked) { if (menuAsked > 0) { moving = false; showMenu = true } }
     LaunchedEffect(dragged) { if (dragged) showMenu = false }
     val wide = cardShape > 1f

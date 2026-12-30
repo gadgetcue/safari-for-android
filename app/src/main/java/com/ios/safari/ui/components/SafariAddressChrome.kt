@@ -1,5 +1,6 @@
 package com.ios.safari.ui.components
 
+import com.ios.safari.ui.theme.popupTint
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
@@ -1266,7 +1267,7 @@ fun DistractionControlBar(
     LiquidGlassSurface(
         shape = CircleShape,
         elevation = 16.dp,
-        tintColor = Color(0xD91C1C20),
+        tintColor = com.ios.safari.ui.theme.DarkSafariColors.popupTint,
         borderColor = Color(0x3DFFFFFF),
         modifier = modifier.padding(horizontal = 18.dp, vertical = 12.dp)
     ) {

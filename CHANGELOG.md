@@ -1,83 +1,49 @@
 # Change log
 
-## Unreleased
+## 0.22.0
 
-- Scrolling Settings with a finger that starts on a switch or slider no longer flips it or stops the scroll short
-- Settings > Tabs > Shake to Undo turns the shake gesture off
-- Closing a tab in the tab overview shows "Tab Closed · Undo" again; it was hidden behind the grid
-- Swiping between tab groups: the group coming in has its cards from the start, with less of a pause as the swipe begins
-- Holding a tab in the overview lifts it again, so it can be moved; before, a drag to the left closed it
-- The bottom bar shows Back and Forward together in one capsule once you can go forward
-- The bars and the status strip no longer keep the dark colour after switching to light mode (or the other way round)
-- Back and forward swipes settle on a spring that keeps your finger's speed, with rounded corners and a greyed page underneath
-- A closed tab flies off above the others, which start moving into its place at once
-- The address field has Safari's own edit menu: Cut, Copy, Paste, Open Link, and a longer menu behind the arrow
-- Close All Tabs and Close Tab are in the address bar's long-press menu
+**Downloads from any site**
+- Download YouTube videos and MP3 audio, with a Download button on pages that have something to fetch (Settings can hide it)
+- Paste Link and an Audio filter in Downloads
+- The download tools are fetched the first time you use them, so the app stays small (64-bit phones only)
 
-- A Start Page tab lands in its card exactly as it looked, without jumping.
-- One swipe on the bottom bar of the tab overview moves one tab group at most.
+**Welcome, profiles and Settings**
+- Welcome screens on first launch, as on iOS: choose your tab bar and appearance, make Safari the default browser and follow GadgetCue
+- Profile pictures: 24 animals to pick from
+- Settings laid out as on iPhone, with search. New: Show Recent Searches, Landscape Tab Bar, Website Data, Tracking and Fingerprinting Protection, Global Privacy Control, Web Inspector, Shake to Undo and an Import page
+- Display Size resizes the whole app, web pages included
 
-- Tab overview: a scroll that drifts sideways is no longer taken as a swipe on a card.
+**Tabs and motion, matched to iPhone and iPad**
+- The page shrinks into its tab card and grows back without fading; swiping up on the bottom bar picks the page up
+- Hold a tab to lift it and drag it to a new place
+- Swipe a tab left to close it: it flies off above the others, which move into its place, and "Tab Closed · Undo" shows over the overview
+- Tab groups change from the bottom bar, one group per swipe
+- On its side the tab overview is laid out as on iPad
+- Hold a link for a live preview, with Safari's menu
+- Back and Forward share one capsule in the bottom bar once you can go forward, and swipes between pages settle on a spring
+- Close All Tabs and Close Tab in the address bar's long-press menu
+- Lists bounce past their ends, and dark menus and bars share one neutral glass
 
-- Opening the tab overview, the page stays solid all the way into its card instead of fading into a picture.
-
-- Tab overview: cards no longer wobble when the list scrolls, bounces or changes group.
-- Tab overview: a slow scroll is no longer taken as a long press on a card.
-- Scrolling glides further and bounces further at the ends, as on iPhone.
-
-- Welcome screens on first launch, as on iOS: choose your tab bar and appearance, make Safari the default browser, and follow GadgetCue
-- Long press lifts a tab card so it can be carried to a new place; it is a little see-through on the way and springs into its slot.
-- Tab groups change from the bottom bar only, not by swiping over the cards.
-- Every list and page of the app bounces past its ends as on iOS.
-- Dark menus and bars share one neutral glass, matched to iPhone.
-
-- Held upright, the live page now shrinks into its tab card and grows back out, with no picture standing in for it.
-- Swiping up on the bottom bar picks the page up: it follows your finger while the tab grid sits blurred behind it, then drops into its card, or springs back if you let go low down.
-
-- A tab card swiped left in the overview grows slightly, stays upright, and the others glide into the gap. A short swipe, or a swipe to the right, springs back, as on iPhone.
-- Card size and spacing in the overview now follow iPhone.
-- Shake the phone to undo closing a tab. The "Tab Closed, Undo" pill now shows over the tab overview too.
-
-- Adaptive Dark Mode no longer colour-flips pages. Sites that stayed light are now darkened properly, and photos and logos keep their real colours.
-
-**Settings laid out as on iPhone**
-- Same order as iPhone Safari, with a search pill at the bottom and Back at the top; this app's own settings are under More
-- New: Show Recent Searches, Landscape Tab Bar, Website Data, Tracking and Fingerprinting Protection, Global Privacy Control, Web Inspector, and an Import page
-- Changing Display Size or the app icon no longer throws you out of Settings
-
-- The landscape sidebar no longer trails the page as it opens
-
-- The clock keeps its colour when the phone switches between light and dark
-
-- In landscape, a web page slides with the sidebar instead of leaving a blank strip and redrawing
-
-- The clock stays white over a wallpaper that is dark at the top, in light mode too
-
-- A scrolled Start Page is frosted under the status bar too, so names no longer run into the clock
-
-- The Start Page shows every favorite, with Add after the last one, and a touched favorite darkens its icon only
-
-**Tab overview on its side, as on iPad**
-- One tab shows large in the middle, two or three share the width, and four or more stay four to a row; cards resize and slide as tabs come and go
-- A new tab adds its card and the window grows out of it
-- A card swiped away leaves the screen whole, and closing the only tab goes straight to a new Start Page
-- A card swells a little under your finger
-
-**Search and tabs, as on iPad**
-- Settings > General > Favorites Bar Position puts the bar at the top or the bottom
-- The frosted strip under the toolbar is softer and more colourful, closer to iPad
-- The Favorites Bar and the upright tab rail stay readable over white and dark pages
-- A tab group's name shows beside the sidebar button, and the separate tab bar stays when the sidebar is out
-- The Add tile is always in Favorites, and the open tab stands out in light mode
-- The Start Page now passes under a frosted strip below the toolbar and tabs, as on iPad
-- In landscape, searching opens a panel at the top over the dimmed page, and on a new tab you type straight into the toolbar, as on iPad
-- New iPad choice under Settings > Tabs: the address and tab pills on top when the phone is upright, with the sidebar sliding over the page
+**As on iPad**
+- iPad tab bar choice when upright, iPad-style search in landscape, and the Favorites Bar at the top or bottom
 
 **Wallpapers**
+- 18 solid colours and a colour wheel, and an Online Gallery that searches Wallhaven and Wikimedia Commons. The 50 built-in wallpapers from 0.17.0 are gone
 
-- Solid colour backgrounds: 18 ready-made colours and a colour wheel, at Customize Start Page > Solid Colour. The Start Page's titles, cards and status bar turn light or dark to suit the colour.
-- Online Gallery: search wallpapers from Wallhaven and Wikimedia Commons, set one as the background or download it to Photos. Nothing is inside the app.
-- The 50 built-in gallery wallpapers from 0.17.0 are gone.
+**Fixes**
+- Sites stop asking for CAPTCHAs as often, and no longer send iPhone-only pages
+- Adaptive Dark no longer colour-flips photos and logos
+- The bars and clock take the right colour after switching between light and dark
+- Private Browsing uses a blue accent, so white icons no longer vanish
+- Scrolling Settings from a switch or slider no longer flips it
+- Landscape sidebar gaps and Start Page overlaps fixed
+
+**Known issues**
+- The address field still shows Android's copy bar; Safari's edit menu is not in this release
+- When swiping between tab groups, the incoming group's cards can appear a moment late
+- The new back and forward swipe motion, the closed-tab fly-off and the two new long-press menu rows have not been checked on a phone
+- Landscape has had little testing on a real phone
+- YouTube download size estimates can be higher than the real file
 
 ## 0.21.0
 

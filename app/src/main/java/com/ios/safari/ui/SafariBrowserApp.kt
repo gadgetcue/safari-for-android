@@ -1053,7 +1053,8 @@ fun SafariBrowserApp(
                     onGroupByTopic = { controller.groupTabsByTopic() },
                     onRestoreClosedTab = { controller.restoreClosedTab(it) },
                     onUnlockPrivate = { controller.unlockPrivateTabs() },
-                    onExitPrivate = { controller.switchToPrivateMode(false) }
+                    onExitPrivate = { controller.switchToPrivateMode(false) },
+                    onSidebar = if (settings.landscapeSidebarEnabled) ({ controller.updateSettings { it.copy(landscapeSidebar = "open") } }) else null
                 )
             }
             }

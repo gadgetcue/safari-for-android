@@ -43,7 +43,7 @@ enum class SafariIcon {
     FilterLines, VerticalTabs, MoonStars, ShieldBan,
     MenuBarsLeft, Grid3x3, ArrowDownLeftCircle, BookmarkRibbon, Bell, Puzzle,
     Assistant, PlusSquare, ShieldHalf, ReportBubble, FindDoc, HalfCircle, Shrink, PictureInPicture,
-    CheckCircle, ArrowRight, Link, Camera, Expand, Person
+    CheckCircle, ArrowRight, Link, Camera, Expand, Person, Ellipsis
 }
 
 @Composable
@@ -201,6 +201,9 @@ private fun DrawScope.drawGlyph(
                 quadraticTo(x(0.18f), y(0.86f), x(0.18f), y(0.80f))
                 close()
             }, c)
+        }
+        SafariIcon.Ellipsis -> {
+            listOf(0.20f, 0.50f, 0.80f).forEach { drawCircle(c, radius = x(0.075f), center = p(it, 0.50f)) }
         }
         SafariIcon.Back -> {
             drawPath(roundedPath(listOf(p(0.64f, 0.18f), p(0.32f, 0.50f), p(0.64f, 0.82f)), radius = x(0.07f)), c, style = stroke)

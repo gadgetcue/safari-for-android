@@ -210,6 +210,8 @@ fun TabOverviewScreen(
     onCloseOtherTabs: (keepId: String) -> Unit = {},
     bookmarks: List<BookmarkItem> = emptyList(),
     history: List<HistoryItem> = emptyList(),
+    /** Opens the landscape sidebar; null where it is turned off. */
+    onSidebar: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
@@ -386,8 +388,8 @@ fun TabOverviewScreen(
                         PrivateLockedContent(onUnlock = onUnlockPrivate, onExitPrivate = onExitPrivate)
                     page == 0 && pageTabs.all { it.isStartPage } && pageTabs.size <= 1 -> PrivateIntro()
                     else -> {
-                    val columns = if (!wide) 2 else if (configuration.screenWidthDp >= 1000) 4 else 3
-                    val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 30.dp else 12.dp
+                    val columns = if (!wide) 2 else if (configuration.screenWidthDp >= 800) 4 else 3
+                    val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 14.dp else 12.dp
                     LazyVerticalGrid(
                         state = rememberLazyGridState(
                             initialFirstVisibleItemIndex = run {
@@ -402,11 +404,11 @@ fun TabOverviewScreen(
                         contentPadding = PaddingValues(
                             start = sides,
                             end = sides,
-                            top = statusBarTop + if (wide) 68.dp else 64.dp,
+                            top = statusBarTop + if (wide) 72.dp else 64.dp,
                             bottom = navBarBottom + if (wide) 16.dp else 88.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 10.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 10.dp)
                     ) {
                         if (pageGroup != null && !pageGroup.isBuiltIn) {
                             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
@@ -425,7 +427,7 @@ fun TabOverviewScreen(
                         // A tab on its own is shown large and centred, as Safari does
                         val alone = sections.sumOf { it.second.size } == 1
                         items(list, key = { it.id }, span = { GridItemSpan(if (alone) maxLineSpan else 1) }) { tab ->
-                            val shape = if (!wide) 0.75f else if (phone) 2.9f else 1.5f
+                            val shape = if (!wide) 0.75f else 1.5f
                             val host = BrowserUtils.extractHost(tab.url)
                             // Cards slide into the gap a closed tab leaves
                             Box(Modifier.animateItem(fadeOutSpec = tween(110), placementSpec = spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold)).then(
@@ -489,8 +491,8 @@ fun TabOverviewScreen(
             androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
             val moreButton: @Composable () -> Unit = {
                     Box {
-                        LiquidGlassCircleButton(onClick = { arrangeOpen = false; showMoreMenu = true }, size = 44.dp) {
-                            SafariGlyph(SafariIcon.EllipsisCircle, onPage, size = 21.dp)
+                        LiquidGlassCircleButton(onClick = { arrangeOpen = false; showMoreMenu = true }, size = if (wide) 48.dp else 44.dp) {
+                            SafariGlyph(if (wide) SafariIcon.Ellipsis else SafariIcon.EllipsisCircle, onPage, size = 21.dp)
                         }
                         IosDropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                             val pages = current.filter { !it.isStartPage }
@@ -498,6 +500,13 @@ fun TabOverviewScreen(
                             Column(Modifier.alpha(dim)) {
                                 MenuRow("Manage Tab Groups", SafariIcon.TabGroups, enabled = !arrangeOpen) { showMoreMenu = false; onOpenTabGroups() }
                                 MenuRow("Select Tabs", SafariIcon.CheckCircle, enabled = !arrangeOpen) { showMoreMenu = false; picked = emptySet(); selecting = true }
+                                // In landscape there is no filter button on the bar, so topics are switched here
+                                if (wide && mainGroup && !privatePage) {
+                                    MenuRow("Automatically Create Topics", if (autoTopics) SafariIcon.Check else SafariIcon.FilterLines, enabled = !arrangeOpen) {
+                                        showMoreMenu = false
+                                        onAutoTopics(!autoTopics)
+                                    }
+                                }
                             }
                             IosDivider()
                             // Opens in place, as the iOS submenu does
@@ -603,11 +612,49 @@ fun TabOverviewScreen(
                     if (moving) sliding = true else { delay(900); sliding = false }
                 }
             }
-            val groupRow: @Composable (Modifier) -> Unit = { rowModifier ->
+            val addTab: () -> Unit = {
+                if (selecting) { selecting = false; picked = emptySet() }
+                else if (pager.currentPage != statePage) {
+                    if (privatePage) onSelectPrivate() else group?.let { onSelectGroup(it.id) }
+                } else newTab()
+            }
+            val doneButton: @Composable () -> Unit = {
+                        Box {
+                            LiquidGlassSurface(
+                                shape = CircleShape,
+                                elevation = 12.dp,
+                                tintColor = Color(0xFF0A84FF),
+                                modifier = Modifier
+                                    .liquidPress()
+                                    .size(48.dp)
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (selecting) { selecting = false; picked = emptySet() }
+                                            else {
+                                                if (pager.currentPage != statePage) {
+                                                    if (privatePage) onSelectPrivate() else group?.let { onSelectGroup(it.id) }
+                                                }
+                                                expand(activeTabId, onDone)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            showDoneMenu = true
+                                        }
+                                    )
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    SafariGlyph(SafariIcon.Check, Color.White, size = 22.dp, strokeWidth = 2.4f)
+                                }
+                            }
+                            doneMenu()
+                        }
+            }
+            val groupRow: @Composable (Modifier, Boolean) -> Unit = { rowModifier, buttons ->
                 Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
                     val bud = spring<IntSize>(dampingRatio = 0.72f, stiffness = 340f)
                     AnimatedVisibility(
-                        visible = !sliding || selecting,
+                        visible = buttons && (!sliding || selecting),
                         enter = expandHorizontally(bud, clip = false) + scaleIn(initialScale = 0.3f) + fadeIn(),
                         exit = shrinkHorizontally(bud, clip = false) + scaleOut(targetScale = 0.3f) + fadeOut()
                     ) {
@@ -620,12 +667,7 @@ fun TabOverviewScreen(
                                     .size(48.dp)
                                     .onGloballyPositioned { plusBounds = it.boundsInRoot() }
                                     .combinedClickable(
-                                        onClick = {
-                                            if (selecting) { selecting = false; picked = emptySet() }
-                                            else if (pager.currentPage != statePage) {
-                                                if (privatePage) onSelectPrivate() else group?.let { onSelectGroup(it.id) }
-                                            } else newTab()
-                                        },
+                                        onClick = addTab,
                                         onLongClick = {
                                             if (closedTabs.isNotEmpty()) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -668,40 +710,11 @@ fun TabOverviewScreen(
                     }
 
                     AnimatedVisibility(
-                        visible = !sliding || selecting,
+                        visible = buttons && (!sliding || selecting),
                         enter = expandHorizontally(bud, clip = false) + scaleIn(initialScale = 0.3f) + fadeIn(),
                         exit = shrinkHorizontally(bud, clip = false) + scaleOut(targetScale = 0.3f) + fadeOut()
                     ) {
-                        Box(Modifier.padding(start = 10.dp)) {
-                            LiquidGlassSurface(
-                                shape = CircleShape,
-                                elevation = 12.dp,
-                                tintColor = Color(0xFF0A84FF),
-                                modifier = Modifier
-                                    .liquidPress()
-                                    .size(48.dp)
-                                    .combinedClickable(
-                                        onClick = {
-                                            if (selecting) { selecting = false; picked = emptySet() }
-                                            else {
-                                                if (pager.currentPage != statePage) {
-                                                    if (privatePage) onSelectPrivate() else group?.let { onSelectGroup(it.id) }
-                                                }
-                                                expand(activeTabId, onDone)
-                                            }
-                                        },
-                                        onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            showDoneMenu = true
-                                        }
-                                    )
-                            ) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    SafariGlyph(SafariIcon.Check, Color.White, size = 22.dp, strokeWidth = 2.4f)
-                                }
-                            }
-                            doneMenu()
-                        }
+                        Box(Modifier.padding(start = 10.dp)) { doneButton() }
                     }
                 }
             }
@@ -720,10 +733,44 @@ fun TabOverviewScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    searchButton()
-                    organiseButton()
-                    groupRow(Modifier.weight(1f))
+                    // As Safari on iPad: sidebar, menu, the groups, then new tab with search, and done
+                    onSidebar?.let { open ->
+                        LiquidGlassCircleButton(onClick = { open(); expand(activeTabId, onDone) }, size = 48.dp) {
+                            SafariGlyph(SafariIcon.VerticalTabs, onPage, size = 21.dp)
+                        }
+                    }
                     moreButton()
+                    groupRow(Modifier.weight(1f), false)
+                    LiquidGlassSurface(shape = CircleShape, elevation = 12.dp, modifier = Modifier.liquidPress().height(48.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box {
+                                Box(
+                                    Modifier.size(52.dp, 48.dp).clip(CircleShape)
+                                        .onGloballyPositioned { plusBounds = it.boundsInRoot() }
+                                        .combinedClickable(
+                                            onClick = addTab,
+                                            onLongClick = {
+                                                if (closedTabs.isNotEmpty()) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    showClosedMenu = true
+                                                }
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    SafariGlyph(if (selecting) SafariIcon.Close else SafariIcon.Plus, onPage, size = 22.dp, strokeWidth = 2.0f)
+                                }
+                                closedMenu()
+                            }
+                            Box(
+                                Modifier.size(52.dp, 48.dp).clip(CircleShape).clickable { showSearchBar = !showSearchBar; searchQuery = "" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                SafariGlyph(SafariIcon.Search, if (showSearchBar) colors.accent else onPage, size = 21.dp)
+                            }
+                        }
+                    }
+                    doneButton()
                 }
             }
 
@@ -814,7 +861,7 @@ fun TabOverviewScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                groupRow(Modifier.fillMaxWidth())
+                groupRow(Modifier.fillMaxWidth(), true)
             }
             }
 

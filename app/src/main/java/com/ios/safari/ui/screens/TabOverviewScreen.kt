@@ -428,6 +428,8 @@ fun TabOverviewScreen(
                 state = pager,
                 // Groups change from the bottom bar only, never by a swipe over the cards
                 userScrollEnabled = false,
+                // The groups on either side are built before the swipe, so it starts at once with their cards
+                beyondViewportPageCount = 1,
                 modifier = Modifier.fillMaxSize().backdropSource(chrome)
                     // Behind a window in flight the grid comes up out of the dark, as on iPhone
                     .graphicsLayer { if (window != null && zoomTab != null) alpha = if (window.holding) 0f else 1f - 0.7f * zoom.value.coerceIn(0f, 1f) }

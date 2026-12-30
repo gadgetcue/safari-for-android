@@ -33,7 +33,7 @@ import com.ios.safari.ui.theme.SafariTheme
 import com.ios.safari.ui.theme.SafariTypography
 
 /** The spring both sidebars slide on, and the page beside them. */
-fun <T> sidebarSpring(threshold: T? = null) = spring(dampingRatio = 0.9f, stiffness = 420f, visibilityThreshold = threshold)
+fun <T> sidebarSpring(threshold: T? = null) = spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = threshold)
 
 /** What Safari's sidebar holds besides the open tabs. */
 class SidebarLibrary(

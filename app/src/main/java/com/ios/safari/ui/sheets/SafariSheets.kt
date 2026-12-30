@@ -936,8 +936,7 @@ fun TabGroupsSheetContent(
                         if (i > 0) IosDivider(startIndent = 48.dp)
                         IosRow(
                             title = profile.name,
-                            leadingIcon = SafariIcon.Person,
-                            leadingIconTint = profileColor(profile.color),
+                            leading = { ProfileAvatar(profile) },
                             trailing = if (profile.id == activeProfileId) {
                                 { SafariGlyph(SafariIcon.Check, colors.accent, size = 18.dp, strokeWidth = 2.3f) }
                             } else null,

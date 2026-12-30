@@ -9,7 +9,9 @@ data class Profile(
     val id: String = UUID.randomUUID().toString().take(8),
     val name: String,
     val color: Int = 0,
-    val favoritesFolderId: String = BookmarkItem.FAVORITES_FOLDER_ID
+    val favoritesFolderId: String = BookmarkItem.FAVORITES_FOLDER_ID,
+    /** Which animal it wears; empty for a profile made before there were pictures. */
+    val avatar: String = ""
 )
 
 /** What a profile that is not in use has put away. */

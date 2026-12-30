@@ -1493,16 +1493,15 @@ private fun TabOverviewCard(
 ) {
     val colors = SafariTheme.colors
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    var dragX by remember { mutableFloatStateOf(0f) }
+    // Follows the finger exactly; only the release is animated
+    val dragX = remember { androidx.compose.animation.core.Animatable(0f) }
     var showMenu by remember { mutableStateOf(false) }
     LaunchedEffect(showMenu) { onHeld(showMenu) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (showMenu) onHeld(false) } }
     var moving by remember { mutableStateOf(false) }
     LaunchedEffect(menuAsked) { if (menuAsked > 0) { moving = false; showMenu = true } }
     LaunchedEffect(dragged) { if (dragged) showMenu = false }
-    val animX by animateFloatAsState(dragX, SafariMotion.snappySpring, label = "tabCardDrag")
     val wide = cardShape > 1f
-    val cardAlpha = if (wide) 1f else (1f - (abs(animX) / 480f)).coerceIn(0.2f, 1f)
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val swell by animateFloatAsState(if (wide && pressed) 1.03f else 1f, spring(dampingRatio = 1f, stiffness = 600f), label = "tabCardPress")
@@ -1511,10 +1510,9 @@ private fun TabOverviewCard(
 
     Box(
         modifier = Modifier
-            .offset { IntOffset(animX.roundToInt(), 0) }
-            .alpha(cardAlpha)
+            .offset { IntOffset(dragX.value.roundToInt(), 0) }
+            // As in Safari the card stays upright and solid while it is swiped away
             .graphicsLayer {
-                rotationZ = if (wide) 0f else (animX / 55f).coerceIn(-6f, 6f)
                 scaleX = swell
                 scaleY = swell
             }
@@ -1525,14 +1523,25 @@ private fun TabOverviewCard(
                         if (over < 0f) change.consume()
                     }
                     if (first != null && first.isConsumed) {
-                        val finished = horizontalDrag(first.id) { change ->
-                            dragX = (dragX + change.positionChange().x).coerceAtMost(0f)
-                            change.consume()
+                        var x = 0f
+                        var finished = false
+                        try {
+                            finished = horizontalDrag(first.id) { change ->
+                                x = (x + change.positionChange().x).coerceAtMost(0f)
+                                val at = x
+                                flight.launch { dragX.snapTo(at) }
+                                change.consume()
+                            }
+                        } finally {
+                            val away = finished && x < -150f
+                            flight.launch {
+                                // Off the side of the screen first, then the others close up
+                                if (away) {
+                                    dragX.animateTo(-gone, tween(180, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+                                    onClose()
+                                } else dragX.animateTo(0f, SafariMotion.snappySpring)
+                            }
                         }
-                        if (!finished || dragX >= -150f) dragX = 0f
-                        else if (!wide) onClose()
-                        // Off the side of the screen first, then the others close up
-                        else { dragX = -gone; flight.launch { delay(90); onClose() } }
                     }
                 }
             }

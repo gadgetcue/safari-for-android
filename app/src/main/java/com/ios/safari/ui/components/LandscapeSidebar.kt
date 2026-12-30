@@ -113,6 +113,7 @@ fun LandscapeSidebar(
     onResize: () -> Unit,
     onGroupName: () -> Unit,
     onBookmarks: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
     // Shown under the tabs while the sidebar is wide
     library: SidebarLibrary? = null,
@@ -239,11 +240,19 @@ fun LandscapeSidebar(
                         if (!narrow && library != null) LibrarySections(library)
                     }
                 }
-                SidebarButton(
-                    if (narrow) SafariIcon.Expand else SafariIcon.Shrink,
-                    if (narrow) "Widen Sidebar" else "Narrow Sidebar",
-                    onClick = { peek = false; onResize() }
-                )
+                // Settings sits at the very bottom: under the resize button on the rail, across from it when wide
+                val resize = @Composable {
+                    SidebarButton(
+                        if (narrow) SafariIcon.Expand else SafariIcon.Shrink,
+                        if (narrow) "Widen Sidebar" else "Narrow Sidebar",
+                        onClick = { peek = false; onResize() }
+                    )
+                }
+                val settings = @Composable {
+                    SidebarButton(SafariIcon.Gear, "Settings", onClick = { peek = false; onSettings() })
+                }
+                if (narrow) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { resize(); settings() }
+                else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { resize(); settings() }
             }
             Box(Modifier.align(Alignment.CenterEnd).width(1.dp).fillMaxHeight().background(colors.label.copy(alpha = 0.12f)))
         }

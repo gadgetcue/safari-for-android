@@ -665,6 +665,7 @@ fun SafariBrowserApp(
                         controller.bookmarksInitialSegment = 0
                         controller.activeSheet = SafariSheet.BOOKMARKS
                     },
+                    onSettings = { controller.activeSheet = SafariSheet.SETTINGS },
                     library = com.ios.safari.ui.components.SidebarLibrary(
                         tabCount = state.tabs.count { !it.isPrivate && it.groupId == TabItem.DEFAULT_GROUP_ID },
                         groups = state.tabGroups,

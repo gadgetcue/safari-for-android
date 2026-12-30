@@ -4,7 +4,7 @@ package com.ios.safari.engine
  * Injected JavaScript payloads powering:
  * - Website theme-color tinting
  * - Cosmetic Ad & Cookie Banner Blocker (EasyList-style CSS)
- * - iOS 27.3 Adaptive Dark Mode (smart luminance-preserving dark mode)
+ * - iOS 27.3 Adaptive Dark Mode (repaints colours; pictures are never filtered)
  * - Reader Mode DOM article extractor
  * - iOS 18-27 Distraction Control element picker
  */
@@ -160,48 +160,100 @@ object SafariScripts {
     """
 
     /**
-     * iOS 27.3 Safari Adaptive Dark Mode:
-     * Detects sites without native dark mode and applies a balanced dark theme that preserves
-     * photos, videos, and canvas colors cleanly.
+     * Adaptive Dark for WebViews too old to darken pages themselves. It repaints the page's own
+     * colours (backgrounds, text, borders) and never filters, so pictures keep their real colours.
      */
     const val ENABLE_ADAPTIVE_DARK_MODE_JS = """
         (function() {
             try {
-                if (document.getElementById('__safari_adaptive_dark')) return;
-                // Detect if page already renders dark
-                var bg = window.getComputedStyle(document.body || document.documentElement).backgroundColor;
-                var m = bg && bg.match(/\d+/g);
-                if (m && m.length >= 3) {
-                    var lum = (0.299 * +m[0] + 0.587 * +m[1] + 0.114 * +m[2]) / 255;
-                    var alpha = m.length >= 4 ? parseFloat(m[3]) : 1;
-                    if (alpha > 0.2 && lum < 0.35) return; // Already dark natively!
-                }
+                if (window.__safariDark || !document.body) return;
+                var rgb = function(c) {
+                    var m = c.match(/[0-9.]+/g);
+                    return c.indexOf('rgb') === 0 && m ? { r: +m[0], g: +m[1], b: +m[2], a: m.length > 3 ? +m[3] : 1 } : null;
+                };
+                var lum = function(c) { return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255; };
+                // Already dark: leave it alone
+                var page = rgb(getComputedStyle(document.body).backgroundColor);
+                if (!page || page.a < 0.2) page = rgb(getComputedStyle(document.documentElement).backgroundColor);
+                if (page && page.a > 0.2 && lum(page) < 0.35) return;
+                // The same hue at another lightness
+                var shade = function(c, to) {
+                    var shift = (to - lum(c)) * 255;
+                    var v = function(x) { return Math.round(Math.max(0, Math.min(255, x + shift))); };
+                    return 'rgba(' + v(c.r) + ',' + v(c.g) + ',' + v(c.b) + ',' + c.a + ')';
+                };
+                var changed = [], seen = new WeakSet();
+                var paint = function(top) {
+                    var list = [top].concat(Array.prototype.slice.call(top.getElementsByTagName('*')));
+                    var edits = [];
+                    // Read everything first, so a colour passed down to children is not turned twice
+                    list.forEach(function(e) {
+                        if (seen.has(e) || !e.style || /^(IMG|VIDEO|CANVAS|PICTURE|IFRAME|SCRIPT|STYLE)$/.test(e.tagName)) return;
+                        seen.add(e);
+                        var s = getComputedStyle(e), set = [];
+                        var back = rgb(s.backgroundColor), text = rgb(s.color), line = rgb(s.borderTopColor);
+                        if (back && back.a > 0 && lum(back) > 0.5) set.push(['background-color', shade(back, 0.07 + (1 - lum(back)) * 0.5)]);
+                        if (text && lum(text) < 0.55) set.push(['color', shade(text, 0.9 - lum(text) * 0.5)]);
+                        if (line && line.a > 0 && lum(line) > 0.5 && parseFloat(s.borderTopWidth) > 0) set.push(['border-color', shade(line, 0.24)]);
+                        if (set.length) edits.push([e, set]);
+                    });
+                    edits.forEach(function(edit) {
+                        changed.push([edit[0], edit[0].getAttribute('style')]);
+                        edit[1].forEach(function(p) { edit[0].style.setProperty(p[0], p[1], 'important'); });
+                    });
+                };
                 var style = document.createElement('style');
                 style.id = '__safari_adaptive_dark';
-                style.textContent =
-                    'html { filter: invert(0.92) hue-rotate(180deg) !important; background: #111214 !important; }' +
-                    'img, video, picture, svg, canvas, iframe, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; }' +
-                    'html img[src*=".svg"] { filter: invert(0.88) hue-rotate(180deg) !important; }';
+                style.textContent = ':root { color-scheme: dark; background-color: #121214; color: #e5e5e7; }';
+                paint(document.documentElement);
                 (document.head || document.documentElement).appendChild(style);
+                var watcher = new MutationObserver(function(records) {
+                    records.forEach(function(r) {
+                        r.addedNodes.forEach(function(n) { if (n.nodeType === 1) paint(n); });
+                    });
+                });
+                watcher.observe(document.body, { childList: true, subtree: true });
+                window.__safariDark = { changed: changed, watcher: watcher };
             } catch (e) {}
         })();
     """
 
+    /** Puts back whatever either darkening script changed. */
     const val DISABLE_ADAPTIVE_DARK_MODE_JS = """
         (function() {
-            var el = document.getElementById('__safari_adaptive_dark');
-            if (el) el.remove();
+            var dark = window.__safariDark;
+            if (dark) {
+                dark.watcher.disconnect();
+                dark.changed.forEach(function(c) {
+                    if (c[1] === null) c[0].removeAttribute('style'); else c[0].setAttribute('style', c[1]);
+                });
+                delete window.__safariDark;
+            }
+            var meta = document.querySelector('meta[data-safari-scheme]');
+            if (meta) {
+                meta.content = meta.getAttribute('data-safari-scheme');
+                meta.removeAttribute('data-safari-scheme');
+            }
+            var style = document.getElementById('__safari_adaptive_dark');
+            if (!style) return;
+            style.remove();
+            var root = document.documentElement, shown = root.style.display, x = window.scrollX, y = window.scrollY;
+            root.style.display = 'none';
+            void root.offsetHeight;
+            root.style.display = shown;
+            window.scrollTo(x, y);
         })();
     """
 
     /**
      * For when the engine does the darkening: it leaves alone any page that says it has its own dark
-     * style or is light only, so one of those that still shows light is darkened by the script.
+     * style or is light only. One of those that still shows light is told to count as a plain light
+     * page, so the engine darkens it like any other and pictures stay as they are.
      */
     val DARKEN_IF_LEFT_LIGHT_JS = """
         (function() {
             var root = document.documentElement;
-            if (!root || !document.body) return;
+            if (!root || !document.body || document.getElementById('__safari_adaptive_dark')) return;
             var meta = document.querySelector('meta[name="color-scheme"]');
             var says = (meta ? meta.content : '') + ' ' + getComputedStyle(root).colorScheme;
             if (!/dark|only/.test(says)) return;
@@ -211,21 +263,27 @@ object SafariScripts {
             if (!e || e === root) e = document.body;
             var light = true;
             for (; e; e = e.parentElement) {
-                var m = getComputedStyle(e).backgroundColor.match(/[\d.]+/g);
+                var m = getComputedStyle(e).backgroundColor.match(/[0-9.]+/g);
                 if (m && (m.length < 4 || +m[3] > 0.5)) {
                     light = (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / 255 > 0.6;
                     break;
                 }
             }
-            var style = document.getElementById('__safari_adaptive_dark');
-            if (!light) { if (style) style.remove(); return; }
-            if (style) return;
-            style = document.createElement('style');
+            if (!light) return;
+            if (meta) {
+                meta.setAttribute('data-safari-scheme', meta.content);
+                meta.content = 'light';
+            }
+            var style = document.createElement('style');
             style.id = '__safari_adaptive_dark';
-            style.textContent =
-                'html { filter: invert(0.92) hue-rotate(180deg) !important; background: #111214 !important; }' +
-                'img, video, picture, svg, canvas, iframe, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; }';
+            style.textContent = ':root { color-scheme: light !important; }';
             (document.head || root).appendChild(style);
+            // The page behind everything is only repainted when the layout is rebuilt
+            var shown = root.style.display, x = window.scrollX, y = window.scrollY;
+            root.style.display = 'none';
+            void root.offsetHeight;
+            root.style.display = shown;
+            window.scrollTo(x, y);
         })();
     """
 

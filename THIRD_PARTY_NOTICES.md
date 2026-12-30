@@ -11,12 +11,12 @@ the projects below. All are under the MIT License.
 - [Glass HQ liquid-glass](https://github.com/Glass-HQ/liquid-glass) (menu springs)
 - Glisse (the bezel bend, as used by Liquid Glass UI)
 
-## yt-dlp and FFmpeg
+## yt-dlp and FFmpeg (downloaded by the app, not part of it)
 
-Downloading from web pages uses [youtubedl-android](https://github.com/yausername/youtubedl-android)
-(GPL-3.0), which packages [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense), Python, QuickJS and
-[FFmpeg](https://ffmpeg.org). Because of it, builds of this app are distributed under the GPL-3.0 ([LICENSE](LICENSE));
-Safari's own code is also still available under the MIT terms ([licenses/Safari-MIT-LICENSE](licenses/Safari-MIT-LICENSE)).
+The first time you download from a web page, the app fetches [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense)
+from its releases, and Python, QuickJS and [FFmpeg](https://ffmpeg.org) as packaged by
+[youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0) from Maven Central. They keep their
+own licences and run as separate programs.
 
 ## WireGuard
 

@@ -880,9 +880,10 @@ fun IosRow(
     titleColor: Color = SafariTheme.colors.label,
     showChevron: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
-    onClick: (() -> Unit)? = null,
     /** A picture in place of [leadingIcon]. */
-    leading: (@Composable () -> Unit)? = null
+    leading: (@Composable () -> Unit)? = null,
+    // Keep last: rows pass it as a trailing lambda, and anything after it would take that lambda instead
+    onClick: (() -> Unit)? = null
 ) {
     val colors = SafariTheme.colors
     Row(

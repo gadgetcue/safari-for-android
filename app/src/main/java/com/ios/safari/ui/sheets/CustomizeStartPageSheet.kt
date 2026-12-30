@@ -77,6 +77,7 @@ private fun sectionTitle(id: String) = when (id) {
     "privacy" -> "Privacy Report" to SafariIcon.Shield
     "readingList" -> "Reading List" to SafariIcon.Glasses
     "suggestions" -> "Suggestions" to SafariIcon.Sparkles
+    "downloads" -> "Downloads" to SafariIcon.Download
     else -> "Recently Closed Tabs" to SafariIcon.History
 }
 
@@ -86,6 +87,7 @@ private fun StartPageConfig.isShown(id: String) = when (id) {
     "privacy" -> showPrivacyReport
     "readingList" -> showReadingList
     "suggestions" -> showSuggestions
+    "downloads" -> showDownloads
     else -> showRecentlyClosed
 }
 
@@ -95,6 +97,7 @@ private fun StartPageConfig.shown(id: String, value: Boolean) = when (id) {
     "privacy" -> copy(showPrivacyReport = value)
     "readingList" -> copy(showReadingList = value)
     "suggestions" -> copy(showSuggestions = value)
+    "downloads" -> copy(showDownloads = value)
     else -> copy(showRecentlyClosed = value)
 }
 

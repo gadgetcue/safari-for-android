@@ -56,7 +56,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.Orientation
@@ -430,7 +429,7 @@ fun TabOverviewScreen(
                 userScrollEnabled = false,
                 modifier = Modifier.fillMaxSize().backdropSource(chrome)
                     // Behind a window in flight the grid comes up out of the dark, as on iPhone
-                    .graphicsLayer { if (window != null && zoomTab != null) alpha = 1f - zoom.value.coerceIn(0f, 1f) }
+                    .graphicsLayer { if (window != null && zoomTab != null) alpha = if (window.holding) 0f else 1f - 0.7f * zoom.value.coerceIn(0f, 1f) }
                     .then(if (soften > 0.5f) Modifier.blur(soften.dp) else Modifier),
                 pageSpacing = 16.dp
             ) { page ->
@@ -1545,8 +1544,26 @@ private fun TabOverviewCard(
             .pointerInput(tab.id) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-                    if (first != null && first.isConsumed) {
+                    // Only a clearly sideways move takes the card: a thumb scrolling up or down
+                    // drifts sideways too, and must be left to the grid
+                    var first: androidx.compose.ui.input.pointer.PointerInputChange? = null
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed || change.isConsumed) break
+                        val moved = change.position - down.position
+                        val across = kotlin.math.abs(moved.x)
+                        val along = kotlin.math.abs(moved.y)
+                        if (across > viewConfiguration.touchSlop && across > along * 1.5f) {
+                            change.consume()
+                            first = change
+                            break
+                        }
+                        if (along > viewConfiguration.touchSlop) break
+                        // The grid may have taken it after us
+                        val last = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                        if (last.changes.any { it.id == down.id && it.isConsumed }) break
+                    }
+                    if (first != null) {
                         val speed = androidx.compose.ui.input.pointer.util.VelocityTracker()
                         var travel = 0f
                         var finished = false

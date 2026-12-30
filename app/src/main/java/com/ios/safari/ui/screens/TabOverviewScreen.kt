@@ -531,14 +531,14 @@ fun TabOverviewScreen(
                                 // On a wide screen a new card waits for the others to make room
                                 fadeInSpec = if (wide) tween(140, delayMillis = 220) else spring(stiffness = 400f),
                                 fadeOutSpec = tween(110),
-                                // On a wide screen the cards change size too, which animateBounds does
-                                placementSpec = if (dragged || wide) null else spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold)
+                                // animateBounds below moves the cards, and resizes them
+                                placementSpec = null
                             ).zIndex(if (dragged) 1f else 0f).then(
                                 if (!alone) Modifier else if (wide) Modifier.wrapContentWidth().width(single) else Modifier.padding(horizontal = 64.dp)
                             ).then(
-                                if (!wide || dragged) Modifier else Modifier.animateBounds(
+                                if (dragged) Modifier else Modifier.animateBounds(
                                     reflow,
-                                    boundsTransform = { _, _ -> spring(dampingRatio = 1f, stiffness = 400f) },
+                                    boundsTransform = { _, _ -> spring(dampingRatio = 1f, stiffness = 440f) },
                                     // The grid moves its cards as one frame of reference, so without this
                                     // only their size would glide; while scrolling they must not lag
                                     animateMotionFrameOfReference = !gridState.isScrollInProgress
@@ -1537,7 +1537,7 @@ private fun TabOverviewCard(
                             flight.launch {
                                 // Off the side of the screen first, then the others close up
                                 if (away) {
-                                    dragX.animateTo(-gone, tween(180, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+                                    dragX.animateTo(-gone, tween(100, easing = androidx.compose.animation.core.LinearEasing))
                                     onClose()
                                 } else dragX.animateTo(0f, SafariMotion.snappySpring)
                             }

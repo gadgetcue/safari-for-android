@@ -57,11 +57,14 @@ fun Modifier.holdToDrag(
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         fun root(at: Offset) = coordinates()?.takeIf { it.isAttached }?.localToRoot(at) ?: at
+        // On the screen, not in the card: a scrolling grid carries the card along under the finger,
+        // so inside the card the finger hardly moves and a slow scroll would pass for a long press
+        val start = root(down.position)
         // Anything that moves or lifts first is a tap, a scroll or a swipe
         val early = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
             while (true) {
                 val change = awaitPointerEvent(PointerEventPass.Main).changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed || change.isConsumed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                if (!change.pressed || change.isConsumed || (root(change.position) - start).getDistance() > viewConfiguration.touchSlop) break
             }
         }
         if (early != null) return@awaitEachGesture

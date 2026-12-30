@@ -1,9 +1,16 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.OverscrollFactory
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -15,20 +22,41 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.unit.dp
 import kotlin.math.sign
 
 /**
  * The bounce of [iosBounce] as the overscroll of every list, row and pager in the app, in place of
  * Android's stretch.
  */
-data class RubberBandFactory(private val density: Density) : OverscrollFactory {
-    override fun createOverscrollEffect(): OverscrollEffect = RubberBandEffect(with(density) { 220.dp.toPx() })
+data object RubberBandFactory : OverscrollFactory {
+    override fun createOverscrollEffect(): OverscrollEffect = RubberBandEffect()
 }
 
-private class RubberBandEffect(private val limit: Float) : OverscrollEffect {
+/**
+ * The momentum of an iOS list: it loses a five-hundredth of its speed every millisecond, so it
+ * glides further than Android's. What is left at an end goes to the bounce.
+ */
+@Composable
+fun rememberIosFling(): FlingBehavior = remember {
+    object : FlingBehavior {
+        override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+            var last = 0f
+            var left = initialVelocity
+            AnimationState(initialValue = 0f, initialVelocity = initialVelocity)
+                .animateDecay(exponentialDecay(frictionMultiplier = 2.0f / 4.2f)) {
+                    val step = value - last
+                    last = value
+                    val used = scrollBy(step)
+                    left = velocity
+                    if (kotlin.math.abs(step - used) > 0.5f) cancelAnimation()
+                }
+            return left
+        }
+    }
+}
+
+private class RubberBandEffect : OverscrollEffect {
     /** How far the finger has gone past the end. */
     private var past by mutableStateOf(Offset.Zero)
 
@@ -39,8 +67,9 @@ private class RubberBandEffect(private val limit: Float) : OverscrollEffect {
             val placed = measurable.measure(constraints)
             return layout(placed.width, placed.height) {
                 placed.placeWithLayer(0, 0) {
-                    translationX = rubberBand(past.x, limit)
-                    translationY = rubberBand(past.y, limit)
+                    // As on iOS, how far it can give depends on how big the view is
+                    translationX = rubberBand(past.x, placed.width.toFloat())
+                    translationY = rubberBand(past.y, placed.height.toFloat())
                 }
             }
         }

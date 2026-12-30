@@ -497,6 +497,7 @@ fun TabOverviewScreen(
                     val reflow = this
                     LazyVerticalGrid(
                         state = gridState,
+                        flingBehavior = com.ios.safari.ui.components.rememberIosFling(),
                         columns = GridCells.Fixed(columns),
                         modifier = Modifier.fillMaxSize().onGloballyPositioned { gridBounds = it.boundsInRoot() },
                         contentPadding = PaddingValues(
@@ -545,10 +546,9 @@ fun TabOverviewScreen(
                             ).then(
                                 if (dragged) Modifier else Modifier.animateBounds(
                                     reflow,
-                                    boundsTransform = { _, _ -> spring(dampingRatio = 1f, stiffness = 440f) },
-                                    // The grid moves its cards as one frame of reference, so without this
-                                    // only their size would glide; while scrolling they must not lag
-                                    animateMotionFrameOfReference = !gridState.isScrollInProgress
+                                    boundsTransform = { _, _ -> spring(dampingRatio = 1f, stiffness = 440f) }
+                                    // Never animateMotionFrameOfReference: every card would chase the grid's
+                                    // own movement (scroll, bounce, group change) on a spring of its own
                                 )
                             ).onGloballyPositioned { slot[0] = it; drag.slots[tab.id] = it.boundsInRoot() }
                                 .then(

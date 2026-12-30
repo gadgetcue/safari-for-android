@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Tab overview: cards no longer wobble when the list scrolls, bounces or changes group.
+- Tab overview: a slow scroll is no longer taken as a long press on a card.
+- Scrolling glides further and bounces further at the ends, as on iPhone.
+
 - Long press lifts a tab card so it can be carried to a new place; it is a little see-through on the way and springs into its slot.
 - Tab groups change from the bottom bar only, not by swiping over the cards.
 - Every list and page of the app bounces past its ends as on iOS.

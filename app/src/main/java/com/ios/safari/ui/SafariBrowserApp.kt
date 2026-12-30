@@ -167,9 +167,8 @@ fun SafariBrowserApp(
     ) {
         val colors = SafariTheme.colors
     // Every list bounces past its ends as on iOS
-    val bounceDensity = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.foundation.LocalOverscrollFactory provides remember(bounceDensity) { com.ios.safari.ui.components.RubberBandFactory(bounceDensity) }
+        androidx.compose.foundation.LocalOverscrollFactory provides com.ios.safari.ui.components.RubberBandFactory
     ) {
     var addingToHome by remember { mutableStateOf<Pair<String, String>?>(null) }
     var listening by remember { mutableStateOf(false) }

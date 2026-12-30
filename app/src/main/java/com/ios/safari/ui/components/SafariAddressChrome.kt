@@ -157,6 +157,8 @@ fun SafariAddressChrome(
     tabGroups: List<TabGroup> = emptyList(),
     activeGroupId: String = "",
     onSelectGroup: (String) -> Unit = {},
+    sidebarShown: Boolean = false,
+    onSidebar: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
@@ -483,6 +485,7 @@ fun SafariAddressChrome(
             onForward = onForward, onForwardLongPress = onForwardLongPress,
             onBookmarks = onBookmarks, onBookmarksLongPress = onBookmarksLongPress,
             onShare = onShare, onNewTab = onNewTab, onTabs = onTabs, tabsMenu = tabsMenu,
+            sidebarShown = sidebarShown, onSidebar = onSidebar,
             modifier = modifier
         )
         return

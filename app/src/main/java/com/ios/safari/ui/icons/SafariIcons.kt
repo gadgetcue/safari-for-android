@@ -43,7 +43,7 @@ enum class SafariIcon {
     FilterLines, VerticalTabs, MoonStars, ShieldBan,
     MenuBarsLeft, Grid3x3, ArrowDownLeftCircle, BookmarkRibbon, Bell, Puzzle,
     Assistant, PlusSquare, ShieldHalf, ReportBubble, FindDoc, HalfCircle, Shrink, PictureInPicture,
-    CheckCircle, ArrowRight, Link, Camera
+    CheckCircle, ArrowRight, Link, Camera, Expand, Person
 }
 
 @Composable
@@ -184,6 +184,23 @@ private fun DrawScope.drawGlyph(
             drawLine(c, p(0.60f, 0.60f), p(0.81f, 0.81f), strokeWidth = sw, cap = StrokeCap.Round)
             drawPath(roundedPath(listOf(p(0.17f, 0.38f), p(0.17f, 0.17f), p(0.38f, 0.17f)), radius = x(0.08f)), c, style = stroke)
             drawPath(roundedPath(listOf(p(0.83f, 0.62f), p(0.83f, 0.83f), p(0.62f, 0.83f)), radius = x(0.08f)), c, style = stroke)
+        }
+        SafariIcon.Expand -> {
+            drawLine(c, p(0.20f, 0.80f), p(0.40f, 0.60f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(c, p(0.60f, 0.40f), p(0.80f, 0.20f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawPath(roundedPath(listOf(p(0.60f, 0.17f), p(0.83f, 0.17f), p(0.83f, 0.40f)), radius = x(0.08f)), c, style = stroke)
+            drawPath(roundedPath(listOf(p(0.40f, 0.83f), p(0.17f, 0.83f), p(0.17f, 0.60f)), radius = x(0.08f)), c, style = stroke)
+        }
+        SafariIcon.Person -> {
+            drawCircle(c, radius = x(0.17f), center = p(0.50f, 0.31f))
+            drawPath(Path().apply {
+                moveTo(x(0.18f), y(0.80f))
+                cubicTo(x(0.18f), y(0.48f), x(0.82f), y(0.48f), x(0.82f), y(0.80f))
+                quadraticTo(x(0.82f), y(0.86f), x(0.74f), y(0.86f))
+                lineTo(x(0.26f), y(0.86f))
+                quadraticTo(x(0.18f), y(0.86f), x(0.18f), y(0.80f))
+                close()
+            }, c)
         }
         SafariIcon.Back -> {
             drawPath(roundedPath(listOf(p(0.64f, 0.18f), p(0.32f, 0.50f), p(0.64f, 0.82f)), radius = x(0.07f)), c, style = stroke)

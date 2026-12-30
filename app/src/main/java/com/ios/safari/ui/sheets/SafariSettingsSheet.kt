@@ -245,6 +245,11 @@ fun SafariSettingsSheetContent(
                     }
                     IosDivider()
                     IosRow(
+                        title = "Sidebar in Landscape",
+                        trailing = { IosToggleSwitch(settings.landscapeSidebarEnabled, { v -> onUpdateSettings { it.copy(landscapeSidebarEnabled = v) } }) }
+                    )
+                    IosDivider()
+                    IosRow(
                         title = "Allow Website Tinting",
                         trailing = { IosToggleSwitch(settings.websiteTinting, { v -> onUpdateSettings { it.copy(websiteTinting = v) } }) }
                     )

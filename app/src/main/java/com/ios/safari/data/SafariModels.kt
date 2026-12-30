@@ -178,6 +178,10 @@ data class SafariSettings(
     val searchSuggestions: Boolean = true,
     // iOS 27.3 layouts: "compact" (default!), "bottom", "top", "vertical"
     val tabBarPosition: String = "compact",
+    /** The sidebar of tabs in landscape: "hidden", "open" or "narrow". */
+    val landscapeSidebar: String = "hidden",
+    /** Whether landscape offers that sidebar at all. */
+    val landscapeSidebarEnabled: Boolean = true,
     val compactOnScroll: Boolean = true,
     val websiteTinting: Boolean = true,
     val showColorInTabBar: Boolean = true,

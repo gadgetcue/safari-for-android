@@ -1,0 +1,312 @@
+package com.ios.safari.ui.components
+
+import android.graphics.Bitmap
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ios.safari.data.TabItem
+import com.ios.safari.ui.icons.SafariGlyph
+import com.ios.safari.ui.icons.SafariIcon
+import com.ios.safari.ui.theme.SafariTheme
+import com.ios.safari.ui.theme.SafariTypography
+import com.ios.safari.util.BrowserUtils
+import com.ios.safari.util.SidebarTabs
+
+private val NARROW = 60.dp
+private val ROW = 38.dp
+private val GAP = 4.dp
+
+/** How far a camera cut-out or navigation buttons reach in from the left. */
+@Composable
+private fun leftInset(): Dp {
+    val insets = WindowInsets.displayCutout.union(WindowInsets.navigationBars)
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    return with(density) { insets.getLeft(density, direction).toDp() }
+}
+
+/** The room the sidebar takes: none while hidden. */
+@Composable
+fun sidebarWidth(state: String): Dp {
+    val screen = LocalConfiguration.current.screenWidthDp
+    val open = (screen * 0.28f).dp.coerceIn(200.dp, 260.dp)
+    return when (state) {
+        "open" -> open + leftInset()
+        "narrow" -> NARROW + leftInset()
+        else -> 0.dp
+    }
+}
+
+/**
+ * Safari's sidebar of tabs on iPad. Open it lists titles; narrow it is a rail of site icons. Tabs of one
+ * site gather under a heading, and a glass capsule slides to whichever tab is open.
+ */
+@Composable
+fun LandscapeSidebar(
+    state: String,
+    visible: Boolean,
+    groupName: String,
+    tabs: List<TabItem>,
+    activeId: String,
+    faviconsByTab: Map<String, Bitmap>,
+    faviconsByHost: Map<String, Bitmap>,
+    onSelect: (String) -> Unit,
+    onClose: (String) -> Unit,
+    onHide: () -> Unit,
+    onResize: () -> Unit,
+    onGroupName: () -> Unit,
+    onBookmarks: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val target = sidebarWidth(state)
+    // It slides out rather than vanishing, keeping the shape it had
+    var shape by remember { mutableStateOf("open") }
+    if (state != "hidden") shape = state
+    val width by animateDpAsState(target, spring(dampingRatio = 0.9f, stiffness = 420f), label = "sidebar")
+    if (!visible || width < 1.dp) return
+
+    val colors = SafariTheme.colors
+    val inset = leftInset()
+    val narrow = shape == "narrow"
+    val full = sidebarWidth(shape)
+    val chosen = remember { mutableStateMapOf<String, Boolean>() }
+    val entries = SidebarTabs.entries(tabs, activeId, chosen)
+
+    Box(modifier.width(width).fillMaxHeight().clipToBounds()) {
+        // Laid out at its full width and moved, so nothing reflows while it slides
+        Box(
+            Modifier
+                .offset(x = width - full)
+                .width(full)
+                .fillMaxHeight()
+                .background(if (colors.isDark) Color(0xFF161618) else Color(0xFFFCFCFD))
+        ) {
+            Column(
+                Modifier.fillMaxHeight().fillMaxWidth().statusBarsPadding().navigationBarsPadding()
+                    .padding(start = inset + 8.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+                horizontalAlignment = if (narrow) Alignment.CenterHorizontally else Alignment.Start
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SidebarButton(SafariIcon.VerticalTabs, "Hide Sidebar", onLongClick = onBookmarks, onClick = onHide)
+                    if (!narrow) Row(
+                        Modifier.padding(start = 6.dp).clip(CircleShape).iosBounceClick { onGroupName() }.padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SafariGlyph(SafariIcon.Person, colors.label, size = 15.dp)
+                        Text(groupName, style = SafariTypography.subheadline.copy(fontWeight = FontWeight.Bold), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)) {
+                    val scroll = rememberScrollState()
+                    val at = SidebarTabs.highlighted(entries, activeId)
+                    KeepInSight(scroll, at, maxHeight)
+                    Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+                        Box(Modifier.fillMaxWidth()) {
+                            GroupBackings(entries, narrow)
+                            if (at >= 0) {
+                                val y by animateDpAsState((ROW + GAP) * at, spring(dampingRatio = 0.78f, stiffness = 420f), label = "openTab")
+                                LiquidGlassSurface(
+                                    shape = CircleShape,
+                                    elevation = 6.dp,
+                                    modifier = Modifier.offset(y = y).align(Alignment.TopCenter)
+                                        .then(if (narrow) Modifier.size(ROW) else Modifier.fillMaxWidth().height(ROW))
+                                ) {}
+                            }
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(GAP)) {
+                                entries.forEach { entry ->
+                                    when (entry) {
+                                        is SidebarTabs.Site -> SiteRow(entry, narrow) { chosen[entry.site] = !entry.expanded }
+                                        is SidebarTabs.Page -> PageRow(
+                                            tab = entry.tab,
+                                            active = entry.tab.id == activeId,
+                                            narrow = narrow,
+                                            favicon = faviconsByTab[entry.tab.id] ?: faviconsByHost[BrowserUtils.extractHost(entry.tab.url)],
+                                            onSelect = { onSelect(entry.tab.id) },
+                                            onClose = { onClose(entry.tab.id) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                SidebarButton(
+                    if (narrow) SafariIcon.Expand else SafariIcon.Shrink,
+                    if (narrow) "Widen Sidebar" else "Narrow Sidebar",
+                    onClick = onResize
+                )
+            }
+            Box(Modifier.align(Alignment.CenterEnd).width(1.dp).fillMaxHeight().background(colors.label.copy(alpha = 0.12f)))
+        }
+    }
+}
+
+/** Scrolls the list just enough to show the open tab when it changes. */
+@Composable
+private fun KeepInSight(scroll: ScrollState, at: Int, height: Dp) {
+    val density = LocalDensity.current
+    LaunchedEffect(at, height) {
+        if (at < 0) return@LaunchedEffect
+        val top = with(density) { ((ROW + GAP) * at).roundToPx() }
+        val bottom = top + with(density) { ROW.roundToPx() }
+        val shown = with(density) { height.roundToPx() }
+        if (top < scroll.value) scroll.animateScrollTo(top)
+        else if (bottom > scroll.value + shown) scroll.animateScrollTo(bottom - shown)
+    }
+}
+
+/** The grey capsule a site's heading and, when open, its tabs sit in. */
+@Composable
+private fun GroupBackings(entries: List<SidebarTabs.Entry>, narrow: Boolean) {
+    val fill = SafariTheme.colors.label.copy(alpha = 0.08f)
+    entries.forEachIndexed { index, entry ->
+        if (entry !is SidebarTabs.Site) return@forEachIndexed
+        val rows = if (entry.expanded) entry.tabs.size + 1 else 1
+        Box(
+            Modifier.offset(y = (ROW + GAP) * index)
+                .fillMaxWidth()
+                .height((ROW + GAP) * rows - GAP)
+                .padding(horizontal = if (narrow) 3.dp else 0.dp)
+                .clip(RoundedCornerShape(ROW / 2))
+                .background(fill)
+        )
+    }
+}
+
+@Composable
+private fun SiteRow(entry: SidebarTabs.Site, narrow: Boolean, onToggle: () -> Unit) {
+    val colors = SafariTheme.colors
+    Row(
+        Modifier.fillMaxWidth().height(ROW).clip(CircleShape)
+            .semantics { contentDescription = "${entry.site}, ${entry.tabs.size} tabs" }
+            .iosBounceClick { onToggle() }
+            .padding(horizontal = if (narrow) 0.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (narrow) Arrangement.Center else Arrangement.spacedBy(4.dp)
+    ) {
+        val bold = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        if (!narrow) Text(entry.site, modifier = Modifier.weight(1f), style = bold, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("${entry.tabs.size}", style = bold, color = colors.label)
+        SafariGlyph(if (entry.expanded) SafariIcon.ChevronDown else SafariIcon.ChevronRight, colors.secondaryLabel, size = 11.dp)
+    }
+}
+
+@Composable
+private fun PageRow(
+    tab: TabItem,
+    active: Boolean,
+    narrow: Boolean,
+    favicon: Bitmap?,
+    onSelect: () -> Unit,
+    onClose: () -> Unit
+) {
+    val colors = SafariTheme.colors
+    val title = if (tab.isStartPage) "Start Page" else tab.title.ifBlank { tab.url }
+    Row(
+        Modifier.fillMaxWidth().height(ROW).clip(CircleShape)
+            .semantics {
+                role = Role.Tab
+                selected = active
+                contentDescription = title
+            }
+            .iosBounceClick { onSelect() }
+            .padding(horizontal = if (narrow) 0.dp else 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (narrow) Arrangement.Center else Arrangement.spacedBy(6.dp)
+    ) {
+        // Open and wide, the icon of the current tab gives way to its close button
+        val closes = active && !narrow
+        Box(
+            Modifier.size(26.dp).clip(CircleShape).then(if (closes) Modifier.iosBounceClick { onClose() } else Modifier),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                closes -> SafariGlyph(SafariIcon.CloseCircle, colors.label, size = 16.dp)
+                tab.isStartPage -> SafariGlyph(SafariIcon.Grid3x3, colors.label, size = 15.dp)
+                else -> SiteMonogramAvatar(title = tab.title, url = tab.url, size = 17.dp, cornerRadius = 4.dp, favicon = favicon)
+            }
+        }
+        if (!narrow) Text(
+            title,
+            modifier = Modifier.weight(1f),
+            style = SafariTypography.caption.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, fontSize = 13.sp),
+            color = colors.label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** A round glass button of the sidebar, the same glass and touch as the toolbar's. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SidebarButton(icon: SafariIcon, label: String, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.liquidPress()) {
+        Box(
+            Modifier.size(42.dp).clip(CircleShape)
+                .semantics { contentDescription = label }
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick?.let { held -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); held() } }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            SafariGlyph(icon, SafariTheme.colors.toolbarIcon, size = 19.dp)
+        }
+    }
+}

@@ -276,7 +276,12 @@ fun SafariBrowserApp(
         val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val layoutMode = if (landscape) "ipad" else settings.tabBarPosition
         val isTopLayout = layoutMode == "top" || layoutMode == "ipad"
-        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1
+        // The sidebar takes the place of the row of tabs, and everything else makes room beside it
+        val sidebar = if (landscape && settings.landscapeSidebarEnabled) settings.landscapeSidebar else "hidden"
+        val sidebarShown = sidebar != "hidden"
+        val sidebarWidth = com.ios.safari.ui.components.sidebarWidth(sidebar)
+        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1 && !sidebarShown
+        fun setSidebar(value: String) = controller.updateSettings { it.copy(landscapeSidebar = value) }
         // A phone on its side gives the clock's strip to the page, as iPhone does
         com.ios.safari.ui.components.HideStatusBar(landscape && configuration.smallestScreenWidthDp < 600)
         // Room the page leaves for a bar above it
@@ -285,6 +290,7 @@ fun SafariBrowserApp(
         val isVerticalLayout = layoutMode == "vertical"
         val railPad = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 206.dp else 66.dp
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val startPad = if (isVerticalLayout) railPad else sidebarWidth
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val topChromePad = if (isTopLayout) topBar + 2.dp else 0.dp
         val bottomChromePad = when (layoutMode) {
@@ -376,7 +382,7 @@ fun SafariBrowserApp(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .let { if (isVerticalLayout) it.padding(start = railPad) else it }
+                        .padding(start = startPad)
                         .backdropSource(chrome)
                         .graphicsLayer {
                             translationY = size.height * 0.35f * tabRise.value
@@ -449,7 +455,7 @@ fun SafariBrowserApp(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .statusBarsPadding()
-                            .let { if (isVerticalLayout) it.padding(start = railPad) else it }
+                            .padding(start = startPad)
                             .padding(start = 16.dp, end = 16.dp, top = topChromePad + 8.dp)
                     )
                     }
@@ -469,7 +475,7 @@ fun SafariBrowserApp(
                 val ownBar = if (appPage) smallBar else 0.dp
                 val barCompact = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage
                 val lift = if (barCompact) 0.dp else barsBottom - smallBar
-                val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+                val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - sidebarWidth.value.toInt()
                 LaunchedEffect(activeTab.id, lift, screenWidth, appPage) {
                     controller.webViewManager.setBarLift(activeTab.id, lift.value, screenWidth)
                 }
@@ -498,11 +504,12 @@ fun SafariBrowserApp(
                                     } ?: Modifier
                             )
                             .statusBarsPadding()
-                            .let { if (isVerticalLayout) it.padding(start = railPad) else it }
+                            .padding(start = startPad)
                             // On its side the page stays clear of the camera cut-out; its colour fills the gap
                             .let {
                                 if (!landscape) it else it.windowInsetsPadding(
-                                    WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)
+                                    WindowInsets.displayCutout.union(WindowInsets.navigationBars)
+                                        .only(if (sidebarShown) WindowInsetsSides.End else WindowInsetsSides.Horizontal)
                                 )
                             }
                             .padding(bottom = webBottom)
@@ -600,9 +607,32 @@ fun SafariBrowserApp(
                     onCycleRate = { controller.cycleSpeechRate() },
                     onOpenOptions = { controller.activeSheet = SafariSheet.READER_OPTIONS },
                     onCloseReader = { controller.exitReaderMode() },
-                    modifier = Modifier.backdropSource(chrome)
+                    modifier = Modifier.padding(start = sidebarWidth).backdropSource(chrome)
                 )
             }
+            }
+
+            // 2b. The landscape sidebar of tabs, as Safari on iPad
+            if (landscape) {
+                com.ios.safari.ui.components.LandscapeSidebar(
+                    state = sidebar,
+                    visible = !controller.showTabOverview && !controller.isEditingAddress,
+                    groupName = controller.activeGroupName,
+                    tabs = controller.visibleTabs,
+                    activeId = activeTab.id,
+                    faviconsByTab = controller.webViewManager.faviconsByTab,
+                    faviconsByHost = controller.webViewManager.faviconsByHost,
+                    onSelect = { controller.selectTab(it) },
+                    onClose = { controller.closeTab(it) },
+                    onHide = { setSidebar("hidden") },
+                    onResize = { setSidebar(if (sidebar == "open") "narrow" else "open") },
+                    onGroupName = { controller.activeSheet = SafariSheet.TAB_GROUPS },
+                    onBookmarks = {
+                        controller.bookmarksInitialSegment = 0
+                        controller.activeSheet = SafariSheet.BOOKMARKS
+                    },
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
             }
 
             // 3. Loading Reader pill
@@ -710,6 +740,8 @@ fun SafariBrowserApp(
                         tabGroups = state.tabGroups,
                         activeGroupId = state.activeGroupId,
                         onSelectGroup = { controller.selectTabGroup(it) },
+                        sidebarShown = sidebarShown,
+                        onSidebar = if (settings.landscapeSidebarEnabled) ({ setSidebar("open") }) else null,
                         onTabDrag = { dragTabs(it) },
                         onTabDragEnd = { releaseTabs(it) },
                         onSwipeUpOverview = {
@@ -720,7 +752,7 @@ fun SafariBrowserApp(
                 }
 
                 Box(
-                    modifier = Modifier.align(if (isTopLayout) Alignment.TopCenter else Alignment.BottomCenter)
+                    modifier = Modifier.align(if (isTopLayout) Alignment.TopCenter else Alignment.BottomCenter).padding(start = sidebarWidth)
                 ) {
                     androidx.compose.animation.AnimatedContent(
                         targetState = if (isTopLayout) 0 else if (controller.isFindingOnPage) 1 else if (controller.isDistractionMode) 2 else 0,

@@ -100,9 +100,10 @@ fun PadToolbar(
     onNewTab: () -> Unit,
     onTabs: () -> Unit,
     tabsMenu: TabsMenuModel?,
+    sidebarShown: Boolean = false,
+    onSidebar: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val colors = SafariTheme.colors
     var showTabsMenu by remember { mutableStateOf(false) }
     val phone = LocalConfiguration.current.smallestScreenWidthDp < 600
     val side = landscapeSideInset()
@@ -111,14 +112,27 @@ fun PadToolbar(
             .fillMaxWidth()
             .statusBarsPadding()
             .height(PAD_BAR)
-            .padding(start = side + 12.dp, end = side + 12.dp, top = 10.dp, bottom = 6.dp)
+            .padding(start = (if (sidebarShown) 0.dp else side) + 12.dp, end = side + 12.dp, top = 10.dp, bottom = 6.dp)
     ) {
         // The address sits in the middle of the screen, clear of the wider of the two groups
-        val addressWidth = (maxWidth - 312.dp).coerceIn(160.dp, if (phone) 368.dp else 620.dp)
+        val history = if (canGoForward) 88.dp else 44.dp
+        // With the sidebar showing, its own button and the bookmarks button leave the bar, as on iPad
+        val leftWidth = when {
+            sidebarShown -> history
+            onSidebar == null -> history + 56.dp
+            else -> history + 104.dp
+        }
+        val addressWidth = (maxWidth - (if (leftWidth > 144.dp) leftWidth else 144.dp) * 2 - 24.dp)
+            .coerceIn(160.dp, if (phone) 368.dp else 620.dp)
         Row(
             Modifier.align(Alignment.CenterStart),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (sidebarShown) 12.dp else 8.dp)
         ) {
+            if (!sidebarShown && onSidebar != null) {
+                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
+                    PadButton(SafariIcon.VerticalTabs, onClick = onSidebar)
+                }
+            }
             LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
                 Row {
                     PadButton(SafariIcon.Back, canGoBack, onBackLongPress, onBack)
@@ -126,8 +140,10 @@ fun PadToolbar(
                     if (canGoForward) PadButton(SafariIcon.Forward, true, onForwardLongPress, onForward)
                 }
             }
-            LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
-                PadButton(SafariIcon.Book, onLongClick = onBookmarksLongPress, onClick = onBookmarks)
+            if (!sidebarShown) {
+                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
+                    PadButton(SafariIcon.Book, onLongClick = onBookmarksLongPress, onClick = onBookmarks)
+                }
             }
         }
         address(Modifier.align(Alignment.Center).width(addressWidth))

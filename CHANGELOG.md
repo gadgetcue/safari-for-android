@@ -9,6 +9,7 @@
 - The Start Page shows eight favorites to a row
 - The same liquid glass, sliding lens, touch response and address bar gestures as upright
 - Find on Page and Hide Distracting Items now show their bar in landscape
+- A sidebar of tabs as in Safari on iPad: open or narrowed to site icons, tabs from one site gathered together, hidden completely with its button, and switched off in Settings > Tabs
 - Tab group names that are not open are dimmer and fade out at the ends of the bar, upright and on its side
 
 ## Unreleased

@@ -803,7 +803,8 @@ fun TabOverviewScreen(
                                         }
                                     )
                             ) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                // The glass alone lets a light page wash the blue out
+                                Box(Modifier.fillMaxSize().background(Color(0xFF0A84FF).copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
                                     SafariGlyph(SafariIcon.Check, Color.White, size = 22.dp, strokeWidth = 2.4f)
                                 }
                             }
@@ -1216,7 +1217,10 @@ private fun MiniStartPageContent(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     recents.forEach { item ->
                         Column(
-                            Modifier.weight(1f).height(140.dp).clip(RoundedCornerShape(20.dp)).background(colors.cardBackground).padding(14.dp),
+                            Modifier.weight(1f).height(140.dp).clip(RoundedCornerShape(20.dp))
+                                // The same fill as the real card, so it matches over a coloured page
+                                .background(if (ink == Color.White) Color(0x80241A22) else if (colors.isDark) Color(0xE61E1E22) else Color(0xE8FFFFFF))
+                                .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             SiteMonogramAvatar(title = item.title, url = item.url, size = 30.dp, cornerRadius = 8.dp, favicon = favicons[BrowserUtils.extractHost(item.url)])

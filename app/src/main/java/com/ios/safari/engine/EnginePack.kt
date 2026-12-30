@@ -61,10 +61,10 @@ object EnginePack {
         }
         unpack(File(home, "libpython.zip.so"), File(home, "python"))
         unpack(File(home, "libffmpeg.zip.so"), File(home, "ffmpeg"))
-        // Unpacked, so the archives are only taking up room
-        for (name in listOf("libpython.zip.so", "libffmpeg.zip.so")) File(home, name).delete()
         for (name in listOf("libpython.so", "libqjs.so", "libffmpeg.so", "libffprobe.so")) File(home, name).setExecutable(true)
         update(context)
+        // Only now: had the update failed, the next try would have fetched them all over again
+        for (name in listOf("libpython.zip.so", "libffmpeg.zip.so")) File(home, name).delete()
         File(home, "ready-$VERSION").createNewFile()
         onProgress(downloadBytes, downloadBytes)
     }

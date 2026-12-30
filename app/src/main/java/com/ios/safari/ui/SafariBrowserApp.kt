@@ -606,7 +606,8 @@ SafariHomeHub(
                                             showTopSegmentPill = false,
                                             onOpenUrl = { controller.openUrlInActiveTab(it) },
                                             onAddFavorite = {
-                                                controller.editingBookmark = BookmarkItem(title = "", url = "", isFavorite = true)
+                                                val folder = settings.startFavoritesFolder
+                                                controller.editingBookmark = BookmarkItem(title = "", url = "", folderId = folder, isFavorite = folder == BookmarkItem.FAVORITES_FOLDER_ID)
                                                 controller.activeSheet = SafariSheet.ADD_BOOKMARK
                                             },
                                             onEditFavorite = { bm ->
@@ -1393,12 +1394,7 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                 onListenToPage = { controller.toggleListenToPage() },
                 onShare = { controller.activeSheet = SafariSheet.SHARE },
                 onQuickAddBookmark = {
-                    controller.addOrUpdateBookmark(
-                        title = activeTab.title,
-                        url = activeTab.url,
-                        folderId = BookmarkItem.FAVORITES_FOLDER_ID,
-                        isFavorite = true
-                    )
+                    controller.addFavorite(activeTab.title, activeTab.url)
                 },
                 onAddBookmark = {
                     controller.addOrUpdateBookmark(
@@ -1525,7 +1521,7 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                             controller.activeSheet = SafariSheet.ADD_BOOKMARK
                         },
                         onAddFavorite = {
-                            controller.addOrUpdateBookmark(activeTab.title, activeTab.url, BookmarkItem.FAVORITES_FOLDER_ID, true)
+                            controller.addFavorite(activeTab.title, activeTab.url)
                         },
                         onToggleDesktop = { controller.toggleDesktopSite() },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }

@@ -31,6 +31,31 @@ fun startFavorites(bookmarks: List<BookmarkItem>, folderId: String): List<Bookma
     if (folderId == BookmarkItem.FAVORITES_FOLDER_ID) bookmarks.filter { it.isFavorite }
     else bookmarks.filter { it.folderId == folderId }
 
+/** [bookmarks] with the Favorite [id] moved to place [to] among what [folderId] shows as Favorites. */
+fun moveStartFavorite(bookmarks: List<BookmarkItem>, folderId: String, id: String, to: Int): List<BookmarkItem> {
+    val favorites = startFavorites(bookmarks, folderId).toMutableList()
+    val from = favorites.indexOfFirst { it.id == id }
+    if (from < 0) return bookmarks
+    val places = favorites.map { it.id }.toSet()
+    val moved = favorites.removeAt(from)
+    favorites.add(to.coerceIn(0, favorites.size), moved)
+    val next = favorites.iterator()
+    return bookmarks.map { if (it.id in places) next.next() else it }
+}
+
+/** Deletes a folder of one's own and what is in it. Favorites go back to the starred ones if they came from it. */
+fun removeBookmarkFolder(state: PersistedSafariState, id: String): PersistedSafariState {
+    if (state.bookmarkFolders.none { it.id == id && !it.isSystem }) return state
+    val starred = BookmarkItem.FAVORITES_FOLDER_ID
+    fun kept(folder: String) = if (folder == id) starred else folder
+    return state.copy(
+        bookmarkFolders = state.bookmarkFolders.filterNot { it.id == id },
+        bookmarks = state.bookmarks.filterNot { it.folderId == id },
+        profiles = state.profiles.map { it.copy(favoritesFolderId = kept(it.favoritesFolderId)) },
+        settings = state.settings.copy(startFavoritesFolder = kept(state.settings.startFavoritesFolder))
+    )
+}
+
 object Profiles {
     /** The profile everything already saved belongs to. */
     const val PERSONAL = "personal"

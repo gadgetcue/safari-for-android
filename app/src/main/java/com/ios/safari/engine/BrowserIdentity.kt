@@ -30,6 +30,8 @@ object BrowserIdentity {
         chromeName(runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull() ?: FALLBACK, desktop)
 
     /** Gives a WebView the name, the details sent beside it, and no mention of this app. */
+    // The one way to send no app name; androidx marks it restricted although WebView supports it
+    @android.annotation.SuppressLint("RestrictedApi")
     fun apply(context: Context, settings: WebSettings, desktop: Boolean) {
         settings.userAgentString = userAgent(context, desktop)
         // Never name this app to websites; bot filters refuse pages that arrive from inside an app

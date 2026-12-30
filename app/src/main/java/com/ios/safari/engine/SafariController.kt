@@ -1245,24 +1245,20 @@ class SafariController(
             }
             state.copy(bookmarks = list)
         }
-        onToast(if (existingId != null) "Updated Bookmark" else if (isFavorite) "Added to Favorites" else "Added to Bookmarks")
+        onToast(if (existingId != null) "Updated Bookmark" else if (isFavorite || folderId == settings.startFavoritesFolder) "Added to Favorites" else "Added to Bookmarks")
     }
 
     /** Writes the current page to [file] as a PDF or a web archive. */
     fun exportPage(pdf: Boolean, file: java.io.File, done: (Boolean) -> Unit) =
         webViewManager.exportPage(activeTab.id, pdf, file, done)
 
+    /** Adds to whatever the person chose to have shown as Favorites. */
+    fun addFavorite(title: String, url: String) =
+        addOrUpdateBookmark(title, url, settings.startFavoritesFolder, isFavorite = settings.startFavoritesFolder == BookmarkItem.FAVORITES_FOLDER_ID)
+
     /** Drag to rearrange: puts a favourite at [to] among the favourites. */
     fun moveFavorite(id: String, to: Int) {
-        updateState { state ->
-            val favorites = state.bookmarks.filter { it.isFavorite }.toMutableList()
-            val from = favorites.indexOfFirst { it.id == id }
-            if (from < 0) return@updateState state
-            val moved = favorites.removeAt(from)
-            favorites.add(to.coerceIn(0, favorites.size), moved)
-            val next = favorites.iterator()
-            state.copy(bookmarks = state.bookmarks.map { if (it.isFavorite) next.next() else it })
-        }
+        updateState { it.copy(bookmarks = com.ios.safari.data.moveStartFavorite(it.bookmarks, it.settings.startFavoritesFolder, id, to)) }
     }
 
     /** Moves a bookmark one place up or down among those in its folder. */
@@ -1316,13 +1312,7 @@ class SafariController(
 
     /** The folder goes with what is in it, as in Safari. The built-in folders stay. */
     fun deleteBookmarkFolder(id: String) {
-        updateState { state ->
-            if (state.bookmarkFolders.none { it.id == id && !it.isSystem }) state
-            else state.copy(
-                bookmarkFolders = state.bookmarkFolders.filterNot { it.id == id },
-                bookmarks = state.bookmarks.filterNot { it.folderId == id }
-            )
-        }
+        updateState { com.ios.safari.data.removeBookmarkFolder(it, id) }
     }
 
     fun createBookmarkFolder(name: String): String {
@@ -1460,7 +1450,7 @@ class SafariController(
             context,
             DownloadRecord(
                 id = item.id, url = item.url, fileName = name, mimeType = item.mimeType,
-                isPrivate = media.isPrivate, media = choice.key
+                isPrivate = media.isPrivate, profile = if (media.isPrivate) "" else webProfile().orEmpty(), media = choice.key
             ).apply { state.ranged = true; state.total = choice.bytes }
         ) { null }
         activeSheet = SafariSheet.NONE
@@ -1832,7 +1822,8 @@ class SafariController(
         val tab = activeTab
         if (tab.isStartPage) return
         webViewManager.extractReaderArticle(tab.id) { article ->
-            if (tab.id != activeTab.id || readerArticle != null) return@extractReaderArticle
+            // The tab may have gone on to another page while this one was being read
+            if (tab.id != activeTab.id || !BrowserUtils.isSameAddress(tab.url, activeTab.url) || readerArticle != null) return@extractReaderArticle
             // A page with a few lines on it is not an article
             if (article != null && article.blocks.sumOf { it.text.length } > 1200) {
                 readerArticle = article

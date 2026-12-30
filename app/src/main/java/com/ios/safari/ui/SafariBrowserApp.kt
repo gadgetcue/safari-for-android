@@ -340,8 +340,10 @@ fun SafariBrowserApp(
         }
         val favoritesBar = settings.showFavoritesBar && favorites.isNotEmpty() && !activeTab.isStartPage &&
             !activeTab.isReaderMode
+        // At the bottom the Favorites Bar floats above the toolbar, over the page as the toolbar does
+        val favoritesBelow = settings.favoritesBarPosition == "bottom"
         // Room the page leaves for what is above it
-        val pageTop = (if (isTopLayout) topBar else 0.dp) + (if (favoritesBar) com.ios.safari.ui.components.FAVORITES_BAR else 0.dp)
+        val pageTop = (if (isTopLayout) topBar else 0.dp) + (if (favoritesBar && !favoritesBelow) com.ios.safari.ui.components.FAVORITES_BAR else 0.dp)
         val topChromePad = if (isTopLayout) topBar + 2.dp else 0.dp
         val bottomChromePad = when (layoutMode) {
             "bottom" -> 124.dp + navBarBottom
@@ -468,7 +470,7 @@ fun SafariBrowserApp(
 SafariHomeHub(
                                             modifier = Modifier.topBlur(
                                                 height = if (layoutMode == "ipad" && !barAtBottom) statusBarTop + topBar else 0.dp,
-                                                tint = (if (SafariTheme.colors.isDark || controller.isPrivateMode) Color(0xFF1C1C1E) else Color(0xFFF9F9FB)).copy(alpha = 0.62f),
+                                                tint = (if (SafariTheme.colors.isDark || controller.isPrivateMode) Color(0xFF1C1C1E) else Color(0xFFF9F9FB)).copy(alpha = 0.55f),
                                                 line = SafariTheme.colors.label.copy(alpha = 0.08f)
                                             ),
                                             sidebarToGo = if (isVerticalLayout) 0.dp else sidebarWidth - sidebarTarget,
@@ -562,7 +564,9 @@ com.ios.safari.ui.screens.TopHomeSegmentPill(
                 val appPage = controller.webViewManager.hasBottomBar(activeTab.id)
                 val ownBar = if (appPage) smallBar else 0.dp
                 val barCompact = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage
-                val lift = if (barCompact) 0.dp else barsBottom - smallBar
+                // A site's own bottom bar is lifted over a Favorites Bar down there too
+                val lift = if (barCompact) 0.dp else barsBottom - smallBar +
+                    (if (favoritesBar && favoritesBelow) com.ios.safari.ui.components.FAVORITES_BAR else 0.dp)
                 val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - sidebarWidth.value.toInt()
                 LaunchedEffect(activeTab.id, lift, screenWidth, appPage) {
                     controller.webViewManager.setBarLift(activeTab.id, lift.value, screenWidth)
@@ -1043,6 +1047,15 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                 val under by androidx.compose.animation.core.animateDpAsState(
                     if (!isTopLayout) 0.dp else if (controller.isBarCompacted) 34.dp else topBar, label = "favoritesTop"
                 )
+                // Down there it rides on the toolbar, and drops with it when it shrinks
+                val navBelow = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val smallBelow = com.ios.safari.ui.components.compactBarInset(if (barAtBottom) "bottom" else layoutMode, navBelow)
+                val over by androidx.compose.animation.core.animateDpAsState(
+                    if (controller.isBarCompacted) smallBelow
+                    else if (barAtBottom) topBar + navBelow
+                    else com.ios.safari.ui.components.webBottomInset(layoutMode, navBelow),
+                    label = "favoritesBottom"
+                )
                 // Their text turns light or dark with the page behind them, as the toolbar's does
                 com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                 com.ios.safari.ui.components.FavoritesBar(
@@ -1051,10 +1064,12 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                     faviconsByHost = controller.webViewManager.faviconsByHost,
                     onOpen = { controller.openUrlInActiveTab(it) },
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(start = startPad)
-                        .padding(start = 8.dp, end = 8.dp, top = under + 2.dp)
+                        .then(
+                            if (favoritesBelow) Modifier.align(Alignment.BottomCenter).padding(start = startPad)
+                                .padding(start = 8.dp, end = 8.dp, bottom = over + 4.dp)
+                            else Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(start = startPad)
+                                .padding(start = 8.dp, end = 8.dp, top = under + 2.dp)
+                        )
                 )
                 }
             }

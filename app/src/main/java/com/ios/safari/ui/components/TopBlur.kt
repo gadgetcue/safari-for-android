@@ -7,6 +7,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -30,14 +33,22 @@ fun Modifier.topBlur(height: Dp, tint: Color, line: Color): Modifier {
         content.record { this@drawWithContent.drawContent() }
         drawLayer(content)
         val strip = height.toPx()
-        val radius = 24.dp.toPx()
+        val radius = 32.dp.toPx()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // A margin below the strip, so the blur has something to take from at its lower edge
             blurred.record(IntSize(size.width.roundToInt(), (strip + radius).roundToInt())) { drawLayer(content) }
             blurred.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+            blurred.colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.5f) })
             clipRect(bottom = strip) {
                 drawLayer(blurred)
-                drawRect(tint, size = Size(size.width, strip))
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to tint.copy(alpha = (tint.alpha * 1.3f).coerceAtMost(1f)),
+                        1f to tint.copy(alpha = tint.alpha * 0.8f),
+                        endY = strip
+                    ),
+                    size = Size(size.width, strip)
+                )
             }
         } else {
             drawRect(tint.copy(alpha = 0.92f), size = Size(size.width, strip))

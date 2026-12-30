@@ -1,5 +1,8 @@
 package com.ios.safari.ui
 
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.lerp
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -412,6 +415,23 @@ fun SafariBrowserApp(
 
         val tabWindow = remember { com.ios.safari.ui.components.TabWindow() }
         val flying = tabWindow.tab != null
+        // A Start Page is pictured as it leaves for its card
+        val startLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        LaunchedEffect(controller.showTabOverview) {
+            val tab = controller.activeTab
+            if (!controller.showTabOverview || !tab.isStartPage || landscape || controller.homeSegment != 0) return@LaunchedEffect
+            val cut = tabWindow.inset.toInt()
+            val dark = colors.isDark
+            runCatching {
+                val full = startLayer.toImageBitmap().asAndroidBitmap()
+                withContext(Dispatchers.Default) {
+                    val soft = full.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                    val top = cut.coerceIn(0, soft.height - 1)
+                    val page = android.graphics.Bitmap.createBitmap(soft, 0, top, soft.width, soft.height - top)
+                    android.graphics.Bitmap.createScaledBitmap(page, page.width / 2, page.height / 2, true)
+                }
+            }.onSuccess { controller.webViewManager.startShots[tab.id] = dark to it }
+        }
         // The window's own bars stay until the overview has arrived, so they fly with it
         val covered = controller.showTabOverview && tabWindow.settled
         var windowSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
@@ -529,6 +549,12 @@ fun SafariBrowserApp(
                     .fillMaxSize()
                     .onSizeChanged { pageWidthPx = it.width.toFloat() }
                     .graphicsLayer { translationX = tabSwipe.value }
+                    .then(
+                        if (!activeTab.isStartPage) Modifier else Modifier.drawWithContent {
+                            startLayer.record { this@drawWithContent.drawContent() }
+                            drawLayer(startLayer)
+                        }
+                    )
             ) {
             // 1. Primary Content Area: Dedicated sibling View for pure Compose live blur (zero WebView flashing!)
             if (activeTab.isStartPage) {
@@ -1304,6 +1330,7 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                     wallpaperId = settings.startPage.wallpaperId,
                     closedTabs = state.closedTabs,
                     thumbnails = controller.webViewManager.thumbnails,
+                    startShots = controller.webViewManager.startShots,
                     faviconsByTab = controller.webViewManager.faviconsByTab,
                     faviconsByHost = controller.webViewManager.faviconsByHost,
                     onSelectTab = { controller.selectTab(it) },

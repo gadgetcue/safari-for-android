@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A Start Page tab lands in its card exactly as it looked, without jumping.
+- One swipe on the bottom bar of the tab overview moves one tab group at most.
+
 - Tab overview: a scroll that drifts sideways is no longer taken as a swipe on a card.
 
 - Opening the tab overview, the page stays solid all the way into its card instead of fading into a picture.

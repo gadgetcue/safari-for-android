@@ -192,6 +192,7 @@ fun TabOverviewScreen(
     isPrivateLocked: Boolean,
     wallpaperId: String,
     closedTabs: List<ClosedTabItem>,
+    startShots: Map<String, Pair<Boolean, Bitmap>> = emptyMap(),
     thumbnails: Map<String, Bitmap>,
     faviconsByTab: Map<String, Bitmap>,
     faviconsByHost: Map<String, Bitmap>,
@@ -638,7 +639,12 @@ fun TabOverviewScreen(
                                             assistantContext.startActivity(android.content.Intent(android.content.Intent.ACTION_VOICE_COMMAND).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                                         }
                                     },
-                                    startPage = { MiniStartPage(wallpaperId, page == 0, favoritesTitle, startFavorites, startRecents, faviconsByHost) }
+                                    startPage = {
+                                        // The picture of the page as it was left, so a tab lands in its card without changing
+                                        val shot = startShots[tab.id]?.takeIf { it.first == colors.isDark && !wide }?.second
+                                        if (shot != null) Image(shot.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                                        else MiniStartPage(wallpaperId, page == 0, favoritesTitle, startFavorites, startRecents, faviconsByHost)
+                                    }
                                 )
                                 if (selecting) {
                                     val on = tab.id in picked
@@ -1289,10 +1295,15 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
         glass.kick()
     }
 
+    // One swipe turns one group at most, however far the finger goes
+    var startPage by remember { mutableIntStateOf(0) }
     val drag = rememberDraggableState { delta ->
         // One name's width of finger travel turns one whole page
         val step = (width(pager.currentPage) + gap).coerceAtLeast(1f)
-        pager.dispatchRawDelta(-delta * (pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing) / step)
+        val page = (pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing).toFloat()
+        val now = (pager.currentPage + pager.currentPageOffsetFraction) * page
+        val to = (now - delta * page / step).coerceIn((startPage - 1) * page, (startPage + 1) * page)
+        pager.dispatchRawDelta(to - now)
     }
 
     Box(
@@ -1324,6 +1335,7 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
                 .draggable(
                     state = drag,
                     orientation = Orientation.Horizontal,
+                    onDragStarted = { startPage = pager.settledPage },
                     onDragStopped = { velocity ->
                         val flick = if (velocity < -600f) 1 else if (velocity > 600f) -1 else 0
                         val rest = pager.currentPage + pager.currentPageOffsetFraction
@@ -1332,7 +1344,7 @@ private fun GroupCarousel(labels: List<String>, pager: PagerState, ink: Color, m
                             -1 -> kotlin.math.ceil(rest).toInt() - 1
                             else -> rest.roundToInt()
                         }
-                        scope.launch { pager.animateScrollToPage(target.coerceIn(0, labels.size - 1)) }
+                        scope.launch { pager.animateScrollToPage(target.coerceIn(startPage - 1, startPage + 1).coerceIn(0, labels.size - 1)) }
                     }
                 )
         ) {

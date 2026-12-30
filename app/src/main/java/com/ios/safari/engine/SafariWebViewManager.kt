@@ -191,6 +191,8 @@ class SafariWebViewManager(
 
     val liveStates = mutableStateMapOf<String, TabLiveState>()
     val thumbnails = mutableStateMapOf<String, Bitmap>()
+    /** Start Pages as last seen, with whether that was in the dark. */
+    val startShots = mutableStateMapOf<String, Pair<Boolean, Bitmap>>()
     /** Tabs whose page has been drawn since its view was made; until then its picture stands in. */
     val painted = mutableStateMapOf<String, Boolean>()
     private var closingApp = false

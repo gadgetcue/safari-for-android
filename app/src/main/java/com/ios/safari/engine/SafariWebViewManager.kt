@@ -1396,7 +1396,16 @@ class SafariWebViewManager(
             webView.setBackgroundColor(if (callbacks.isDarkModeEffective()) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
             webView.dispatchConfigurationChanged(context.resources.configuration)
             applyAdaptiveDark(webView, BrowserUtils.extractHost(tabUrls[tabId].orEmpty()))
+            refreshTopColor(tabId)
         }
+    }
+
+    /** Reads the page's top colour again, so the bars do not keep one from the other appearance. */
+    fun refreshTopColor(tabId: String) {
+        val webView = webViews[tabId] ?: return
+        sampleTopColor(tabId, webView, 300L)
+        // A page takes a moment to restyle itself after the change
+        sampleTopColor(tabId, webView, 1500L)
     }
 
     private fun applyHostOverrides(webView: WebView?, url: String, tabDesktop: Boolean) {

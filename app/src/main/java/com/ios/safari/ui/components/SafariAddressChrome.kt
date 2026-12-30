@@ -160,6 +160,7 @@ fun SafariAddressChrome(
     sidebarShown: Boolean = false,
     onSidebar: (() -> Unit)? = null,
     compactTabs: CompactTabs? = null,
+    barAtBottom: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
@@ -490,6 +491,7 @@ fun SafariAddressChrome(
             onShare = onShare, onNewTab = onNewTab, onTabs = onTabs, tabsMenu = tabsMenu,
             sidebarShown = sidebarShown, onSidebar = onSidebar,
             compact = compactTabs,
+            atBottom = barAtBottom,
             modifier = modifier
         )
         return

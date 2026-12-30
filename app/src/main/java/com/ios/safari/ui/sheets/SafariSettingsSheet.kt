@@ -408,28 +408,28 @@ fun SafariSettingsSheetContent(
                             label = "Compact",
                             mode = "compact",
                             selected = settings.tabBarPosition == "compact",
-                            onClick = { onUpdateSettings { it.copy(tabBarPosition = "compact") } },
+                            onClick = { onUpdateSettings { it.withTabBar("compact") } },
                             modifier = Modifier.weight(1f)
                         )
                         TabLayoutOption(
                             label = "Bottom",
                             mode = "bottom",
                             selected = settings.tabBarPosition == "bottom",
-                            onClick = { onUpdateSettings { it.copy(tabBarPosition = "bottom") } },
+                            onClick = { onUpdateSettings { it.withTabBar("bottom") } },
                             modifier = Modifier.weight(1f)
                         )
                         TabLayoutOption(
                             label = "Top",
                             mode = "top",
                             selected = settings.tabBarPosition == "top",
-                            onClick = { onUpdateSettings { it.copy(tabBarPosition = "top") } },
+                            onClick = { onUpdateSettings { it.withTabBar("top") } },
                             modifier = Modifier.weight(1f)
                         )
                         TabLayoutOption(
                             label = "Vertical",
                             mode = "vertical",
                             selected = settings.tabBarPosition == "vertical",
-                            onClick = { onUpdateSettings { it.copy(tabBarPosition = "vertical") } },
+                            onClick = { onUpdateSettings { it.withTabBar("vertical") } },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -968,3 +968,13 @@ private fun TabLayoutOption(
         )
     }
 }
+
+/** Vertical brings the landscape sidebar of tabs out with it, and leaving Vertical puts it away again. */
+private fun SafariSettings.withTabBar(position: String) = copy(
+    tabBarPosition = position,
+    landscapeSidebar = when {
+        position == "vertical" -> "open"
+        tabBarPosition == "vertical" -> "hidden"
+        else -> landscapeSidebar
+    }
+)

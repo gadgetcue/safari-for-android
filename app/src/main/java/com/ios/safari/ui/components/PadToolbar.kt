@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.CircleShape
@@ -124,6 +125,7 @@ fun PadToolbar(
     sidebarShown: Boolean = false,
     onSidebar: (() -> Unit)? = null,
     compact: CompactTabs? = null,
+    atBottom: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var showTabsMenu by remember { mutableStateOf(false) }
@@ -132,7 +134,7 @@ fun PadToolbar(
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .then(if (atBottom) Modifier.navigationBarsPadding() else Modifier.statusBarsPadding())
             .height(PAD_BAR)
             .padding(start = (if (sidebarShown) 0.dp else side) + 12.dp, end = side + 12.dp, top = 10.dp, bottom = 6.dp)
     ) {

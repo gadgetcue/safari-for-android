@@ -285,7 +285,10 @@ fun SafariBrowserApp(
         val configuration = androidx.compose.ui.platform.LocalConfiguration.current
         val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val layoutMode = if (landscape) "ipad" else settings.tabBarPosition
-        val isTopLayout = layoutMode == "top" || layoutMode == "ipad"
+        // On its side the Tab Bar setting still counts: Bottom keeps the toolbar at the bottom
+        val barAtBottom = landscape && settings.tabBarPosition == "bottom"
+        val sideTabs = settings.tabBarPosition == "vertical" && settings.landscapeSidebarEnabled
+        val isTopLayout = layoutMode == "top" || (layoutMode == "ipad" && !barAtBottom)
         // The sidebar takes the place of the row of tabs, and everything else makes room beside it
         val sidebar = if (landscape && settings.landscapeSidebarEnabled) settings.landscapeSidebar else "hidden"
         val sidebarShown = sidebar != "hidden"
@@ -298,7 +301,8 @@ fun SafariBrowserApp(
         val sidebarWidth = if (controller.activeTab.isStartPage) beside.coerceAtLeast(0.dp) else sidebarTarget
         // With Compact chosen the tabs sit in the toolbar itself, as iPad's Compact Tab Bar
         val compactBar = layoutMode == "ipad" && settings.tabBarPosition == "compact" && !sidebarShown && controller.visibleTabs.size > 1
-        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1 && !sidebarShown && !compactBar
+        // With Vertical the tabs are in the sidebar, never in a row
+        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1 && !sidebarShown && !compactBar && !sideTabs
         fun setSidebar(value: String) = controller.updateSettings { it.copy(landscapeSidebar = value) }
         // A phone on its side gives the clock's strip to the page, as iPhone does
         com.ios.safari.ui.components.HideStatusBar(landscape && configuration.smallestScreenWidthDp < 600)
@@ -321,7 +325,7 @@ fun SafariBrowserApp(
         val bottomChromePad = when (layoutMode) {
             "bottom" -> 124.dp + navBarBottom
             "top" -> 72.dp + navBarBottom
-            "ipad" -> 12.dp + navBarBottom
+            "ipad" -> (if (barAtBottom) topBar else 12.dp) + navBarBottom
             else -> 82.dp + navBarBottom
         }
 
@@ -515,10 +519,11 @@ fun SafariBrowserApp(
                 // above them. Neither changes size while scrolling: resizing a WebView mid-scroll flashes it.
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 val imeBottom = with(density) { WindowInsets.ime.getBottom(this).toDp() }
-                val barsBottom = com.ios.safari.ui.components.webBottomInset(layoutMode, navBarBottom)
+                val barsBottom = if (barAtBottom) topBar + navBarBottom
+                    else com.ios.safari.ui.components.webBottomInset(layoutMode, navBarBottom)
                 // An app-like page ends above the shrunk toolbar; its own bar is lifted further while the
                 // toolbar is expanded, so it follows the toolbar down and up as in Safari
-                val smallBar = com.ios.safari.ui.components.compactBarInset(layoutMode, navBarBottom)
+                val smallBar = com.ios.safari.ui.components.compactBarInset(if (barAtBottom) "bottom" else layoutMode, navBarBottom)
                 val appPage = controller.webViewManager.hasBottomBar(activeTab.id)
                 val ownBar = if (appPage) smallBar else 0.dp
                 val barCompact = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage
@@ -742,24 +747,27 @@ fun SafariBrowserApp(
             com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
             CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
             if (!controller.isEditingAddress && !covered) {
+                val barShrunk = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage
                 val chromeBar = @Composable {
                     SafariAddressChrome(
                         tab = controller.asShown(activeTab),
                         tabCount = controller.visibleTabs.size,
-                        layoutMode = layoutMode,
+                        // Scrolled down on its side, the bar shrinks to the small address pill, as upright
+                        layoutMode = if (landscape && barShrunk) (if (barAtBottom) "bottom" else "top") else layoutMode,
+                        barAtBottom = barAtBottom,
                         progress = liveState?.progress ?: 0f,
                         isLoading = liveState?.isLoading ?: false,
                         // With no earlier page, Back still leads to the opening tab or the Start Page
                         canGoBack = !activeTab.isStartPage,
                         canGoForward = liveState?.canGoForward ?: false,
-                        isCompacted = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage && layoutMode != "ipad",
+                        isCompacted = barShrunk,
                         blockedOnPageCount = liveState?.trackersBlocked ?: 0,
                         downloadBadgeCount = controller.recentDownloadCount.intValue,
                         downloadProgress = state.downloads.filter { it.isActive }.takeIf { it.isNotEmpty() }?.let { active ->
                             active.sumOf { it.downloadedBytes }.toFloat() / active.sumOf { it.sizeBytes }.coerceAtLeast(1L)
                         }?.coerceIn(0f, 1f),
                         onAddressTap = {
-                            if (controller.isBarCompacted && layoutMode != "ipad") {
+                            if (controller.isBarCompacted) {
                                 controller.isBarCompacted = false
                             } else {
                                 controller.addressDraft = if (activeTab.isStartPage) "" else activeTab.url
@@ -872,9 +880,10 @@ fun SafariBrowserApp(
                             onDone = { controller.exitDistractionControl() },
                             modifier = Modifier.navigationBarsPadding()
                         )
-                    } else if (tabStrip) {
+                    } else if (tabStrip && !barShrunk) {
                         Column {
-                            chromeBar()
+                            // At the bottom the toolbar stays nearest the thumb, under the tabs
+                            if (!barAtBottom) chromeBar()
                             com.ios.safari.ui.components.PadTabStrip(
                                 tabs = controller.visibleTabs,
                                 activeId = activeTab.id,
@@ -883,6 +892,7 @@ fun SafariBrowserApp(
                                 faviconsByTab = controller.webViewManager.faviconsByTab,
                                 faviconsByHost = controller.webViewManager.faviconsByHost
                             )
+                            if (barAtBottom) chromeBar()
                         }
                     } else {
                         chromeBar()
@@ -891,7 +901,7 @@ fun SafariBrowserApp(
                 }
 
                 // With the toolbar on top in landscape, these two still belong at the bottom
-                if (layoutMode == "ipad" && controller.isFindingOnPage) {
+                if (layoutMode == "ipad" && !barAtBottom && controller.isFindingOnPage) {
                     FindOnPageBar(
                         query = controller.findQuery,
                         activeMatch = controller.findActiveMatch,
@@ -902,7 +912,7 @@ fun SafariBrowserApp(
                         onDone = { controller.closeFindOnPage() },
                         modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                     )
-                } else if (layoutMode == "ipad" && controller.isDistractionMode) {
+                } else if (layoutMode == "ipad" && !barAtBottom && controller.isDistractionMode) {
                     DistractionControlBar(
                         hasSelection = controller.selectedDistractionSelector != null,
                         onHideSelected = { controller.hideSelectedDistraction() },

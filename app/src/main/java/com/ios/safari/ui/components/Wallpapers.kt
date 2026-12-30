@@ -147,6 +147,30 @@ fun wallpaperTone(id: String, appDark: Boolean): Boolean? = when {
     else -> null
 }
 
+/**
+ * Whether the strip of a downloaded picture that lies behind the clock is dark, as it shows in light
+ * mode: cut to fill a screen [aspect] (width over height) and under the light veil. The gallery's own
+ * light or dark label speaks for the whole picture, and a light one can still have a dark sky.
+ */
+fun darkBehindClock(width: Int, height: Int, aspect: Float, pixel: (Int, Int) -> Int): Boolean {
+    if (width <= 0 || height <= 0 || aspect <= 0f) return false
+    val shownWidth = minOf(width, (height * aspect).toInt()).coerceAtLeast(1)
+    val shownHeight = minOf(height, (width / aspect).toInt()).coerceAtLeast(1)
+    val left = (width - shownWidth) / 2
+    val top = (height - shownHeight) / 2
+    var total = 0.0
+    var count = 0
+    for (y in top until top + (shownHeight / 20).coerceAtLeast(1)) {
+        for (x in left until left + shownWidth step (shownWidth / 40).coerceAtLeast(1)) {
+            val c = pixel(x, y)
+            val grey = 0.2126 * (c shr 16 and 0xFF) + 0.7152 * (c shr 8 and 0xFF) + 0.0722 * (c and 0xFF)
+            total += grey * 0.8 + 255 * 0.2
+            count++
+        }
+    }
+    return total / count < 140
+}
+
 private fun DrawScope.ridge(base: Float, height: Float, waves: Float, phase: Float, color: Color) {
     val w = size.width
     val h = size.height

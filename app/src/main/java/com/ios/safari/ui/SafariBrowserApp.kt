@@ -1,6 +1,8 @@
 package com.ios.safari.ui
 
 import androidx.compose.ui.graphics.lerp
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import com.ios.safari.ui.components.topBlur
 import com.ios.safari.ui.components.dropFrom
 import com.ios.safari.ui.components.dropRows
@@ -226,8 +228,24 @@ fun SafariBrowserApp(
         // A colour or picture on the Start Page decides whether it is dressed dark or light
         val startTone = com.ios.safari.ui.components.wallpaperTone(settings.startPage.wallpaperId, colors.isDark)
             .takeIf { activeTab.isStartPage && !controller.isPrivateMode && controller.homeSegment == 0 }
+        // A downloaded picture can be dark just where the clock is, whatever it was labelled
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val screen = androidx.compose.ui.platform.LocalConfiguration.current
+        val wallpaper = settings.startPage.wallpaperId
+        val clockOnDark by androidx.compose.runtime.produceState(false, wallpaper, screen.orientation) {
+            value = withContext(Dispatchers.IO) {
+                val file = com.ios.safari.engine.WebWallpapers.file(context, wallpaper) ?: return@withContext false
+                val small = android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }
+                val image = android.graphics.BitmapFactory.decodeFile(file.path, small) ?: return@withContext false
+                val aspect = screen.screenWidthDp.toFloat() / screen.screenHeightDp.coerceAtLeast(1)
+                com.ios.safari.ui.components.darkBehindClock(image.width, image.height, aspect) { x, y -> image.getPixel(x, y) }
+            }
+        }
         val darkStatusIcons = when {
             pageColorShown -> pageColor!!.luminance() >= 0.45f
+            // A light-labelled picture leaves the page light, but the clock goes by the picture itself
+            activeTab.isStartPage && clockOnDark && !controller.isPrivateMode && controller.homeSegment == 0 &&
+                !controller.showTabOverview && !controller.isEditingAddress -> false
             startTone != null && !controller.showTabOverview && !controller.isEditingAddress -> !startTone
             else -> !colors.isDark
         }
@@ -481,7 +499,7 @@ SafariHomeHub(
                                             modifier = Modifier.topBlur(
                                                 // Whatever is above the page: the bars where they are at the top, else the status bar
                                                 height = statusBarTop + pageTop + (if (pageTop == 0.dp) 12.dp else 0.dp),
-                                                tint = (if (SafariTheme.colors.isDark || controller.isPrivateMode) Color(0xFF1C1C1E) else Color(0xFFF9F9FB)).copy(alpha = 0.55f),
+                                                tint = (if (SafariTheme.colors.isDark || controller.isPrivateMode || clockOnDark) Color(0xFF1C1C1E) else Color(0xFFF9F9FB)).copy(alpha = 0.55f),
                                                 line = SafariTheme.colors.label.copy(alpha = 0.08f),
                                                 soft = pageTop == 0.dp
                                             ),

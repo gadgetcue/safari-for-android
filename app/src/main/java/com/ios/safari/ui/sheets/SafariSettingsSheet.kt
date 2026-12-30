@@ -154,6 +154,12 @@ fun SafariSettingsSheetContent(
             IosRow(title = "Download Manager", showChevron = true, onClick = onOpenDownloads)
             IosDivider()
             IosRow(
+                title = "Download Button",
+                subtitle = "Shows on websites with a video",
+                trailing = { IosToggleSwitch(settings.showDownloadButton, { v -> onUpdateSettings { it.copy(showDownloadButton = v) } }) }
+            )
+            IosDivider()
+            IosRow(
                 title = "Wi-Fi Only",
                 subtitle = "Waits for Wi-Fi before downloading",
                 trailing = { IosToggleSwitch(settings.downloadWifiOnly, { v -> onUpdateSettings { it.copy(downloadWifiOnly = v) } }) }

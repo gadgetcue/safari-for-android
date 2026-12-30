@@ -262,6 +262,8 @@ data class SafariSettings(
     val downloadWifiOnly: Boolean = false,
     /** Uses mobile data beside Wi-Fi, so it starts off. */
     val downloadCombine: Boolean = false,
+    /** The Download button shown over a page that has a video. */
+    val showDownloadButton: Boolean = true,
     val showRecentSearches: Boolean = true,
     /** The row of tabs with the phone on its side. */
     val landscapeTabBar: Boolean = true,

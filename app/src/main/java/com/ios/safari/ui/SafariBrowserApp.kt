@@ -1125,7 +1125,7 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
             LaunchedEffect(activeTab.id, activeTab.url) { controller.hoveredLink = null }
 
             // A page with a video offers to keep it
-            if (!activeTab.isStartPage && !activeTab.isReaderMode && !controller.isEditingAddress &&
+            if (settings.showDownloadButton && !activeTab.isStartPage && !activeTab.isReaderMode && !controller.isEditingAddress &&
                 !controller.showTabOverview && !controller.isBarCompacted && controller.activeSheet == SafariSheet.NONE
             ) com.ios.safari.ui.components.MediaDownloadButton(
                 controller = controller,

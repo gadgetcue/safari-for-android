@@ -952,7 +952,7 @@ private fun StartCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             icon()
-            Text(title, style = SafariTypography.headline, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = SafariTypography.headline, color = text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SafariGlyph(SafariIcon.Clock, faded, size = 12.dp)

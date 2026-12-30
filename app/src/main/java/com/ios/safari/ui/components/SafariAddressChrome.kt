@@ -880,13 +880,13 @@ fun SafariOmniboxOverlay(
                 .windowInsetsPadding(WindowInsets.ime)
                 // Once something is typed the list may be wider than the field, so titles are not cut short
                 .offset {
-                    val wide = if (query.isEmpty()) anchor.width else maxOf(anchor.width, minOf(screen - 24, 480).dp.toPx())
+                    val wide = if (query.isEmpty()) anchor.width else maxOf(anchor.width, minOf(screen - 24, 620).dp.toPx())
                     val left = if (query.isEmpty()) anchor.left else (anchor.center.x - wide / 2f)
                         .coerceIn(12.dp.toPx(), maxOf(12.dp.toPx(), screen.dp.toPx() - 12.dp.toPx() - wide))
                     IntOffset(left.roundToInt(), anchor.top.roundToInt())
                 }
                 .width(with(density) {
-                    if (query.isEmpty()) anchor.width.toDp() else maxOf(anchor.width.toDp(), minOf(screen - 24, 480).dp)
+                    if (query.isEmpty()) anchor.width.toDp() else maxOf(anchor.width.toDp(), minOf(screen - 24, 620).dp)
                 })
                 // Only once something is typed is there a list, and a panel under the field to hold it
                 .then(

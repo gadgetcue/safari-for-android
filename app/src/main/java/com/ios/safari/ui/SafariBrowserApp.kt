@@ -1,5 +1,6 @@
 package com.ios.safari.ui
 
+import androidx.compose.ui.graphics.lerp
 import com.ios.safari.ui.components.dropFrom
 import com.ios.safari.ui.components.dropRows
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -197,10 +198,16 @@ fun SafariBrowserApp(
         }
     }
     val downloadClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        val besideSidebar = settings.landscapeSidebarEnabled && settings.landscapeSidebar != "hidden" &&
+            androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
         // The page's own colour, which the status bar and toolbar take on
         val pageColor = controller.activeTab
             .takeIf { settings.websiteTinting && !it.isStartPage && !controller.isPrivateMode }
             ?.let { BrowserUtils.parseHexColor(it.themeColorHex) }
+            // Beside the sidebar, as on iPad, the bar is the appearance's own glass with only some of
+            // the page showing through, so the clock reads over the sidebar and the page alike
+            ?.let { page -> if (!besideSidebar) page else lerp(page, padGlass(colors.isDark), if (colors.isDark) 0.7f else 0.75f) }
         val pageColorShown = pageColor != null && !controller.showTabOverview && !controller.isEditingAddress &&
             controller.readerArticle == null
         val barColor by androidx.compose.animation.animateColorAsState(
@@ -671,6 +678,9 @@ fun SafariBrowserApp(
                         onReadingList = { saved(1) },
                         onHistory = { saved(2) }
                     ),
+                    page = controller.activeTab
+                        .takeIf { settings.websiteTinting && !it.isStartPage && !controller.isPrivateMode }
+                        ?.let { BrowserUtils.parseHexColor(it.themeColorHex) },
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
             }
@@ -692,7 +702,8 @@ fun SafariBrowserApp(
                 }
             }
 
-            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusBarTop).background(barColor))
+            // Only over the page: the sidebar keeps its own colour to the top of the screen
+            Box(Modifier.align(Alignment.TopCenter).padding(start = startPad).fillMaxWidth().height(statusBarTop).background(barColor))
 
             // 4. Floating Safari iOS 27.3 Liquid Glass Address Chrome
             com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
@@ -1664,3 +1675,7 @@ private fun SafariContextMenuOverlay(
         }
     }
 }
+
+/** The colour an iPad's bar is made of before the page shows through it. */
+private fun padGlass(dark: Boolean) =
+    if (dark) androidx.compose.ui.graphics.Color(0xFF202022) else androidx.compose.ui.graphics.Color(0xFFF7F7F9)

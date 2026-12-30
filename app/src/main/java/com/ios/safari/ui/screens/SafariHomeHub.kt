@@ -54,6 +54,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import com.ios.safari.ui.components.glide
+import com.ios.safari.ui.components.glideHeight
+import androidx.compose.foundation.layout.requiredWidth
 import com.ios.safari.ui.components.iosBounce
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -432,6 +434,7 @@ private fun StartPageGridContent(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
     // The row holds what fits once the sidebar has arrived, so the tiles set off once, straight there
+    val maxWidthToBe = maxWidth + sidebarToGo
     val columns = if (!wide) 4 else ((maxWidth + sidebarToGo - sides * 2) / 84.dp).toInt().coerceIn(4, 12)
 
     LazyColumn(
@@ -588,7 +591,8 @@ private fun StartPageGridContent(
                                             color = primaryText,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
+                                            textAlign = TextAlign.Center,
+                                            modifier = if (wide) Modifier.requiredWidth(nameWidth) else Modifier
                                         )
                                     }
                                 }
@@ -596,7 +600,9 @@ private fun StartPageGridContent(
                             repeat((columns - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    Column {
+                    // A name is cut to the width its cell will have, not the one it has on the way there
+                    val nameWidth = (maxWidthToBe - sides * 2 - 12.dp * (columns - 1)) / columns
+                    Column(Modifier.glideHeight(columns)) {
                         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                             rows.take(2).forEachIndexed { line, items -> favoriteRow(line, items) }
                         }

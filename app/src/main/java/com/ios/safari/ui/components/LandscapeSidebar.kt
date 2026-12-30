@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -114,7 +115,9 @@ fun LandscapeSidebar(
     onBookmarks: () -> Unit,
     modifier: Modifier = Modifier,
     // Shown under the tabs while the sidebar is wide
-    library: SidebarLibrary? = null
+    library: SidebarLibrary? = null,
+    // The open web page's colour, which the sidebar's glass picks up a little of
+    page: Color? = null
 ) {
     // Narrow, a touch on the open tab floats the titles over the page without moving it
     var peek by remember { mutableStateOf(false) }
@@ -152,6 +155,11 @@ fun LandscapeSidebar(
         floating -> width
         else -> closed
     }
+    val fill by androidx.compose.animation.animateColorAsState(
+        sidebarFill(colors.isDark, page?.let { it.luminance() >= 0.45f }, floating),
+        androidx.compose.animation.core.tween(350),
+        label = "sidebarFill"
+    )
     if (peek) androidx.activity.compose.BackHandler { peek = false }
     val chosen = remember { mutableStateMapOf<String, Boolean>() }
     val entries = SidebarTabs.entries(tabs, activeId, chosen)
@@ -164,7 +172,7 @@ fun LandscapeSidebar(
                 .offset(x = width - full)
                 .width(full)
                 .fillMaxHeight()
-                .background((if (colors.isDark) Color(0xFF161618) else Color(0xFFFCFCFD)).copy(alpha = if (floating) 0.985f else 1f))
+                .background(fill)
         ) {
             Column(
                 Modifier.fillMaxHeight().fillMaxWidth().statusBarsPadding().navigationBarsPadding()
@@ -240,6 +248,18 @@ fun LandscapeSidebar(
             Box(Modifier.align(Alignment.CenterEnd).width(1.dp).fillMaxHeight().background(colors.label.copy(alpha = 0.12f)))
         }
     }
+}
+
+/**
+ * The sidebar's colour, measured from Safari on iPad. Dark, it lifts from the Start Page's black
+ * to a lighter grey beside a light page, and floating over one it is lighter still. Light does the
+ * reverse over a dark page. [light] is null where there is no web page.
+ */
+internal fun sidebarFill(dark: Boolean, light: Boolean?, floating: Boolean): Color = when {
+    dark && light == true -> if (floating) Color(0xFF6E6E71) else Color(0xFF403F42)
+    dark -> if (floating) Color(0xFF38373B) else Color(0xFF323135)
+    light == false -> if (floating) Color(0xFFCBCBD0) else Color(0xFFDEDEE2)
+    else -> if (floating) Color(0xFFF7F7F9) else Color(0xFFF2F2F5)
 }
 
 /** Scrolls the list just enough to show the open tab when it changes. */

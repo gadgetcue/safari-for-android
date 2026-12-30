@@ -1,7 +1,7 @@
 package com.ios.safari.ui.components
 
 import androidx.compose.ui.unit.toSize
-import com.ios.safari.engine.OnlineWallpapers
+import com.ios.safari.engine.WebWallpapers
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.addOutline
@@ -459,10 +459,13 @@ fun IosToggleSwitch(
 fun IosGlassSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // The finger has let go, for a change too heavy to make while it is still moving
+    onValueChangeFinished: () -> Unit = {}
 ) {
     val colors = SafariTheme.colors
     val latestChange by rememberUpdatedState(onValueChange)
+    val latestFinished by rememberUpdatedState(onValueChangeFinished)
     var pressed by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
@@ -479,7 +482,7 @@ fun IosGlassSlider(
             .height(36.dp)
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
-                setProgress { target -> latestChange(target.coerceIn(0f, 1f)); true }
+                setProgress { target -> latestChange(target.coerceIn(0f, 1f)); latestFinished(); true }
             }
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -504,6 +507,7 @@ fun IosGlassSlider(
                         }
                     }
                     pressed = false
+                    latestFinished()
                 }
             }
     ) {
@@ -973,10 +977,9 @@ fun SafariWallpaperBackground(
         PhotoWallpaperBackground(wallpaperId, modifier)
         return
     }
-    if (!isPrivate && OnlineWallpapers.isOnline(wallpaperId)) {
+    if (!isPrivate && WebWallpapers.isWeb(wallpaperId)) {
         Box(modifier.fillMaxSize()) {
-            OnlineWallpaperBackground(wallpaperId)
-            // As on the drawn wallpapers, a light one is dimmed in dark mode
+            WebWallpaperBackground(wallpaperId)
             if (colors.isDark && !isDarkWallpaper(wallpaperId)) Box(Modifier.fillMaxSize().background(Color(0x99000000)))
         }
         return
@@ -1011,7 +1014,7 @@ fun SafariWallpaperBackground(
             return@Canvas
         }
 
-        when (wallpaperId) {
+        when (if (wallpaperId.startsWith("online:")) "ocean" else wallpaperId) {
             "ocean" -> {
                 drawRect(Brush.linearGradient(listOf(Color(0xFFD6F0FF), Color(0xFFB3D9FF), Color(0xFFE0ECFF))))
                 drawCircle(Brush.radialGradient(listOf(Color(0xB840C4FF), Color.Transparent), Offset(w * 0.2f, h * 0.15f), w * 0.9f), w * 0.9f, Offset(w * 0.2f, h * 0.15f))
@@ -1055,6 +1058,22 @@ fun SafariWallpaperBackground(
     }
 }
 
+/** True for an icon that is nearly all clear or white, judged from a small grid of its pixels. */
+private fun isWhiteMark(icon: Bitmap): Boolean {
+    var clear = 0
+    var white = 0
+    var other = 0
+    for (x in 0 until 12) for (y in 0 until 12) {
+        val pixel = runCatching { icon.getPixel((x * icon.width + icon.width / 2) / 12, (y * icon.height + icon.height / 2) / 12) }
+            .getOrElse { return false }
+        if (pixel ushr 24 < 128) clear++
+        else if ((pixel shr 16 and 255) > 225 && (pixel shr 8 and 255) > 225 && (pixel and 255) > 225) white++
+        else other++
+    }
+    // A solid white square has no mark to show on any ground, so it needs clear around it
+    return clear > 14 && white > 4 && other * 8 < white
+}
+
 @Composable
 fun SiteMonogramAvatar(
     title: String,
@@ -1076,17 +1095,21 @@ fun SiteMonogramAvatar(
         Color(0xFF00C7BE), Color(0xFF30B0C7), Color(0xFFFF2D55),
         Color(0xFF1C1C1E)
     )
-    val autoColor = remember(url, title) {
+    val picked = remember(url, title) {
         val idx = abs((url.ifBlank { title }).hashCode()) % palette.size
         palette[idx]
     }
+    // The near-black tile would vanish into a dark card
+    val autoColor = if (picked == Color(0xFF1C1C1E) && SafariTheme.colors.isDark) Color(0xFF48484A) else picked
+    val whiteMark = remember(favicon) { favicon != null && !favicon.isRecycled && isWhiteMark(favicon) }
     val shape = RoundedCornerShape(cornerRadius)
     Box(
         modifier = modifier
             .size(size)
             .shadow(2.dp, shape, ambientColor = Color.Black.copy(0.10f))
             .clip(shape)
-            .background(if (favicon != null) Color.White else (backgroundColor ?: autoColor)),
+            // A white mark on a clear ground (GitHub's, for dark tabs) would vanish on a white tile
+            .background(if (favicon == null) backgroundColor ?: autoColor else if (whiteMark) Color(0xFF24292F) else Color.White),
         contentAlignment = Alignment.Center
     ) {
         if (favicon != null && !favicon.isRecycled) {

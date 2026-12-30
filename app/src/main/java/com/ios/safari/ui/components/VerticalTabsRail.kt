@@ -61,7 +61,7 @@ fun VerticalTabsRail(
 ) {
     val colors = SafariTheme.colors
     // Wide screens have room for tab titles, so show them from the start
-    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+    val wide = com.ios.safari.ui.theme.screenConfiguration().screenWidthDp >= 600
     var expanded by remember(wide) { mutableStateOf(wide) }
     val railWidth by animateDpAsState(
         targetValue = if (expanded) 196.dp else 56.dp,

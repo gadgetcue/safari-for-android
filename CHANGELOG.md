@@ -1,5 +1,39 @@
 # Change log
 
+## Unreleased
+
+- The clock keeps its colour when the phone switches between light and dark
+
+- In landscape, a web page slides with the sidebar instead of leaving a blank strip and redrawing
+
+- The clock stays white over a wallpaper that is dark at the top, in light mode too
+
+- A scrolled Start Page is frosted under the status bar too, so names no longer run into the clock
+
+- The Start Page shows every favorite, with Add after the last one, and a touched favorite darkens its icon only
+
+**Tab overview on its side, as on iPad**
+- One tab shows large in the middle, two or three share the width, and four or more stay four to a row; cards resize and slide as tabs come and go
+- A new tab adds its card and the window grows out of it
+- A card swiped away leaves the screen whole, and closing the only tab goes straight to a new Start Page
+- A card swells a little under your finger
+
+**Search and tabs, as on iPad**
+- Settings > General > Favorites Bar Position puts the bar at the top or the bottom
+- The frosted strip under the toolbar is softer and more colourful, closer to iPad
+- The Favorites Bar and the upright tab rail stay readable over white and dark pages
+- A tab group's name shows beside the sidebar button, and the separate tab bar stays when the sidebar is out
+- The Add tile is always in Favorites, and the open tab stands out in light mode
+- The Start Page now passes under a frosted strip below the toolbar and tabs, as on iPad
+- In landscape, searching opens a panel at the top over the dimmed page, and on a new tab you type straight into the toolbar, as on iPad
+- New iPad choice under Settings > Tabs: the address and tab pills on top when the phone is upright, with the sidebar sliding over the page
+
+**Wallpapers**
+
+- Solid colour backgrounds: 18 ready-made colours and a colour wheel, at Customize Start Page > Solid Colour. The Start Page's titles, cards and status bar turn light or dark to suit the colour.
+- Online Gallery: search wallpapers from Wallhaven and Wikimedia Commons, set one as the background or download it to Photos. Nothing is inside the app.
+- The 50 built-in gallery wallpapers from 0.17.0 are gone.
+
 ## 0.21.0
 
 **Downloads and browsing**

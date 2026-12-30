@@ -1,5 +1,6 @@
 package com.ios.safari.ui.screens
 
+import androidx.compose.foundation.layout.ColumnScope
 import com.ios.safari.data.DownloadItem
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.zIndex
@@ -37,6 +38,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -165,7 +171,8 @@ fun SafariHomeHub(
     onOpenSettings: () -> Unit = {},
     onDeleteFolder: (String) -> Unit = {},
     downloads: List<DownloadItem> = emptyList(),
-    onOpenDownloads: () -> Unit = {}
+    onOpenDownloads: () -> Unit = {},
+    onHideDownloads: () -> Unit = {}
 ) {
     val colors = SafariTheme.colors
     val highContrastWallpaper = !isPrivate && com.ios.safari.ui.components.isDarkWallpaper(config.wallpaperId)
@@ -247,7 +254,8 @@ fun SafariHomeHub(
                         onOpenSettings = onOpenSettings,
                         sidebarToGo = sidebarToGo,
                         downloads = downloads,
-                        onOpenDownloads = onOpenDownloads
+                        onOpenDownloads = onOpenDownloads,
+                        onHideDownloads = onHideDownloads
                     )
                         } else {
                             androidx.activity.compose.BackHandler { topic = null }
@@ -391,6 +399,28 @@ fun TopHomeSegmentPill(
  * photo-8.png — Favorites Grid + Recently Viewed Tab Group Cards + Edit Pill
  */
 @OptIn(ExperimentalFoundationApi::class)
+/**
+ * A tile answers the finger on its picture only, as on iOS: it darkens in its own shape, with no
+ * light over the name and the room around it. A keyboard or remote still gets a ring round it.
+ */
+@Composable
+private fun Modifier.tilePress(source: MutableInteractionSource, corner: Dp): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
+    val shade by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 0.24f else 0f,
+        androidx.compose.animation.core.tween(if (pressed) 60 else 280),
+        label = "tileShade"
+    )
+    val ring = com.ios.safari.ui.theme.LocalSafariColors.current.accent
+    return drawWithContent {
+        drawContent()
+        val round = androidx.compose.ui.geometry.CornerRadius(corner.toPx())
+        if (shade > 0f) drawRoundRect(Color.Black.copy(alpha = shade), cornerRadius = round)
+        if (focused) drawRoundRect(ring, cornerRadius = round, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+    }
+}
+
 @Composable
 private fun StartPageGridContent(
     config: StartPageConfig,
@@ -425,12 +455,12 @@ private fun StartPageGridContent(
     onOpenSettings: () -> Unit,
     sidebarToGo: Dp,
     downloads: List<DownloadItem>,
-    onOpenDownloads: () -> Unit
+    onOpenDownloads: () -> Unit,
+    onHideDownloads: () -> Unit
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    var favoritesOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     // Eight to a row on its side, four upright, as on iPhone
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     // On its side the row holds what fits, so it takes more or fewer as a sidebar closes or opens
@@ -479,35 +509,14 @@ private fun StartPageGridContent(
         if (config.showFavorites) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (groupName == "Tabs") "Favorites" else groupName,
-                            style = SafariTypography.title2.copy(fontSize = 21.sp),
-                            color = primaryText
-                        )
-                        if (favorites.size > columns * 2) {
-                            val moreColor = if (primaryText == Color.White) Color(0xD9FFFFFF) else colors.secondaryLabel
-                            Row(
-                                modifier = Modifier.iosBounceClick { favoritesOpen = !favoritesOpen },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(if (favoritesOpen) "Show Less" else "Show All", style = SafariTypography.subheadline, color = moreColor)
-                                Spacer(Modifier.width(3.dp))
-                                val turn by androidx.compose.animation.core.animateFloatAsState(if (favoritesOpen) 90f else 0f, label = "favoritesChevron")
-                                Box(Modifier.graphicsLayer { rotationZ = turn }) {
-                                    SafariGlyph(SafariIcon.ChevronRight, moreColor, size = 13.dp)
-                                }
-                            }
-                        }
-                    }
+                    Text(
+                        text = if (groupName == "Tabs") "Favorites" else groupName,
+                        style = SafariTypography.title2.copy(fontSize = 21.sp),
+                        color = primaryText
+                    )
 
-                    // As on iOS two rows show at first. The "Add" tile, a null entry, is only there
-                    // with the rest of the list or when there is nothing else
-                    val rows = (if (favorites.isEmpty() || favorites.size > columns * 2) favorites + null else favorites).chunked(columns)
+                    // Every favorite is shown, with the "Add" tile, a null entry, after the last one
+                    val rows = (favorites + null).chunked(columns)
                     var dragId by remember { mutableStateOf<String?>(null) }
                     var drag by remember { mutableStateOf(Offset.Zero) }
                     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -521,12 +530,13 @@ private fun StartPageGridContent(
                         ) {
                             rowItems.forEachIndexed { column, item ->
                                 if (item == null) {
+                                    val addPress = remember { MutableInteractionSource() }
                                     Column(
-                                        modifier = Modifier.weight(1f).iosBounceClick { onAddFavorite() },
+                                        modifier = Modifier.weight(1f).clickable(addPress, indication = null) { onAddFavorite() },
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Box(
-                                            Modifier.size(tile).clip(RoundedCornerShape(14.dp)).background(colors.cardBackground),
+                                            Modifier.size(tile).tilePress(addPress, 14.dp).clip(RoundedCornerShape(14.dp)).background(colors.cardBackground),
                                             contentAlignment = Alignment.Center
                                         ) { SafariGlyph(SafariIcon.Plus, colors.secondaryLabel, size = 24.dp) }
                                         Spacer(Modifier.height(6.dp))
@@ -541,6 +551,7 @@ private fun StartPageGridContent(
                                         label = "favoriteLift"
                                     )
                                     val latestItems by rememberUpdatedState(favorites)
+                                    val press = remember { MutableInteractionSource() }
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
@@ -553,7 +564,7 @@ private fun StartPageGridContent(
                                                 translationX = if (lifted) drag.x else 0f
                                                 translationY = if (lifted) drag.y else 0f
                                             }
-                                            .clickable { onOpenUrl(item.url) }
+                                            .clickable(press, indication = null) { onOpenUrl(item.url) }
                                             // Hold for the menu; hold and move to rearrange
                                             .pointerInput(item.id) {
                                                 detectDragGesturesAfterLongPress(
@@ -580,7 +591,9 @@ private fun StartPageGridContent(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Box {
-                                            FavoriteTile(item.title, item.url, faviconsByHost[host], tile)
+                                            Box(Modifier.tilePress(press, tile * 0.22f)) {
+                                                FavoriteTile(item.title, item.url, faviconsByHost[host], tile)
+                                            }
                                             IosDropdownMenu(expanded = menuFor == item.id, onDismissRequest = { menuFor = null }) {
                                                 fun entry(label: String, color: Color, action: () -> Unit): @Composable () -> Unit = {
                                                     DropdownMenuItem(text = { Text(label, color = color) }, onClick = { menuFor = null; action() })
@@ -608,23 +621,8 @@ private fun StartPageGridContent(
                             repeat((columns - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    Column(Modifier.glideHeight(columns)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                            rows.take(2).forEachIndexed { line, items -> favoriteRow(line, items) }
-                        }
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = favoritesOpen,
-                            // As on iOS the extra tiles stay where they are and fade, while what is
-                            // below slides over them
-                            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 300f), expandFrom = Alignment.Top, clip = false) +
-                                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(280)),
-                            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 300f), shrinkTowards = Alignment.Top, clip = false) +
-                                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(280))
-                        ) {
-                            Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                                rows.drop(2).forEachIndexed { line, items -> favoriteRow(line + 2, items) }
-                            }
-                        }
+                    Column(Modifier.glideHeight(columns), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        rows.forEachIndexed { line, items -> favoriteRow(line, items) }
                     }
                 }
             }
@@ -639,7 +637,16 @@ private fun StartPageGridContent(
                     Text("Recently Viewed", style = SafariTypography.title2.copy(fontSize = 21.sp), color = primaryText)
                     if (topics.isEmpty()) Text("Pages you browse show up here.", style = SafariTypography.footnote, color = primaryText)
                     // Two cards and the edge of the next, side by side, as in Safari
-                    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // The row runs to the screen's edges, so a held card has room to lift without being cut
+                    androidx.compose.foundation.lazy.LazyRow(
+                        modifier = Modifier.layout { row, limits ->
+                            val wider = limits.maxWidth + sides.roundToPx() * 2
+                            val placed = row.measure(limits.copy(minWidth = wider, maxWidth = wider))
+                            layout(limits.maxWidth, placed.height) { placed.place(-sides.roundToPx(), 0) }
+                        },
+                        contentPadding = PaddingValues(horizontal = sides),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         items(topics.size, key = { topics[it].group.id }) { index ->
                             val entry = topics[index]
                             val latest = entry.pages.first()
@@ -778,7 +785,15 @@ private fun StartPageGridContent(
 
         sections["downloads"] = {
         if (config.showDownloads) {
-            item { DownloadsTile(downloads, onOpenDownloads) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Downloads", style = SafariTypography.title2.copy(fontSize = 21.sp), color = primaryText)
+                    // The same width as a Recently Viewed card
+                    Row(Modifier.fillMaxWidth()) {
+                        DownloadsCard(downloads, onOpenDownloads, onHideDownloads, primaryText == Color.White, Modifier.fillMaxWidth(0.47f))
+                    }
+                }
+            }
         }
         }
 
@@ -819,35 +834,37 @@ private fun StartPageGridContent(
     }
 }
 
-/** Opens the download manager, saying what is coming in or how much is in the list. */
+/** Opens the download manager, saying what is coming in or when the last file came. */
 @Composable
-private fun DownloadsTile(downloads: List<DownloadItem>, onOpen: () -> Unit) {
+private fun DownloadsCard(
+    downloads: List<DownloadItem>,
+    onOpen: () -> Unit,
+    onHide: () -> Unit,
+    onPhoto: Boolean,
+    modifier: Modifier = Modifier
+) {
     val colors = SafariTheme.colors
     val running = downloads.filter { it.status == "downloading" }
     val speed = running.sumOf { it.bytesPerSecond }
     val line = when {
-        running.isNotEmpty() -> (if (running.size == 1) "Downloading 1 file" else "Downloading ${running.size} files") +
-            (if (speed > 0L) " • ${BrowserUtils.formatFileSize(speed)}/s" else "")
-        downloads.isEmpty() -> "No downloads"
-        downloads.size == 1 -> "1 file"
-        else -> "${downloads.size} files"
+        running.isNotEmpty() -> if (speed > 0L) "${BrowserUtils.formatFileSize(speed)}/s" else "Downloading"
+        downloads.isEmpty() -> "No downloads yet"
+        else -> viewedAgo(downloads.maxOf { it.createdAt })
     }
-    LiquidGlassSurface(
-        shape = RoundedCornerShape(22.dp),
-        elevation = 4.dp,
-        modifier = Modifier.fillMaxWidth().iosBounceClick { onOpen() }
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.accent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                SafariGlyph(SafariIcon.Download, colors.accent, size = 22.dp)
+    StartCard(
+        title = "Download Manager",
+        subtitle = line,
+        pill = if (downloads.size == 1) "1 File" else "${downloads.size} Files",
+        icon = {
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(colors.accent), contentAlignment = Alignment.Center) {
+                SafariGlyph(SafariIcon.Download, Color.White, size = 22.dp)
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Downloads", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
-                Text(line, style = SafariTypography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            SafariGlyph(SafariIcon.ChevronRight, colors.tertiaryLabel, size = 14.dp)
-        }
+        },
+        onClick = onOpen,
+        onPhoto = onPhoto,
+        modifier = modifier
+    ) { close ->
+        DropdownMenuItem(text = { Text("Hide from Start Page", color = colors.destructive) }, onClick = { close(); onHide() })
     }
 }
 
@@ -866,71 +883,97 @@ private fun RecentlyViewedGroupCard(
     onPhoto: Boolean = false
 ) {
     val colors = SafariTheme.colors
-    val text = if (onPhoto) Color.White else colors.label
-    val faded = if (onPhoto) Color(0xB3FFFFFF) else colors.secondaryLabel
-    // Holding a card lifts it and opens its menu
-    var menu by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
-    val haptic = LocalHapticFeedback.current
-    val lift by androidx.compose.animation.core.animateFloatAsState(
-        if (menu) 1.05f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 420f), label = "topicLift"
-    )
-
-    Box(modifier) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer { scaleX = lift; scaleY = lift }
-            .clip(RoundedCornerShape(22.dp))
-            .background(if (onPhoto) Color(0x80241A22) else if (colors.isDark) Color(0xE61E1E22) else Color(0xE8FFFFFF))
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    choosing = false
-                    menu = true
-                }
-            )
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        SiteMonogramAvatar(title = title, url = firstUrl.ifBlank { title }, size = 38.dp, cornerRadius = 10.dp, favicon = favicon)
-        Text(title, style = SafariTypography.headline, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SafariGlyph(SafariIcon.Clock, faded, size = 12.dp)
-            Spacer(Modifier.width(4.dp))
-            Text(subtitle, style = SafariTypography.caption, color = faded)
-        }
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(if (onPhoto) Color(0x33FFFFFF) else if (colors.isDark) Color(0xFF34343A) else Color(0xFFE9E9EE))
-                .padding(horizontal = 11.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "$tabCount ${if (tabCount == 1) "Page" else "Pages"}",
-                style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold),
-                color = text
-            )
-            Spacer(Modifier.width(4.dp))
-            SafariGlyph(SafariIcon.ChevronRight, faded, size = 11.dp)
-        }
-    }
-    IosDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+    StartCard(
+        title = title,
+        subtitle = subtitle,
+        pill = "$tabCount ${if (tabCount == 1) "Page" else "Pages"}",
+        icon = { SiteMonogramAvatar(title = title, url = firstUrl.ifBlank { title }, size = 38.dp, cornerRadius = 10.dp, favicon = favicon) },
+        onClick = onClick,
+        onPhoto = onPhoto,
+        modifier = modifier,
+        onHold = { choosing = false }
+    ) { close ->
         fun label(value: String, color: Color): @Composable () -> Unit = { Text(value, color = color) }
         if (choosing) {
             otherGroups.forEach { other ->
-                DropdownMenuItem(text = label(other.name, colors.label), onClick = { menu = false; onOpenIn(other.id) })
+                DropdownMenuItem(text = label(other.name, colors.label), onClick = { close(); onOpenIn(other.id) })
             }
         } else {
             if (otherGroups.isNotEmpty()) {
                 DropdownMenuItem(text = label("Open in Tab Group", colors.label), onClick = { choosing = true })
             }
-            DropdownMenuItem(text = label("Hide Topic", colors.destructive), onClick = { menu = false; onHide() })
+            DropdownMenuItem(text = label("Hide Topic", colors.destructive), onClick = { close(); onHide() })
         }
     }
+}
+
+/** A Start Page card: an icon, a name, a line about it and a count. Holding it lifts it and opens its menu. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StartCard(
+    title: String,
+    subtitle: String,
+    pill: String,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+    onPhoto: Boolean,
+    modifier: Modifier = Modifier,
+    onHold: () -> Unit = {},
+    menuItems: @Composable ColumnScope.(close: () -> Unit) -> Unit
+) {
+    val colors = SafariTheme.colors
+    val text = if (onPhoto) Color.White else colors.label
+    val faded = if (onPhoto) Color(0xB3FFFFFF) else colors.secondaryLabel
+    var menu by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val lift by androidx.compose.animation.core.animateFloatAsState(
+        if (menu) 1.05f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 420f), label = "startCardLift"
+    )
+
+    Box(modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { scaleX = lift; scaleY = lift }
+                .clip(RoundedCornerShape(22.dp))
+                .background(if (onPhoto) Color(0x80241A22) else if (colors.isDark) Color(0xE61E1E22) else Color(0xE8FFFFFF))
+                .combinedClickable(
+                    interactionSource = null,
+                    indication = com.ios.safari.ui.components.IosIndication.Card,
+                    onClick = onClick,
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onHold()
+                        menu = true
+                    }
+                )
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            icon()
+            Text(title, style = SafariTypography.headline, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SafariGlyph(SafariIcon.Clock, faded, size = 12.dp)
+                Spacer(Modifier.width(4.dp))
+                Text(subtitle, style = SafariTypography.caption, color = faded, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (onPhoto) Color(0x33FFFFFF) else if (colors.isDark) Color(0xFF34343A) else Color(0xFFE9E9EE))
+                    .padding(horizontal = 11.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(pill, style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold), color = text)
+                Spacer(Modifier.width(4.dp))
+                SafariGlyph(SafariIcon.ChevronRight, faded, size = 11.dp)
+            }
+        }
+        IosDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            menuItems { menu = false }
+        }
     }
 }
 

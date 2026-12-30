@@ -60,8 +60,9 @@ object BackupManager {
     fun collect(context: Context, state: PersistedSafariState): Backup {
         val pictures = HashMap<String, ByteArray>()
         val wallpaper = state.settings.startPage.wallpaperId
-        if (PhotoWallpaper.isPhoto(wallpaper)) {
-            val file = PhotoWallpaper.file(context, wallpaper)
+        val file = WebWallpapers.file(context, wallpaper)
+            ?: PhotoWallpaper.file(context, wallpaper).takeIf { PhotoWallpaper.isPhoto(wallpaper) }
+        if (file != null) {
             if (file.exists()) pictures[file.name] = file.readBytes()
         }
         WidgetWallpaper.picture(context).takeIf { it.exists() }?.let { pictures[BackupFile.WIDGET_PICTURE] = it.readBytes() }

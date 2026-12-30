@@ -920,7 +920,9 @@ fun TabGroupsSheetContent(
     val colors = SafariTheme.colors
     var creating by remember { mutableStateOf(false) }
     var draftName by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<TabGroup?>(null) }
 
+    Box(Modifier.fillMaxSize()) {
     Column(modifier = Modifier.fillMaxSize()) {
         SheetHeader(title = "Tab Groups", onTrailingClick = onDismiss)
         LazyColumn(
@@ -975,7 +977,7 @@ fun TabGroupsSheetContent(
                                             SafariIcon.Trash,
                                             colors.destructive,
                                             size = 16.dp,
-                                            modifier = Modifier.clickable { onDeleteGroup(g.id) }
+                                            modifier = Modifier.clickable { deleting = g }
                                         )
                                     }
                                 }
@@ -1031,7 +1033,19 @@ fun TabGroupsSheetContent(
             }
         }
     }
+    deleting?.let { group ->
+        com.ios.safari.ui.components.IosAlertDialog(
+            title = "Delete “${group.name}”?",
+            message = "Its tabs are closed too.",
+            confirmText = "Delete",
+            isDestructive = true,
+            onConfirm = { onDeleteGroup(group.id); deleting = null },
+            onDismiss = { deleting = null }
+        )
+    }
+    }
 }
+
 
 /**
  * SSL Security / Certificate Details Sheet

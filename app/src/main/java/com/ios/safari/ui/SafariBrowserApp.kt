@@ -1,6 +1,9 @@
 package com.ios.safari.ui
 
 import androidx.compose.ui.graphics.lerp
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.ios.safari.ui.components.topBlur
 import com.ios.safari.ui.components.dropFrom
 import com.ios.safari.ui.components.dropRows
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -222,9 +225,36 @@ fun SafariBrowserApp(
             androidx.compose.animation.core.tween(350),
             label = "pageColor"
         )
-        val darkStatusIcons = if (pageColorShown) pageColor!!.luminance() >= 0.45f else !colors.isDark
+        // A colour or picture on the Start Page decides whether it is dressed dark or light
+        val startTone = com.ios.safari.ui.components.wallpaperTone(settings.startPage.wallpaperId, colors.isDark)
+            .takeIf { activeTab.isStartPage && !controller.isPrivateMode && controller.homeSegment == 0 }
+        // A downloaded picture can be dark just where the clock is, whatever it was labelled
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val screen = com.ios.safari.ui.theme.screenConfiguration()
+        val wallpaper = settings.startPage.wallpaperId
+        val clockOnDark by androidx.compose.runtime.produceState(false, wallpaper, screen.orientation) {
+            value = withContext(Dispatchers.IO) {
+                val file = com.ios.safari.engine.WebWallpapers.file(context, wallpaper) ?: return@withContext false
+                val small = android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }
+                val image = android.graphics.BitmapFactory.decodeFile(file.path, small) ?: return@withContext false
+                val aspect = screen.screenWidthDp.toFloat() / screen.screenHeightDp.coerceAtLeast(1)
+                com.ios.safari.ui.components.darkBehindClock(image.width, image.height, aspect) { x, y -> image.getPixel(x, y) }
+            }
+        }
+        val darkStatusIcons = when {
+            pageColorShown -> pageColor!!.luminance() >= 0.45f
+            // A light-labelled picture leaves the page light, but the clock goes by the picture itself
+            activeTab.isStartPage && clockOnDark && !controller.isPrivateMode && controller.homeSegment == 0 &&
+                !controller.showTabOverview && !controller.isEditingAddress -> false
+            startTone != null && !controller.showTabOverview && !controller.isEditingAddress -> !startTone
+            else -> !colors.isDark
+        }
         LaunchedEffect(colors.isDark) { controller.webViewManager.applyColorScheme() }
-        LaunchedEffect(darkStatusIcons) {
+        // Said again when the phone turns light or dark: the activity lives through that, and the
+        // system may put the clock back to the theme's colour although ours has not changed
+        LaunchedEffect(darkStatusIcons, screen.uiMode) {
+            onStatusBarDarkIcons(darkStatusIcons)
+            kotlinx.coroutines.delay(500)
             onStatusBarDarkIcons(darkStatusIcons)
         }
 
@@ -264,6 +294,12 @@ fun SafariBrowserApp(
             controller.suggestions.addAll(results)
         }
 
+        // A page opened out of Settings goes back to Settings, not all the way out
+        var withinSettings by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+        LaunchedEffect(controller.activeSheet) {
+            if (controller.activeSheet == SafariSheet.NONE || controller.activeSheet == SafariSheet.SETTINGS) withinSettings = false
+        }
+
         // Smart Android back navigation
         val activity = androidx.compose.ui.platform.LocalView.current.context as? android.app.Activity
         BackHandler(enabled = true) {
@@ -274,7 +310,8 @@ fun SafariBrowserApp(
                     controller.jsDialog?.onCancel?.invoke()
                     controller.jsDialog = null
                 }
-                controller.activeSheet != SafariSheet.NONE -> controller.activeSheet = SafariSheet.NONE
+                controller.activeSheet != SafariSheet.NONE ->
+                    controller.activeSheet = if (withinSettings && controller.activeSheet != SafariSheet.SETTINGS) SafariSheet.SETTINGS else SafariSheet.NONE
                 controller.isEditingAddress -> controller.isEditingAddress = false
                 controller.isFindingOnPage -> controller.closeFindOnPage()
                 controller.isDistractionMode -> controller.exitDistractionControl()
@@ -287,12 +324,18 @@ fun SafariBrowserApp(
         }
 
         // Landscape is laid out as Safari on iPad, whatever the toolbar setting says
-        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+        val configuration = com.ios.safari.ui.theme.screenConfiguration()
         val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val layoutMode = if (landscape) "ipad" else settings.tabBarPosition
         // On its side the Tab Bar setting still counts: Bottom keeps the toolbar at the bottom
         val barAtBottom = landscape && settings.tabBarPosition == "bottom"
         val sideTabs = settings.tabBarPosition == "vertical" && settings.landscapeSidebarEnabled
+        // Searching in landscape opens a panel over the page, unless the Tab Bar is kept at the bottom
+        val panelSearch = layoutMode == "ipad" && !barAtBottom
+        // The iPad style upright: its sidebar comes out over the page and is put away again
+        var uprightSidebar by remember { mutableStateOf(false) }
+        val upright = layoutMode == "ipad" && !landscape
+        if (!upright) uprightSidebar = false
         val isTopLayout = layoutMode == "top" || (layoutMode == "ipad" && !barAtBottom)
         // The sidebar takes the place of the row of tabs, and everything else makes room beside it
         val sidebar = if (landscape && settings.landscapeSidebarEnabled) settings.landscapeSidebar else "hidden"
@@ -301,13 +344,20 @@ fun SafariBrowserApp(
         val beside by androidx.compose.animation.core.animateDpAsState(
             sidebarTarget, com.ios.safari.ui.components.sidebarSpring(), label = "beside"
         )
-        // The Start Page slides with the sidebar. A web page lays out again at every width, which
-        // stutters, so it takes its new width at once.
-        val sidebarWidth = if (controller.activeTab.isStartPage) beside.coerceAtLeast(0.dp) else sidebarTarget
+        // Everything slides with the sidebar
+        val sidebarWidth = beside.coerceAtLeast(0.dp)
+        // A web page lays out again at every width, which stutters. While the sidebar moves it is only
+        // slid along, kept at the wider of its two widths so that nothing blank shows beside it
+        var settledPad by remember { androidx.compose.runtime.mutableStateOf(sidebarTarget) }
+        val sidebarMoving = beside != sidebarTarget
+        val webPad = if (sidebarMoving) minOf(settledPad, sidebarTarget) else sidebarTarget
+        if (!sidebarMoving) androidx.compose.runtime.SideEffect { settledPad = sidebarTarget }
         // With Compact chosen the tabs sit in the toolbar itself, as iPad's Compact Tab Bar
         val compactBar = layoutMode == "ipad" && settings.tabBarPosition == "compact" && !sidebarShown && controller.visibleTabs.size > 1
         // With Vertical the tabs are in the sidebar, never in a row
-        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1 && !sidebarShown && !compactBar && !sideTabs
+        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1 && !compactBar && !sideTabs &&
+            // With the separate tab bar chosen, it stays when the sidebar is out, as on iPad
+            (!sidebarShown || settings.tabBarPosition == "top" || settings.tabBarPosition == "ipad")
         fun setSidebar(value: String) = controller.updateSettings { it.copy(landscapeSidebar = value) }
         // A phone on its side gives the clock's strip to the page, as iPhone does
         com.ios.safari.ui.components.HideStatusBar(landscape && configuration.smallestScreenWidthDp < 600)
@@ -315,7 +365,7 @@ fun SafariBrowserApp(
         val topBar = if (tabStrip) com.ios.safari.ui.components.PAD_BAR + com.ios.safari.ui.components.PAD_TABS
             else com.ios.safari.ui.components.PAD_BAR
         val isVerticalLayout = layoutMode == "vertical"
-        val railPad = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 206.dp else 66.dp
+        val railPad = if (com.ios.safari.ui.theme.screenConfiguration().screenWidthDp >= 600) 206.dp else 66.dp
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val startPad = if (isVerticalLayout) railPad else sidebarWidth
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -324,8 +374,10 @@ fun SafariBrowserApp(
         }
         val favoritesBar = settings.showFavoritesBar && favorites.isNotEmpty() && !activeTab.isStartPage &&
             !activeTab.isReaderMode
+        // At the bottom the Favorites Bar floats above the toolbar, over the page as the toolbar does
+        val favoritesBelow = settings.favoritesBarPosition == "bottom"
         // Room the page leaves for what is above it
-        val pageTop = (if (isTopLayout) topBar else 0.dp) + (if (favoritesBar) com.ios.safari.ui.components.FAVORITES_BAR else 0.dp)
+        val pageTop = (if (isTopLayout) topBar else 0.dp) + (if (favoritesBar && !favoritesBelow) com.ios.safari.ui.components.FAVORITES_BAR else 0.dp)
         val topChromePad = if (isTopLayout) topBar + 2.dp else 0.dp
         val bottomChromePad = when (layoutMode) {
             "bottom" -> 124.dp + navBarBottom
@@ -344,6 +396,9 @@ fun SafariBrowserApp(
         val popupOpen = controller.activeSheet != SafariSheet.NONE || controller.contextMenuTarget != null ||
             controller.jsDialog != null || com.ios.safari.ui.components.OpenMenus.count.intValue > 0
         val backdrop = com.ios.safari.ui.components.rememberBackdrop(settings.frostedPopups, popupOpen)
+        val pageCovered = popupOpen || controller.showTabOverview || controller.isEditingAddress ||
+            activeTab.isStartPage || activeTab.isReaderMode
+        androidx.compose.runtime.SideEffect { controller.webViewManager.pageCovered = pageCovered }
 
         // The start page is drawn by Compose, which is not the recorded web page, so bars blur it this way
         val chrome = com.ios.safari.ui.components.rememberBackdrop(settings.glassBlurEnabled && (activeTab.isStartPage || activeTab.isReaderMode), true)
@@ -448,7 +503,15 @@ fun SafariBrowserApp(
                             alpha = 1f - 0.6f * tabRise.value
                         }
                 ) {
-                    SafariHomeHub(
+                    StartPageTheme(startTone, settings.appearanceMode, controller.isPrivateMode, settings.liquidGlassTint) {
+SafariHomeHub(
+                                            modifier = Modifier.topBlur(
+                                                // Whatever is above the page: the bars where they are at the top, else the status bar
+                                                height = statusBarTop + pageTop + (if (pageTop == 0.dp) 12.dp else 0.dp),
+                                                tint = (if (SafariTheme.colors.isDark || controller.isPrivateMode || clockOnDark) Color(0xFF1C1C1E) else Color(0xFFF9F9FB)).copy(alpha = 0.55f),
+                                                line = SafariTheme.colors.label.copy(alpha = 0.08f),
+                                                soft = pageTop == 0.dp
+                                            ),
                                             sidebarToGo = if (isVerticalLayout) 0.dp else sidebarWidth - sidebarTarget,
                                             selectedSegment = controller.homeSegment,
                                             onSelectSegment = { controller.homeSegment = it },
@@ -465,8 +528,10 @@ fun SafariBrowserApp(
                                             trackersBlocked = controller.trackersBlockedLast7Days.size,
                                             downloads = state.downloads,
                                             onOpenDownloads = { controller.activeSheet = SafariSheet.DOWNLOADS },
+                                            onHideDownloads = { controller.updateStartPage { it.copy(showDownloads = false) } },
                                             faviconsByHost = controller.webViewManager.faviconsByHost,
-                                            topContentPadding = topChromePad,
+                                            // No segment pill on the iPad's Start Page, so Favorites starts right under the bars
+                                            topContentPadding = if (layoutMode == "ipad" && controller.homeSegment == 0) topChromePad - 44.dp else topChromePad,
                                             bottomContentPadding = bottomChromePad,
                                             statusBarTopPadding = statusBarTop,
                                             showTopSegmentPill = false,
@@ -504,11 +569,14 @@ fun SafariBrowserApp(
                                             onOpenSettings = { controller.activeSheet = SafariSheet.SETTINGS },
                                             onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS }
                                         )
+}
                 }
                 // Hoisted sibling Top 4-icon Liquid Glass pill so it gets REAL live scroll-reactive GPU blur!
-                if (!covered && !controller.isEditingAddress) {
+                // iPad keeps Bookmarks, Reading List and History in its sidebar
+                if (!covered && !controller.isEditingAddress && (layoutMode != "ipad" || controller.homeSegment != 0)) {
                     CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
-                    com.ios.safari.ui.screens.TopHomeSegmentPill(
+                    StartPageTheme(startTone, settings.appearanceMode, controller.isPrivateMode, settings.liquidGlassTint) {
+com.ios.safari.ui.screens.TopHomeSegmentPill(
                         selectedIndex = controller.homeSegment,
                         onSelect = { controller.homeSegment = it },
                         modifier = Modifier
@@ -517,6 +585,7 @@ fun SafariBrowserApp(
                             .padding(start = startPad)
                             .padding(start = 16.dp, end = 16.dp, top = topChromePad + 8.dp)
                     )
+}
                     }
                 }
             } else {
@@ -534,13 +603,15 @@ fun SafariBrowserApp(
                 val appPage = controller.webViewManager.hasBottomBar(activeTab.id)
                 val ownBar = if (appPage) smallBar else 0.dp
                 val barCompact = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage
-                val lift = if (barCompact) 0.dp else barsBottom - smallBar
-                val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - sidebarWidth.value.toInt()
+                // A site's own bottom bar is lifted over a Favorites Bar down there too
+                val lift = if (barCompact) 0.dp else barsBottom - smallBar +
+                    (if (favoritesBar && favoritesBelow) com.ios.safari.ui.components.FAVORITES_BAR else 0.dp)
+                val screenWidth = com.ios.safari.ui.theme.screenConfiguration().screenWidthDp - webPad.value.toInt()
                 LaunchedEffect(activeTab.id, lift, screenWidth, appPage) {
                     controller.webViewManager.setBarLift(activeTab.id, lift.value, screenWidth)
                 }
                 val webBottom = if (imeBottom > ownBar) imeBottom else ownBar
-                val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+                val screenHeight = com.ios.safari.ui.theme.screenConfiguration().screenHeightDp.dp
                 androidx.compose.runtime.SideEffect { controller.webViewManager.barsShare = barsBottom / screenHeight }
                 androidx.compose.runtime.key(activeTab.id, controller.webViewManager.rendererRestarts[activeTab.id] ?: 0) {
                     Box(
@@ -564,7 +635,8 @@ fun SafariBrowserApp(
                                     } ?: Modifier
                             )
                             .statusBarsPadding()
-                            .padding(start = startPad)
+                            .offset { androidx.compose.ui.unit.IntOffset(if (isVerticalLayout) 0 else (sidebarWidth - webPad).roundToPx().coerceAtLeast(0), 0) }
+                            .padding(start = if (isVerticalLayout) railPad else webPad)
                             // On its side the page stays clear of the camera cut-out; its colour fills the gap
                             .let {
                                 if (!landscape) it else it.windowInsetsPadding(
@@ -653,6 +725,8 @@ fun SafariBrowserApp(
 
             // 1b. iOS 27.3 Vertical Tabs Liquid Glass Rail
             if (isVerticalLayout && !covered && !controller.isEditingAddress) {
+                // Their text turns light or dark with the page behind them, as the toolbar's does
+                com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                 VerticalTabsRail(
                     tabs = controller.visibleTabs,
                     activeTabId = activeTab.id,
@@ -667,6 +741,7 @@ fun SafariBrowserApp(
                     },
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
+                }
             }
 
             // 2. Native iOS Reader Mode Overlay
@@ -702,7 +777,14 @@ fun SafariBrowserApp(
             }
 
             // 2b. The landscape sidebar of tabs, as Safari on iPad
-            if (landscape) {
+            if (upright && uprightSidebar) {
+                androidx.activity.compose.BackHandler { uprightSidebar = false }
+                Box(
+                    Modifier.fillMaxSize().zIndex(4f).background(Color.Black.copy(alpha = 0.35f))
+                        .clickable(interactionSource = null, indication = null) { uprightSidebar = false }
+                )
+            }
+            if (landscape || upright) {
                 fun saved(segment: Int) {
                     controller.bookmarksInitialSegment = segment
                     controller.activeSheet = SafariSheet.BOOKMARKS
@@ -710,17 +792,18 @@ fun SafariBrowserApp(
                 // Its glass sits on the sidebar, not the page: sampling the page turns it white on a white one
                 CompositionLocalProvider(com.ios.safari.ui.components.LocalGlassSource provides null) {
                     com.ios.safari.ui.components.LandscapeSidebar(
-                        state = sidebar,
-                        visible = !covered && !controller.isEditingAddress,
+                        resizable = !upright,
+                        state = if (landscape) sidebar else if (uprightSidebar) "open" else "hidden",
+                        visible = !covered && (!controller.isEditingAddress || panelSearch),
                         groupName = controller.activeGroupName,
                         tabs = controller.visibleTabs,
                         activeId = activeTab.id,
                         faviconsByTab = controller.webViewManager.faviconsByTab,
                         faviconsByHost = controller.webViewManager.faviconsByHost,
-                        onSelect = { controller.selectTab(it) },
+                        onSelect = { controller.selectTab(it); uprightSidebar = false },
                         onClose = { controller.closeTab(it) },
-                        onHide = { setSidebar("hidden") },
-                        onResize = { setSidebar(if (sidebar == "open") "narrow" else "open") },
+                        onHide = { if (upright) uprightSidebar = false else setSidebar("hidden") },
+                        onResize = { if (upright) uprightSidebar = false else setSidebar(if (sidebar == "open") "narrow" else "open") },
                         onGroupName = { controller.activeSheet = SafariSheet.TAB_GROUPS },
                         onBookmarks = {
                             controller.bookmarksInitialSegment = 0
@@ -743,7 +826,7 @@ fun SafariBrowserApp(
                         page = controller.activeTab
                             .takeIf { settings.websiteTinting && !it.isStartPage && !controller.isPrivateMode }
                             ?.let { BrowserUtils.parseHexColor(it.themeColorHex) },
-                        modifier = Modifier.align(Alignment.CenterStart)
+                        modifier = Modifier.align(Alignment.CenterStart).then(if (upright) Modifier.zIndex(5f) else Modifier)
                     )
                 }
 
@@ -769,16 +852,17 @@ fun SafariBrowserApp(
             Box(Modifier.align(Alignment.TopCenter).padding(start = startPad).fillMaxWidth().height(statusBarTop).background(barColor))
 
             // 4. Floating Safari iOS 27.3 Liquid Glass Address Chrome
-            com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
+            StartPageTheme(startTone, settings.appearanceMode, controller.isPrivateMode, settings.liquidGlassTint) {
+com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
             CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
-            if (!controller.isEditingAddress && !covered) {
+            if ((!controller.isEditingAddress || panelSearch) && !covered) {
                 val barShrunk = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage
                 val chromeBar = @Composable {
                     SafariAddressChrome(
                         tab = controller.asShown(activeTab),
                         tabCount = controller.visibleTabs.size,
                         // Scrolled down on its side, the bar shrinks to the small address pill, as upright
-                        layoutMode = if (landscape && barShrunk) (if (barAtBottom) "bottom" else "top") else layoutMode,
+                        layoutMode = if (layoutMode == "ipad" && barShrunk) (if (barAtBottom) "bottom" else "top") else layoutMode,
                         barAtBottom = barAtBottom,
                         widthTaken = sidebarWidth,
                         progress = liveState?.progress ?: 0f,
@@ -859,6 +943,8 @@ fun SafariBrowserApp(
                         activeGroupId = state.activeGroupId,
                         onSelectGroup = { controller.selectTabGroup(it) },
                         sidebarShown = sidebarShown,
+                        padGroup = controller.activeGroupName.takeIf { it != "Tabs" && !controller.isPrivateMode }
+                            ?.let { name -> name to { controller.activeSheet = SafariSheet.TAB_GROUPS } },
                         compactTabs = if (compactBar) com.ios.safari.ui.components.CompactTabs(
                             controller.visibleTabs,
                             controller.webViewManager.faviconsByTab,
@@ -866,7 +952,8 @@ fun SafariBrowserApp(
                             onSelect = { controller.selectTab(it) },
                             onClose = { controller.closeTab(it) }
                         ) else null,
-                        onSidebar = if (settings.landscapeSidebarEnabled) ({ setSidebar("open") }) else null,
+                        onSidebar = if (upright) ({ uprightSidebar = true })
+                            else if (settings.landscapeSidebarEnabled) ({ setSidebar("open") }) else null,
                         onTabDrag = { dragTabs(it) },
                         onTabDragEnd = { releaseTabs(it) },
                         onSwipeUpOverview = {
@@ -993,19 +1080,38 @@ fun SafariBrowserApp(
             }
             }
             }
+}
 
             if (favoritesBar && !controller.isEditingAddress && !covered) {
+                // Follows the toolbar up when it shrinks on scroll, leaving no gap
+                val under by androidx.compose.animation.core.animateDpAsState(
+                    if (!isTopLayout) 0.dp else if (controller.isBarCompacted) 34.dp else topBar, label = "favoritesTop"
+                )
+                // Down there it rides on the toolbar, and drops with it when it shrinks
+                val navBelow = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val smallBelow = com.ios.safari.ui.components.compactBarInset(if (barAtBottom) "bottom" else layoutMode, navBelow)
+                val over by androidx.compose.animation.core.animateDpAsState(
+                    if (controller.isBarCompacted) smallBelow
+                    else if (barAtBottom) topBar + navBelow
+                    else com.ios.safari.ui.components.webBottomInset(layoutMode, navBelow),
+                    label = "favoritesBottom"
+                )
+                // Their text turns light or dark with the page behind them, as the toolbar's does
+                com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                 com.ios.safari.ui.components.FavoritesBar(
                     favorites = favorites,
                     style = settings.favoritesBarStyle,
                     faviconsByHost = controller.webViewManager.faviconsByHost,
                     onOpen = { controller.openUrlInActiveTab(it) },
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(start = startPad)
-                        .padding(start = 8.dp, end = 8.dp, top = (if (isTopLayout) topBar else 0.dp) + 2.dp)
+                        .then(
+                            if (favoritesBelow) Modifier.align(Alignment.BottomCenter).padding(start = startPad)
+                                .padding(start = 8.dp, end = 8.dp, bottom = over + 4.dp)
+                            else Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(start = startPad)
+                                .padding(start = 8.dp, end = 8.dp, top = under + 2.dp)
+                        )
                 )
+                }
             }
             controller.hoveredLink?.takeIf { !activeTab.isStartPage && !controller.isEditingAddress && !controller.showTabOverview }?.let {
                 com.ios.safari.ui.components.LinkHoverPill(
@@ -1095,6 +1201,7 @@ fun SafariBrowserApp(
                         controller.startFindOnPage()
                         controller.updateFindQuery(it)
                     },
+                    fieldOnTop = panelSearch,
                     onDismiss = { controller.isEditingAddress = false }
                 )
             }
@@ -1137,6 +1244,7 @@ fun SafariBrowserApp(
                     onCloseTab = { controller.closeTab(it) },
                     // Already grown into place by the overview, so the page does not rise a second time
                     onNewTab = { knownTabs.add(controller.openNewTab().id) },
+                    onAddTab = { controller.openNewTab(keepOverview = true).id.also { knownTabs.add(it) } },
                     onDone = { controller.showTabOverview = false },
                     onSelectPrivate = { controller.switchToPrivateMode(true) },
                     onSelectGroup = { controller.selectTabGroup(it) },
@@ -1318,7 +1426,8 @@ fun SafariBrowserApp(
                 onDismiss = { controller.activeSheet = SafariSheet.NONE },
                 heightFraction = when (sheet) {
                     SafariSheet.READER_OPTIONS, SafariSheet.CLEAR_HISTORY, SafariSheet.SSL_INFO -> 0.68f
-                    SafariSheet.TAB_GROUPS, SafariSheet.QR_CODE -> 0.64f
+                    // On its side there is not the height to spare
+                    SafariSheet.TAB_GROUPS, SafariSheet.QR_CODE -> if (landscape) 0.93f else 0.64f
                     else -> 0.93f
                 },
                 dragStripOverContent = sheet == SafariSheet.SETTINGS || sheet == SafariSheet.CUSTOMIZE_MENU ||
@@ -1419,13 +1528,13 @@ fun SafariBrowserApp(
                         onRemoveAllowlistedDomain = { controller.removeAllowlistedDomain(it) },
                         onAddCustomBlockedDomain = { controller.addCustomBlockedDomain(it) },
                         onRemoveCustomBlockedDomain = { controller.removeCustomBlockedDomain(it) },
-                        onOpenCustomizeStart = { customizeFromSettings = true; controller.activeSheet = SafariSheet.CUSTOMIZE_START },
-                        onOpenPasswords = { controller.openPasswords() },
+                        onOpenCustomizeStart = { withinSettings = true; customizeFromSettings = true; controller.activeSheet = SafariSheet.CUSTOMIZE_START },
+                        onOpenPasswords = { withinSettings = true; controller.openPasswords() },
                         onOpenLink = { url -> controller.activeSheet = SafariSheet.NONE; controller.openNewTab(url, controller.isPrivateMode, true) },
-                        onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
-                        onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
-                        onOpenExtensions = { controller.activeSheet = SafariSheet.EXTENSIONS },
-                        onOpenDownloads = { controller.activeSheet = SafariSheet.DOWNLOADS },
+                        onOpenClearHistory = { withinSettings = true; controller.activeSheet = SafariSheet.CLEAR_HISTORY },
+                        onOpenPrivacyReport = { withinSettings = true; controller.activeSheet = SafariSheet.PRIVACY_REPORT },
+                        onOpenExtensions = { withinSettings = true; controller.activeSheet = SafariSheet.EXTENSIONS },
+                        onOpenDownloads = { withinSettings = true; controller.activeSheet = SafariSheet.DOWNLOADS },
                         controller = controller,
                         backupGroup = { com.ios.safari.ui.sheets.BackupSettingsGroup(controller, onAddToHomeScreen) },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }
@@ -1540,7 +1649,7 @@ fun SafariBrowserApp(
             var shownTarget by remember { mutableStateOf<ContextMenuTarget?>(null) }
             val openTarget = controller.contextMenuTarget
             if (openTarget != null) shownTarget = openTarget
-            val contextDrop = com.ios.safari.ui.components.rememberDrop(openTarget != null)
+            val contextDrop = com.ios.safari.ui.components.rememberDrop(openTarget != null, quickClose = true)
             val contextGone by remember { androidx.compose.runtime.derivedStateOf { contextDrop.value <= 0.004f } }
             val ctxTarget = openTarget ?: shownTarget?.takeUnless { contextGone }
             if (ctxTarget != null) {
@@ -1799,3 +1908,18 @@ private fun SafariContextMenuOverlay(
 /** The colour an iPad's bar is made of before the page shows through it. */
 private fun padGlass(dark: Boolean) =
     if (dark) androidx.compose.ui.graphics.Color(0xFF202022) else androidx.compose.ui.graphics.Color(0xFFF7F7F9)
+
+/** The appearance for what sits on the Start Page's background. */
+@Composable
+private fun StartPageTheme(tone: Boolean?, appearance: String, isPrivate: Boolean, glassTint: Float, content: @Composable () -> Unit) {
+    com.ios.safari.ui.theme.ProvideSafariTheme(
+        appearanceMode = when (tone) {
+            true -> "dark"
+            false -> "light"
+            null -> appearance
+        },
+        isPrivate = isPrivate,
+        liquidGlassTint = glassTint,
+        content = content
+    )
+}

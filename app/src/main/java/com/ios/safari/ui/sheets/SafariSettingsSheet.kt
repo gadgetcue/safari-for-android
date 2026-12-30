@@ -81,6 +81,7 @@ import com.ios.safari.ui.components.iosBounceClick
 import com.ios.safari.ui.icons.SafariCompassLogo
 import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
+import com.ios.safari.ui.theme.DisplaySize
 import com.ios.safari.ui.theme.SafariTheme
 import com.ios.safari.ui.theme.SafariTypography
 
@@ -333,6 +334,13 @@ fun SafariSettingsSheetContent(
                     )
                     IosDivider()
                     IosRow(
+                        title = "Favorites Bar Position",
+                        subtitle = if (settings.favoritesBarPosition == "bottom") "Bottom" else "Top",
+                        showChevron = true,
+                        onClick = { page = "barplace" }
+                    )
+                    IosDivider()
+                    IosRow(
                         title = "Show Links on Hover",
                         subtitle = "With a mouse or trackpad",
                         trailing = { IosToggleSwitch(settings.showLinksOnHover, { v -> onUpdateSettings { it.copy(showLinksOnHover = v) } }) }
@@ -423,6 +431,13 @@ fun SafariSettingsSheetContent(
                             mode = "top",
                             selected = settings.tabBarPosition == "top",
                             onClick = { onUpdateSettings { it.withTabBar("top") } },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TabLayoutOption(
+                            label = "iPad",
+                            mode = "ipad",
+                            selected = settings.tabBarPosition == "ipad",
+                            onClick = { onUpdateSettings { it.withTabBar("ipad") } },
                             modifier = Modifier.weight(1f)
                         )
                         TabLayoutOption(
@@ -555,7 +570,7 @@ fun SafariSettingsSheetContent(
                     IosDivider()
                     IosRow(
                         title = "Fix Sign-In and Captchas",
-                        subtitle = "Act as Chrome, allow cookies",
+                        subtitle = "Allow cross-site cookies",
                         trailing = { IosToggleSwitch(settings.fixSignIn, { v -> onUpdateSettings { it.copy(fixSignIn = v) } }) }
                     )
                     IosDivider()
@@ -636,6 +651,8 @@ fun SafariSettingsSheetContent(
                             onSelected = { idx -> onUpdateSettings { it.copy(appearanceMode = modes[idx]) } }
                         )
                     }
+                    IosDivider()
+                    DisplaySizeRow(settings.displaySize) { size -> onUpdateSettings { it.copy(displaySize = size) } }
                     IosDivider()
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                         Row(
@@ -837,6 +854,37 @@ fun SafariSettingsSheetContent(
     }
 }
 
+/** Resizes the whole app, so only once the slider is let go. */
+@Composable
+private fun DisplaySizeRow(current: Int, onChange: (Int) -> Unit) {
+    val colors = SafariTheme.colors
+    var chosen by remember(current) { mutableStateOf(DisplaySize.clean(current)) }
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Display Size", style = SafariTypography.body, color = colors.label)
+            Text(
+                if (chosen == DisplaySize.DEFAULT) "Default" else "$chosen%",
+                style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accent
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Smaller", style = SafariTypography.caption, color = colors.secondaryLabel)
+            IosGlassSlider(
+                value = DisplaySize.toSlider(chosen),
+                onValueChange = { chosen = DisplaySize.fromSlider(it) },
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                onValueChangeFinished = { if (chosen != current) onChange(chosen) }
+            )
+            Text("Larger", style = SafariTypography.caption, color = colors.secondaryLabel)
+        }
+    }
+}
+
 private val SIDEBAR = 270.dp
 
 /** The sections of Settings, in the order of the list. */
@@ -917,7 +965,7 @@ private fun TabLayoutOption(
     ) {
         Box(
             modifier = Modifier
-                .width(64.dp)
+                .fillMaxWidth()
                 .height(104.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(colors.pillBackground)
@@ -939,6 +987,19 @@ private fun TabLayoutOption(
                         Box(Modifier.size(11.dp).clip(CircleShape).background(activeTint))
                         Box(Modifier.weight(1f).height(11.dp).clip(CircleShape).background(activeTint))
                         Box(Modifier.size(11.dp).clip(CircleShape).background(activeTint))
+                    }
+                }
+                // The address on top with the open tabs in a row under it
+                "ipad" -> {
+                    Column(
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Box(Modifier.fillMaxWidth().height(11.dp).clip(CircleShape).background(activeTint))
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.65f)))
+                            Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.35f)))
+                        }
                     }
                 }
                 "bottom" -> {

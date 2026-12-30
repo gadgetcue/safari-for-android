@@ -141,6 +141,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.animation.animateBounds
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -223,11 +226,13 @@ fun TabOverviewScreen(
     window: com.ios.safari.ui.components.TabWindow? = null,
     /** Puts a tab in the window behind the overview, before it grows out of its card. */
     onShowTab: (String) -> Unit = {},
+    /** Adds a tab with the overview still up and says which, so the window can grow from its card. */
+    onAddTab: () -> String? = { null },
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val configuration = com.ios.safari.ui.theme.screenConfiguration()
     // A phone or tablet on its side has one bar on top and wide cards, as Safari does
     val wide = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val phone = configuration.smallestScreenWidthDp < 600
@@ -290,8 +295,27 @@ fun TabOverviewScreen(
     fun isStart(id: String?) = allTabs.firstOrNull { it.id == id }?.isStartPage == true
     fun canZoom(id: String) = window != null || thumbnails[id] != null || isStart(id)
 
-    // A new tab grows out of the + button
+    val latestActive by rememberUpdatedState(activeTabId)
+
+    // Waits for a new card to take its place in the grid, then opens it
+    suspend fun openWhenPlaced(tabId: String) {
+        val placed = withTimeoutOrNull(400) { snapshotFlow { cardBounds[tabId] }.filterNotNull().first() }
+        if (placed == null) { onDone(); return }
+        // The other cards make room first
+        delay(240)
+        zoom.snapTo(0f)
+        fly(tabId)
+        window?.settled = false
+        zoom.animateTo(1f, zoomSpring)
+        onDone()
+    }
+
+    // A new tab grows out of the + button, or on a wide screen out of its own card
     fun newTab() {
+        if (window != null) {
+            val id = onAddTab()
+            if (id != null) { scope.launch { openWhenPlaced(id) }; return }
+        }
         if (plusBounds == null) { onNewTab(); return }
         scope.launch {
             zoom.snapTo(0f)
@@ -426,7 +450,8 @@ fun TabOverviewScreen(
                             val at = shown.indexOfFirst { it.id == activeTabId }
                             val title = if (pageGroup != null && !pageGroup.isBuiltIn) 1 else 0
                             // Keep a row above the current one, as Safari does
-                            val across = if (!wide) 2 else if (configuration.screenWidthDp >= 800) 4 else 3
+                            val most = if (!wide) 2 else if (configuration.screenWidthDp >= 800) 4 else 3
+                            val across = if (wide) shown.size.coerceIn(1, most) else most
                             if (at < across * 2) 0 else title + (at / across - 1) * across
                         }
                     )
@@ -447,8 +472,24 @@ fun TabOverviewScreen(
                             if (step != 0f) gridState.scrollBy(step * density)
                         }
                     }
-                    val columns = if (!wide) 2 else if (configuration.screenWidthDp >= 800) 4 else 3
+                    val most = if (!wide) 2 else if (configuration.screenWidthDp >= 800) 4 else 3
+                    // On iPad one tab is shown large, two share the width, and from four they stay one size
+                    val columns = if (wide && !autoTopics) shown.size.coerceIn(1, most) else most
+                    val single = if (!wide) 0.dp else minOf(
+                        configuration.screenWidthDp.dp * 0.66f,
+                        // What the grid really has, less its padding and the name under the card
+                        ((if (gridBounds.height > 0f) (gridBounds.height / density).dp else configuration.screenHeightDp.dp - 24.dp) -
+                            statusBarTop - navBarBottom - 72.dp - 16.dp - 44.dp) * 1.6f
+                    )
+                    // A new card may be below the fold
+                    var count by remember { mutableIntStateOf(shown.size) }
+                    LaunchedEffect(shown.size) {
+                        if (shown.size > count && shown.size > columns) gridState.animateScrollToItem(Int.MAX_VALUE / 2)
+                        count = shown.size
+                    }
                     val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 14.dp else 12.dp
+                    LookaheadScope {
+                    val reflow = this
                     LazyVerticalGrid(
                         state = gridState,
                         columns = GridCells.Fixed(columns),
@@ -479,7 +520,7 @@ fun TabOverviewScreen(
                         // A tab on its own is shown large and centred, as Safari does
                         val alone = sections.sumOf { it.second.size } == 1
                         items(list, key = { it.id }, span = { GridItemSpan(if (alone) maxLineSpan else 1) }) { tab ->
-                            val shape = if (!wide) 0.75f else 1.5f
+                            val shape = if (!wide) 0.75f else 1.6f
                             val host = BrowserUtils.extractHost(tab.url)
                             // Cards slide into the gap a closed tab leaves
                             val dragged = drag.id == tab.id
@@ -487,10 +528,21 @@ fun TabOverviewScreen(
                             val slot = remember(tab.id) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                             val canDrag = !selecting && q.isEmpty() && list.size > 1
                             Box(Modifier.animateItem(
+                                // On a wide screen a new card waits for the others to make room
+                                fadeInSpec = if (wide) tween(140, delayMillis = 220) else spring(stiffness = 400f),
                                 fadeOutSpec = tween(110),
-                                placementSpec = if (dragged) null else spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold)
+                                // On a wide screen the cards change size too, which animateBounds does
+                                placementSpec = if (dragged || wide) null else spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold)
                             ).zIndex(if (dragged) 1f else 0f).then(
-                                if (!alone) Modifier else if (wide) Modifier.wrapContentWidth().width(290.dp) else Modifier.padding(horizontal = 64.dp)
+                                if (!alone) Modifier else if (wide) Modifier.wrapContentWidth().width(single) else Modifier.padding(horizontal = 64.dp)
+                            ).then(
+                                if (!wide || dragged) Modifier else Modifier.animateBounds(
+                                    reflow,
+                                    boundsTransform = { _, _ -> spring(dampingRatio = 1f, stiffness = 400f) },
+                                    // The grid moves its cards as one frame of reference, so without this
+                                    // only their size would glide; while scrolling they must not lag
+                                    animateMotionFrameOfReference = !gridState.isScrollInProgress
+                                )
                             ).onGloballyPositioned { slot[0] = it; drag.slots[tab.id] = it.boundsInRoot() }
                                 .then(
                                     if (selecting) Modifier else Modifier.holdToDrag(
@@ -543,7 +595,16 @@ fun TabOverviewScreen(
                                     dragged = dragged,
                                     onHeld = { held -> if (held) holding = tab.id else if (holding == tab.id) holding = null },
                                     onBounds = { cardBounds[tab.id] = it },
-                                    onClose = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onCloseTab(tab.id) },
+                                    onClose = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val last = window != null && !selecting && q.isEmpty() && pageTabs.size == 1
+                                        onCloseTab(tab.id)
+                                        // Nothing left to look at, so on to the new Start Page, as on iPad
+                                        if (last) scope.launch {
+                                            withTimeoutOrNull(300) { snapshotFlow { latestActive }.first { it != tab.id } }
+                                            if (latestActive != tab.id) openWhenPlaced(latestActive)
+                                        }
+                                    },
                                     onTogglePin = { onTogglePin(tab.id) },
                                     onDuplicate = { onDuplicateTab(tab.id) },
                                     groups = if (tab.isPrivate) emptyList() else tabGroups,
@@ -579,6 +640,7 @@ fun TabOverviewScreen(
                             }
                         }
                         }
+                    }
                     }
                     }
                 }
@@ -647,7 +709,8 @@ fun TabOverviewScreen(
             val groupLabels = listOf("Private") + tabGroups.map { grp ->
                 if (grp.isBuiltIn) {
                     val count = allTabs.count { !it.isPrivate && it.groupId == grp.id }
-                    "$count ${if (count == 1) "Tab" else "Tabs"}"
+                    val only = allTabs.singleOrNull { !it.isPrivate && it.groupId == grp.id }
+                    if (only?.isStartPage == true) "Start Page" else "$count ${if (count == 1) "Tab" else "Tabs"}"
                 } else grp.name
             }
             val searchButton: @Composable () -> Unit = {
@@ -739,7 +802,8 @@ fun TabOverviewScreen(
                                         }
                                     )
                             ) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                // The glass alone lets a light page wash the blue out
+                                Box(Modifier.fillMaxSize().background(Color(0xFF0A84FF).copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
                                     SafariGlyph(SafariIcon.Check, Color.White, size = 22.dp, strokeWidth = 2.4f)
                                 }
                             }
@@ -1078,10 +1142,29 @@ private fun MiniStartPage(
     recents: List<HistoryItem>,
     favicons: Map<String, Bitmap>
 ) {
+    val tone = com.ios.safari.ui.components.wallpaperTone(wallpaperId, SafariTheme.colors.isDark).takeUnless { isPrivate }
+    if (tone == null) {
+        MiniStartPageContent(wallpaperId, isPrivate, title, favorites, recents, favicons)
+    } else {
+        com.ios.safari.ui.theme.ProvideSafariTheme(appearanceMode = if (tone) "dark" else "light", isPrivate = false) {
+            MiniStartPageContent(wallpaperId, isPrivate, title, favorites, recents, favicons)
+        }
+    }
+}
+
+@Composable
+private fun MiniStartPageContent(
+    wallpaperId: String,
+    isPrivate: Boolean,
+    title: String,
+    favorites: List<BookmarkItem>,
+    recents: List<HistoryItem>,
+    favicons: Map<String, Bitmap>
+) {
     val colors = SafariTheme.colors
-    val ink = if (isPrivate || wallpaperId == "obsidian") Color.White else colors.label
+    val ink = if (isPrivate) Color.White else colors.label
     // Same sizes and places as the real Start Page, so a growing tab turns into it without a jump
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val configuration = com.ios.safari.ui.theme.screenConfiguration()
     val screenDp = configuration.screenWidthDp.dp
     val wide = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 24.dp else 16.dp
@@ -1133,7 +1216,10 @@ private fun MiniStartPage(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     recents.forEach { item ->
                         Column(
-                            Modifier.weight(1f).height(140.dp).clip(RoundedCornerShape(20.dp)).background(colors.cardBackground).padding(14.dp),
+                            Modifier.weight(1f).height(140.dp).clip(RoundedCornerShape(20.dp))
+                                // The same fill as the real card, so it matches over a coloured page
+                                .background(if (ink == Color.White) Color(0x80241A22) else if (colors.isDark) Color(0xE61E1E22) else Color(0xE8FFFFFF))
+                                .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             SiteMonogramAvatar(title = item.title, url = item.url, size = 30.dp, cornerRadius = 8.dp, favicon = favicons[BrowserUtils.extractHost(item.url)])
@@ -1415,13 +1501,23 @@ private fun TabOverviewCard(
     LaunchedEffect(menuAsked) { if (menuAsked > 0) { moving = false; showMenu = true } }
     LaunchedEffect(dragged) { if (dragged) showMenu = false }
     val animX by animateFloatAsState(dragX, SafariMotion.snappySpring, label = "tabCardDrag")
-    val cardAlpha = (1f - (abs(animX) / 480f)).coerceIn(0.2f, 1f)
+    val wide = cardShape > 1f
+    val cardAlpha = if (wide) 1f else (1f - (abs(animX) / 480f)).coerceIn(0.2f, 1f)
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val swell by animateFloatAsState(if (wide && pressed) 1.03f else 1f, spring(dampingRatio = 1f, stiffness = 600f), label = "tabCardPress")
+    val flight = rememberCoroutineScope()
+    val gone = with(LocalDensity.current) { com.ios.safari.ui.theme.screenConfiguration().screenWidthDp.dp.toPx() }
 
     Box(
         modifier = Modifier
             .offset { IntOffset(animX.roundToInt(), 0) }
             .alpha(cardAlpha)
-            .graphicsLayer { rotationZ = (animX / 55f).coerceIn(-6f, 6f) }
+            .graphicsLayer {
+                rotationZ = if (wide) 0f else (animX / 55f).coerceIn(-6f, 6f)
+                scaleX = swell
+                scaleY = swell
+            }
             .pointerInput(tab.id) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -1433,7 +1529,10 @@ private fun TabOverviewCard(
                             dragX = (dragX + change.positionChange().x).coerceAtMost(0f)
                             change.consume()
                         }
-                        if (finished && dragX < -150f) onClose() else dragX = 0f
+                        if (!finished || dragX >= -150f) dragX = 0f
+                        else if (!wide) onClose()
+                        // Off the side of the screen first, then the others close up
+                        else { dragX = -gone; flight.launch { delay(90); onClose() } }
                     }
                 }
             }
@@ -1442,7 +1541,7 @@ private fun TabOverviewCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = press,
                     // No grey wash while the finger is down: Safari's cards only lift and light up
                     indication = com.ios.safari.ui.components.IosIndication.Glow,
                     onClick = onSelect

@@ -214,12 +214,14 @@ data class SafariSettings(
     val blockCookieBanners: Boolean = false,
     val preventCrossSiteTracking: Boolean = true,
     val blockAllCookies: Boolean = false,
-    // Say what the engine really is and accept third-party cookies, for sites that fail sign-in or captchas
+    // Accept third-party cookies, for sites that fail sign-in or captchas
     val fixSignIn: Boolean = false,
     val requireBiometricForPrivate: Boolean = false,
     val closeTabsPolicy: String = "manual", // "manual", "day", "week", "month"
     val defaultDesktopMode: Boolean = false,
     val defaultZoomPercent: Int = 100,
+    /** The size of the whole app, pages included, against what the phone would draw. */
+    val displaySize: Int = 100,
     val readerTheme: String = "white", // "white", "sepia", "gray", "dark"
     val readerFont: String = "serif", // "serif", "sans", "charter", "mono"
     val readerFontSizeSp: Int = 18,
@@ -236,6 +238,7 @@ data class SafariSettings(
     val startFavoritesFolder: String = BookmarkItem.FAVORITES_FOLDER_ID,
     val showFavoritesBar: Boolean = false,
     val favoritesBarStyle: String = "both", // "both", "icons", "text"
+    val favoritesBarPosition: String = "top", // "top", "bottom"
     val showLinksOnHover: Boolean = true,
     /** A folder the person picked for downloads; blank is the phone's Downloads. */
     val downloadFolder: String = "",

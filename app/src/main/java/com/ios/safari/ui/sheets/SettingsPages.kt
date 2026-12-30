@@ -74,6 +74,7 @@ internal fun settingsPageTitle(page: String): String = when (page.substringBefor
     "quicksearch" -> "Quick Website Search"
     "favorites" -> "Start Page Favorites"
     "barstyle" -> "Favorites Bar"
+    "barplace" -> "Favorites Bar Position"
     "downloads" -> "Downloads"
     "hideip" -> "Hide IP Address"
     "newprofile" -> "New Profile"
@@ -169,6 +170,16 @@ internal fun LazyListScope.settingsPage(
                     if (i > 0) IosDivider()
                     CheckRow(label, controller.settings.favoritesBarStyle == id) {
                         controller.updateSettings { it.copy(favoritesBarStyle = id) }
+                    }
+                }
+            }
+        }
+        "barplace" -> item {
+            IosInsetGroup {
+                listOf("top" to "Top", "bottom" to "Bottom").forEachIndexed { i, (id, label) ->
+                    if (i > 0) IosDivider()
+                    CheckRow(label, controller.settings.favoritesBarPosition == id) {
+                        controller.updateSettings { it.copy(favoritesBarPosition = id) }
                     }
                 }
             }

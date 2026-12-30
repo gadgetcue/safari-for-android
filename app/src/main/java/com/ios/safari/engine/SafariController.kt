@@ -78,6 +78,9 @@ class SafariController(
 
     private companion object {
         const val RECORD_DELAY_MS = 600L
+
+        // The state handed from an activity being rebuilt to the next. Private tabs are only in memory
+        private var carried: PersistedSafariState? = null
     }
 
     private val store = SafariStore(context)
@@ -88,7 +91,7 @@ class SafariController(
     private val downloadPoll = Runnable { pollDownloads() }
     private val downloadListener: () -> Unit = { syncDownloads() }
 
-    var persistedState by mutableStateOf(store.load())
+    var persistedState by mutableStateOf(carried?.also { carried = null } ?: store.load())
         private set
 
     // UI Transient state
@@ -205,6 +208,11 @@ class SafariController(
             val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
             return persistedState.privacyRecords.filter { it.timestamp >= cutoff }
         }
+
+    /** Keeps everything, private tabs too, for the controller of the activity about to replace this one. */
+    fun carryOver() {
+        carried = persistedState
+    }
 
     private fun updateState(save: Boolean = true, transform: (PersistedSafariState) -> PersistedSafariState) {
         val wasPrivate = persistedState.isPrivateMode
@@ -329,7 +337,9 @@ class SafariController(
         selectImmediately: Boolean = true,
         groupId: String = if (isPrivate) TabItem.PRIVATE_GROUP_ID else persistedState.activeGroupId,
         // For what only the Start Page can show, whatever new tabs normally open
-        startPage: Boolean = false
+        startPage: Boolean = false,
+        // The tab overview adds the card first and grows the window out of it
+        keepOverview: Boolean = false
     ): TabItem {
         val resolvedUrl = when {
             startPage -> ""
@@ -356,7 +366,7 @@ class SafariController(
             )
         }
         if (selectImmediately) {
-            showTabOverview = false
+            if (!keepOverview) showTabOverview = false
             isBarCompacted = false
             scrollCompactProgress = 0f
             currentSiteThemeColor = null
@@ -1435,7 +1445,7 @@ class SafariController(
             url = item.url,
             fileName = item.fileName,
             mimeType = item.mimeType,
-            userAgent = SafariWebViewManager.MOBILE_USER_AGENT,
+            userAgent = BrowserIdentity.userAgent(context),
             contentLength = item.sizeBytes,
             isPrivate = isPrivateMode
         )

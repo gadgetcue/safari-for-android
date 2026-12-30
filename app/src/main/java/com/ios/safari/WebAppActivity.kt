@@ -88,6 +88,11 @@ class WebAppActivity : ComponentActivity() {
         toast = { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
     )
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(newBase)
+        com.ios.safari.ui.theme.DisplaySize.apply(this, newBase)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -157,11 +162,7 @@ class WebAppActivity : ComponentActivity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(
             web, (!settings.preventCrossSiteTracking || settings.fixSignIn) && !settings.blockAllCookies
         )
-        if (settings.fixSignIn || BrowserUtils.isGoogleHost(start.host.orEmpty()) ||
-            SitePermissions.isStreamingSite(start.host.orEmpty())
-        ) {
-            web.settings.userAgentString = web.settings.userAgentString.replace("; wv", "").replace(Regex(" Version/\\d+\\.\\d+"), "")
-        }
+        com.ios.safari.engine.BrowserIdentity.apply(this, web.settings, false)
         applyDarkening()
         paintBars(frame, null)
         web.webViewClient = object : WebViewClient() {

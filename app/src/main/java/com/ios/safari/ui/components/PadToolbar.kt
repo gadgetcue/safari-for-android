@@ -1,5 +1,6 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -54,7 +55,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
@@ -126,10 +126,12 @@ fun PadToolbar(
     onSidebar: (() -> Unit)? = null,
     compact: CompactTabs? = null,
     atBottom: Boolean = false,
+    /** The open tab group's name and what tapping it does, or null outside a group. */
+    group: Pair<String, () -> Unit>? = null,
     modifier: Modifier = Modifier
 ) {
     var showTabsMenu by remember { mutableStateOf(false) }
-    val phone = LocalConfiguration.current.smallestScreenWidthDp < 600
+    val phone = com.ios.safari.ui.theme.screenConfiguration().smallestScreenWidthDp < 600
     val side = landscapeSideInset()
     BoxWithConstraints(
         modifier
@@ -138,6 +140,13 @@ fun PadToolbar(
             .height(PAD_BAR)
             .padding(start = (if (sidebarShown) 0.dp else side) + 12.dp, end = side + 12.dp, top = 10.dp, bottom = 6.dp)
     ) {
+        // As on iPad, bookmarks live in the sidebar in the compact bar, and on a phone held upright
+        val bookmarksButton = onSidebar == null
+        // As on iPad the group is named beside the sidebar button, where there is room for it
+        val named = group.takeIf { !sidebarShown && this@BoxWithConstraints.maxWidth >= 600.dp }
+        // A phone upright has no room for Share beside the address; it stays in the page menu
+        val shareButton = this@BoxWithConstraints.maxWidth >= 500.dp
+        val trailingWidth = if (shareButton) 144.dp else 96.dp
         val leading: @Composable () -> Unit = {
             Row(
                 Modifier.align(Alignment.CenterStart),
@@ -148,7 +157,19 @@ fun PadToolbar(
                         PadButton(SafariIcon.VerticalTabs, onClick = onSidebar)
                     }
                 }
-                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
+                if (named != null) LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
+                    Box(
+                        Modifier.height(44.dp).clip(CircleShape).iosBounceClick { named.second() }.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            named.first, modifier = Modifier.widthIn(max = 100.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = SafariTheme.colors.label
+                        )
+                    }
+                }
+                // The compact bar has no Back until there is somewhere to go back to
+                if (compact == null || canGoBack || canGoForward) LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
                     Row {
                         PadButton(SafariIcon.Back, canGoBack, onBackLongPress, onBack)
                         // Forward only takes room once there is somewhere to go, as on iPhone
@@ -156,7 +177,7 @@ fun PadToolbar(
                     }
                 }
                 // In the compact bar bookmarks are in the sidebar, as on iPad
-                if (!sidebarShown && (compact == null || onSidebar == null)) {
+                if (!sidebarShown && bookmarksButton) {
                     LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
                         PadButton(SafariIcon.Book, onLongClick = onBookmarksLongPress, onClick = onBookmarks)
                     }
@@ -166,7 +187,7 @@ fun PadToolbar(
         val trailing: @Composable (Modifier) -> Unit = { place ->
             LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = place.liquidPress()) {
                 Row {
-                    PadButton(SafariIcon.Share, !tab.isStartPage, onClick = onShare)
+                    if (shareButton) PadButton(SafariIcon.Share, !tab.isStartPage, onClick = onShare)
                     PadButton(SafariIcon.Plus, onClick = onNewTab)
                     Box {
                         tabsMenu?.let { TabsMenu(showTabsMenu, { showTabsMenu = false }, it) }
@@ -188,17 +209,18 @@ fun PadToolbar(
         // With the sidebar showing, its own button and the bookmarks button leave the bar, as on iPad
         val leftWidth = when {
             sidebarShown -> history
-            onSidebar == null -> history + 56.dp
+            onSidebar == null || !bookmarksButton -> history + 56.dp
             else -> history + 104.dp
         }
-        val centred = maxWidth - (if (leftWidth > 144.dp) leftWidth else 144.dp) * 2 - 24.dp
+        val leftSide = leftWidth + if (named != null) 136.dp else 0.dp
+        val centred = maxWidth - (if (leftSide > trailingWidth) leftSide else trailingWidth) * 2 - 24.dp
         // With both sidebars out there is no room in the middle, so it takes what is between the groups
         val squeezed = centred < 160.dp
-        val addressWidth = if (squeezed) (maxWidth - leftWidth - 144.dp - 16.dp).coerceAtLeast(80.dp)
+        val addressWidth = if (squeezed) (maxWidth - leftSide - trailingWidth - 16.dp).coerceAtLeast(80.dp)
             else centred.coerceAtMost(if (phone) 368.dp else 620.dp)
         leading()
         address(
-            if (squeezed) Modifier.align(Alignment.CenterStart).padding(start = leftWidth + 8.dp).width(addressWidth)
+            if (squeezed) Modifier.align(Alignment.CenterStart).padding(start = leftSide + 8.dp).width(addressWidth)
             else Modifier.align(Alignment.Center).width(addressWidth)
         )
         trailing(Modifier.align(Alignment.CenterEnd))
@@ -217,13 +239,15 @@ private fun CompactTabRow(model: CompactTabs, activeId: String, address: @Compos
     BoxWithConstraints(modifier.fillMaxHeight()) {
         val room = maxWidth
         val others = (tabs.size - 1).coerceAtLeast(1)
-        val active = (room * 0.42f).coerceIn(220.dp.coerceAtMost(room), 360.dp.coerceAtMost(room))
+        // Measured from the iPad: half the bar with two tabs, about a third with more
+        val active = (room / tabs.size.coerceIn(1, 3)).coerceAtLeast(220.dp.coerceAtMost(room))
         val other = ((room - active) / others).coerceAtLeast(112.dp)
         val scroll = rememberScrollState()
         val step = with(LocalDensity.current) { (other + 1.dp).roundToPx() }
         // The open tab is kept in sight, with its neighbour before it
         LaunchedEffect(at, step, tabs.size) { scroll.animateScrollTo(((at - 1) * step).coerceAtLeast(0)) }
         LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.matchParentSize()) {}
+        if (!colors.isDark) Box(Modifier.matchParentSize().background(Color(0x14000000), CircleShape))
         Row(Modifier.matchParentSize().clip(CircleShape).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEachIndexed { index, item ->
                 key(item.id) {
@@ -266,7 +290,7 @@ private fun CompactTabRow(model: CompactTabs, activeId: String, address: @Compos
                             if (item.isStartPage) "Start Page" else item.title.ifBlank { item.url },
                             modifier = Modifier.weight(1f, fill = false),
                             style = SafariTypography.caption.copy(fontWeight = FontWeight.Medium, fontSize = 13.sp),
-                            color = colors.secondaryLabel,
+                            color = colors.label,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -309,9 +333,11 @@ fun PadTabStrip(
             val select: (Int) -> Unit = { index -> shown.getOrNull(index)?.let { onSelect(it.id) } }
             Box(Modifier.fillMaxSize().liquidBar(lens)) {
                 LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.matchParentSize()) {}
+                // On light glass a white selection cannot be seen without a grey track under it
+                if (!colors.isDark) Box(Modifier.matchParentSize().background(Color(0x14000000), CircleShape))
                 Box(Modifier.matchParentSize().liquidTabGestures(lens, select)) {
                     val labels = rememberLensSource()
-                    LiquidTabLens(lens, resting = if (colors.isDark) Color(0x42FFFFFF) else Color(0xCCFFFFFF), behind = labels)
+                    LiquidTabLens(lens, resting = if (colors.isDark) Color(0x42FFFFFF) else Color.White, behind = labels)
                     Row(Modifier.fillMaxSize().lensSource(labels).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
                         shown.forEachIndexed { index, tab ->
                             val active = tab.id == activeId
@@ -320,7 +346,8 @@ fun PadTabStrip(
                                 Modifier.width(1.dp).height(18.dp)
                                     .background(if (active || shown[index - 1].id == activeId) Color.Transparent else colors.label.copy(alpha = 0.14f))
                             )
-                            Row(
+                            // The close button stays at the left edge; icon and title sit in the middle, as on iPad
+                            Box(
                                 Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
@@ -335,32 +362,33 @@ fun PadTabStrip(
                                         scaleX = swell
                                         scaleY = swell
                                     }
-                                    .padding(horizontal = 4.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(horizontal = 4.dp)
                             ) {
-                                Box(
-                                    Modifier.size(24.dp).clip(CircleShape).then(if (active) Modifier.clickable { onClose(tab.id) } else Modifier),
+                                if (active) Box(
+                                    Modifier.align(Alignment.CenterStart).size(24.dp).clip(CircleShape).clickable { onClose(tab.id) },
                                     contentAlignment = Alignment.Center
+                                ) { SafariGlyph(SafariIcon.CloseCircle, colors.label, size = 16.dp) }
+                                Row(
+                                    Modifier.fillMaxSize().padding(horizontal = if (active) 24.dp else 0.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    when {
-                                        active -> SafariGlyph(SafariIcon.CloseCircle, colors.label, size = 16.dp)
-                                        tab.isStartPage -> SafariGlyph(SafariIcon.Grid3x3, colors.label, size = 14.dp)
-                                        else -> SiteMonogramAvatar(
-                                            title = tab.title, url = tab.url, size = 16.dp, cornerRadius = 4.dp,
-                                            favicon = faviconsByTab[tab.id] ?: faviconsByHost[BrowserUtils.extractHost(tab.url)]
-                                        )
-                                    }
+                                    if (tab.isStartPage) SafariGlyph(SafariIcon.Grid3x3, colors.label, size = 14.dp)
+                                    else SiteMonogramAvatar(
+                                        title = tab.title, url = tab.url, size = 16.dp, cornerRadius = 4.dp,
+                                        favicon = faviconsByTab[tab.id] ?: faviconsByHost[BrowserUtils.extractHost(tab.url)]
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        if (tab.isStartPage) "Start Page" else tab.title.ifBlank { tab.url },
+                                        modifier = Modifier.weight(1f, fill = false),
+                                        style = SafariTypography.caption.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, fontSize = 13.sp),
+                                        // As on iPad every title is in full ink; the open tab is marked by its pill and weight
+                                        color = colors.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    if (tab.isStartPage) "Start Page" else tab.title.ifBlank { tab.url },
-                                    modifier = Modifier.weight(1f, fill = false),
-                                    style = SafariTypography.caption.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, fontSize = 13.sp),
-                                    color = if (active) colors.label else colors.secondaryLabel,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
                         }
                     }

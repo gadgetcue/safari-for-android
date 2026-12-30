@@ -22,8 +22,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.text.font.FontWeight
 import com.ios.safari.ui.components.ColorWallpaper
+import com.ios.safari.engine.WebWallpapers
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.selected
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -117,8 +119,7 @@ fun CustomizeStartPageSheetContent(
     val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.cardBackground)
     var gallery by rememberSaveable { mutableStateOf(false) }
     if (gallery) {
-        OnlineWallpaperGallery(
-            selected = config.wallpaperId,
+        WebWallpaperGallery(
             onPick = { id -> onUpdate { it.copy(wallpaperId = id) } },
             onBack = { gallery = false }
         )
@@ -151,26 +152,18 @@ fun CustomizeStartPageSheetContent(
             var lastImage by rememberSaveable { mutableStateOf("ocean") }
             if (hasImage) lastImage = config.wallpaperId
             Column(card) {
-                IosRow("Background Image", trailing = {
+                IosRow("Background", trailing = {
                     IosToggleSwitch(hasImage, { on -> onUpdate { it.copy(wallpaperId = if (on) lastImage else "none") } })
                 })
-                IosRow("Online Wallpapers", value = "50", showChevron = true, onClick = { gallery = true })
+                IosRow("Online Gallery", value = if (WebWallpapers.isWeb(config.wallpaperId)) "In Use" else null, showChevron = true, onClick = { gallery = true })
                 AnimatedVisibility(hasImage, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     // The "+" tile for your own photo comes first
-                    // Then a colour of your own
-                    val solid = ColorWallpaper.rgb(config.wallpaperId)
-                    // "grey" is the grey of the pop-up cards, ready made
-                    val tiles = listOf("+", "color", "grey") + SafariWallpapers.all.map { it.first }
+                    val tiles = listOf("+") + SafariWallpapers.all.map { it.first }
                     Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         tiles.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 row.forEach { id ->
-                                    val selected = when (id) {
-                                        "+" -> PhotoWallpaper.isPhoto(config.wallpaperId)
-                                        "grey" -> solid == CARD_GREY
-                                        "color" -> solid != null && solid != CARD_GREY
-                                        else -> config.wallpaperId == id
-                                    }
+                                    val selected = if (id == "+") PhotoWallpaper.isPhoto(config.wallpaperId) else config.wallpaperId == id
                                     Box(
                                         Modifier
                                             .weight(1f)
@@ -179,32 +172,12 @@ fun CustomizeStartPageSheetContent(
                                             .background(colors.groupedBackground)
                                             .iosBounceClick {
                                                 if (id == "+") pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                                else if (id == "grey") onUpdate { it.copy(wallpaperId = ColorWallpaper.id(CARD_GREY)) }
-                                                else if (id == "color") onUpdate { it.copy(wallpaperId = ColorWallpaper.id(solid ?: 0x3B6EA5)) }
                                                 else onUpdate { it.copy(wallpaperId = id) }
                                             }
                                             .border(if (selected) 3.dp else 0.dp, if (selected) colors.accent else Color.Transparent, RoundedCornerShape(14.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (id == "color") {
-                                            Box(
-                                                Modifier.fillMaxSize().background(
-                                                    if (solid != null) Brush.linearGradient(listOf(Color(0xFF000000.toInt() or solid), Color(0xFF000000.toInt() or solid)))
-                                                    else Brush.sweepGradient(HUES)
-                                                )
-                                            )
-                                            Text(
-                                                "Colour",
-                                                style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold),
-                                                color = if (solid == null || ColorWallpaper.isDark(solid)) Color.White else Color.Black
-                                            )
-                                        }
-                                        else if (id == "grey") {
-                                            Box(Modifier.fillMaxSize().background(Color(0xFF000000.toInt() or CARD_GREY)), contentAlignment = Alignment.Center) {
-                                                Text("Grey", style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
-                                            }
-                                        }
-                                        else if (id != "+") SafariWallpaperBackground(wallpaperId = id, isPrivate = false)
+                                        if (id != "+") SafariWallpaperBackground(wallpaperId = id, isPrivate = false)
                                         else {
                                             if (selected) PhotoWallpaperBackground(config.wallpaperId)
                                             SafariGlyph(SafariIcon.Plus, if (selected) Color.White else colors.accent, size = 26.dp, strokeWidth = 2.2f)
@@ -214,12 +187,11 @@ fun CustomizeStartPageSheetContent(
                                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
-                        AnimatedVisibility(solid != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                            ColourPicker(solid ?: 0x3B6EA5) { rgb -> onUpdate { it.copy(wallpaperId = ColorWallpaper.id(rgb)) } }
-                        }
                     }
                 }
             }
+
+            SolidColourCard(config.wallpaperId, card) { id -> onUpdate { it.copy(wallpaperId = id) } }
 
             Column(card) { IosRow(title = "Reset to Defaults", titleColor = colors.destructive, onClick = onReset) }
             Spacer(Modifier.height(12.dp))
@@ -227,7 +199,53 @@ fun CustomizeStartPageSheetContent(
     }
 }
 
-private const val CARD_GREY = 0x1C1C1E
+/** Ready-made solid colours, from darkest greys to soft tints, and the wheel for any other. */
+private val SOLIDS = listOf(
+    "Black" to 0x000000, "Grey" to 0x1C1C1E, "Slate" to 0x48484A, "Silver" to 0xD1D1D6, "Paper" to 0xF2F2F7, "White" to 0xFFFFFF,
+    "Navy" to 0x0B1F4B, "Blue" to 0x1463D6, "Sky" to 0xBFE0FF, "Teal" to 0x0F6E73, "Mint" to 0xC9F2DE, "Forest" to 0x17492B,
+    "Plum" to 0x4A1D5E, "Lavender" to 0xE3D7FA, "Rose" to 0xFAD3DE, "Crimson" to 0x8F1D2C, "Orange" to 0xF08030, "Sand" to 0xF3E3C3
+)
+
+@Composable
+private fun SolidColourCard(wallpaperId: String, card: Modifier, onPick: (String) -> Unit) {
+    val colors = SafariTheme.colors
+    val solid = ColorWallpaper.rgb(wallpaperId)
+    val custom = solid != null && SOLIDS.none { it.second == solid }
+    var wheel by rememberSaveable { mutableStateOf(custom) }
+    Column(card.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Solid Colour", style = SafariTypography.body, color = colors.label, modifier = Modifier.padding(start = 4.dp))
+        // The last circle opens the wheel
+        (SOLIDS.map { it as Pair<String, Int?> } + ("Custom colour" to null)).chunked(6).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (name, rgb) ->
+                    val selected = if (rgb == null) wheel || custom else solid == rgb && !wheel
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .semantics { contentDescription = name; this.selected = selected }
+                            .iosBounceClick {
+                                wheel = rgb == null
+                                onPick(ColorWallpaper.id(rgb ?: solid ?: 0x3B6EA5))
+                            }
+                            .border(2.5.dp, if (selected) colors.accent else Color.Transparent, CircleShape)
+                            .padding(4.dp)
+                            .clip(CircleShape)
+                            .background(if (rgb != null) SolidColor(Color(0xFF000000.toInt() or rgb)) else Brush.sweepGradient(HUES))
+                            // A hairline, so black and white show on a card of their own shade
+                            .border(1.dp, colors.separator, CircleShape)
+                    )
+                }
+                repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        AnimatedVisibility(wheel && solid != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                ColourPicker(solid ?: 0x3B6EA5) { onPick(ColorWallpaper.id(it)) }
+            }
+        }
+    }
+}
 
 private val HUES = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
 

@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.webkit.ProfileStore
+import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -194,6 +195,8 @@ class SafariWebViewManager(
     companion object {
         private const val PRIVATE_PROFILE = "safari_private"
         private const val CRASH_LOOP_MS = 30_000L
+        private const val WEBVIEW_BRAND = "Android WebView"
+
         const val MOBILE_USER_AGENT =
             "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1"
         const val DESKTOP_USER_AGENT =
@@ -344,11 +347,36 @@ class SafariWebViewManager(
         diskWriter.execute { dir.deleteRecursively() }
     }
 
+    /**
+     * The name, and the details sent beside it. Left alone, the engine goes on calling itself an
+     * Android WebView under the Chrome name, which bot filters refuse.
+     */
+    private fun introduce(settings: WebSettings, userAgent: String) {
+        settings.userAgentString = userAgent
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
+        val asChrome = userAgent != MOBILE_USER_AGENT && userAgent != DESKTOP_USER_AGENT
+        runCatching {
+            val metadata = if (asChrome) {
+                val own = WebSettingsCompat.getUserAgentMetadata(settings)
+                UserAgentMetadata.Builder(own).setBrandVersionList(
+                    own.brandVersionList.map { if (it.brand == WEBVIEW_BRAND) asChromeBrand(it) else it }
+                ).build()
+            } else {
+                UserAgentMetadata.Builder().build() // back to the engine's own
+            }
+            WebSettingsCompat.setUserAgentMetadata(settings, metadata)
+        }
+    }
+
+    private fun asChromeBrand(own: UserAgentMetadata.BrandVersion): UserAgentMetadata.BrandVersion =
+        UserAgentMetadata.BrandVersion.Builder().setBrand("Google Chrome")
+            .setMajorVersion(own.majorVersion).setFullVersion(own.fullVersion).build()
+
     /** Changing the name restarts whatever is loading, so that is stopped first. */
     private fun changeUserAgent(webView: WebView, userAgent: String) {
         if (webView.settings.userAgentString == userAgent) return
         webView.stopLoading()
-        webView.settings.userAgentString = userAgent
+        introduce(webView.settings, userAgent)
     }
 
     private val hasPrivateProfile: Boolean
@@ -510,7 +538,7 @@ class SafariWebViewManager(
         callbacks.webProfile()?.takeIf { hasPrivateProfile }?.let { WebViewCompat.setProfile(web, it) }
         web.settings.javaScriptEnabled = false
         web.settings.blockNetworkImage = true
-        web.settings.userAgentString = userAgentFor(url, callbacks.getSettings().defaultDesktopMode)
+        introduce(web.settings, userAgentFor(url, callbacks.getSettings().defaultDesktopMode))
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
                 if (request != null && blocked(request, url)) {
@@ -1057,7 +1085,7 @@ class SafariWebViewManager(
                 popupOpeners[popupId] = tabId
                 val popup = getOrCreateWebView(popupId, isPrivate, desktopMode)
                 // Told the truth about the engine from the start: renaming it later would reload the pop-up
-                popup.settings.userAgentString = userAgentFor("https://accounts.google.com/", desktopMode)
+                introduce(popup.settings, userAgentFor("https://accounts.google.com/", desktopMode))
                 transport.webView = popup
                 resultMsg.sendToTarget()
                 return true
@@ -1224,6 +1252,10 @@ class SafariWebViewManager(
         ws.setSupportZoom(true)
         ws.setSupportMultipleWindows(true)
         ws.javaScriptCanOpenWindowsAutomatically = !settings.blockPopups
+        // Never name this app to websites; bot filters refuse pages that arrive from inside an app
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(ws, emptySet())
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
             WebSettingsCompat.setSafeBrowsingEnabled(ws, settings.fraudWarning)
         }
@@ -1331,7 +1363,7 @@ class SafariWebViewManager(
         val desktop = callbacks.getDesktopForHost(host, tabDesktop)
         val expectedUa = userAgentFor(url, desktop)
         if (webView.settings.userAgentString != expectedUa) {
-            webView.settings.userAgentString = expectedUa
+            introduce(webView.settings, expectedUa)
         }
     }
 
@@ -1398,7 +1430,7 @@ class SafariWebViewManager(
 
     fun setDesktopMode(tabId: String, desktop: Boolean) {
         val wv = webViews[tabId] ?: return
-        wv.settings.userAgentString = userAgentFor(tabUrls[tabId].orEmpty(), desktop)
+        introduce(wv.settings, userAgentFor(tabUrls[tabId].orEmpty(), desktop))
         wv.settings.useWideViewPort = true
         wv.settings.loadWithOverviewMode = true
         wv.reload()

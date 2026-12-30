@@ -9,6 +9,8 @@
 - A card swells a little under your finger
 
 **Search and tabs, as on iPad**
+- Settings > General > Favorites Bar Position puts the bar at the top or the bottom
+- The frosted strip under the toolbar is softer and more colourful, closer to iPad
 - The Favorites Bar and the upright tab rail stay readable over white and dark pages
 - A tab group's name shows beside the sidebar button, and the separate tab bar stays when the sidebar is out
 - The Add tile is always in Favorites, and the open tab stands out in light mode

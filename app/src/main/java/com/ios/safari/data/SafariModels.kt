@@ -236,6 +236,7 @@ data class SafariSettings(
     val startFavoritesFolder: String = BookmarkItem.FAVORITES_FOLDER_ID,
     val showFavoritesBar: Boolean = false,
     val favoritesBarStyle: String = "both", // "both", "icons", "text"
+    val favoritesBarPosition: String = "top", // "top", "bottom"
     val showLinksOnHover: Boolean = true,
     /** A folder the person picked for downloads; blank is the phone's Downloads. */
     val downloadFolder: String = "",

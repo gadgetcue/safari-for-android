@@ -333,6 +333,13 @@ fun SafariSettingsSheetContent(
                     )
                     IosDivider()
                     IosRow(
+                        title = "Favorites Bar Position",
+                        subtitle = if (settings.favoritesBarPosition == "bottom") "Bottom" else "Top",
+                        showChevron = true,
+                        onClick = { page = "barplace" }
+                    )
+                    IosDivider()
+                    IosRow(
                         title = "Show Links on Hover",
                         subtitle = "With a mouse or trackpad",
                         trailing = { IosToggleSwitch(settings.showLinksOnHover, { v -> onUpdateSettings { it.copy(showLinksOnHover = v) } }) }

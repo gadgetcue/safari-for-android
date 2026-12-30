@@ -32,6 +32,14 @@ object MediaFormats {
     private fun JsonObject.number(name: String) = (this[name] as? JsonPrimitive)?.doubleOrNull
     private fun JsonObject.drm(name: String) = (this[name] as? JsonPrimitive)?.booleanOrNull == true
 
+    private fun codecRank(codec: String) = when {
+        codec.startsWith("av01") -> 4
+        codec.startsWith("vp9") || codec.startsWith("vp09") -> 3
+        codec.startsWith("hev") || codec.startsWith("hvc") -> 2
+        codec.startsWith("avc") || codec.startsWith("h264") -> 1
+        else -> 0
+    }
+
     fun parse(json: String): MediaInfo {
         val root = Json.parseToJsonElement(json).jsonObject
         val seconds = root.number("duration") ?: 0.0
@@ -47,12 +55,21 @@ object MediaFormats {
         val sound = m4a ?: soundOnly.maxByOrNull { it.number("tbr") ?: 0.0 }
 
         val pictures = formats.filter { it.text("vcodec") != "none" }
+        // The order yt-dlp picks in, so the size shown belongs to the file that arrives. A streamed
+        // copy only states its peak rate, which is far above what it weighs
+        val asDownloaded = compareBy<JsonObject>(
+            { it.text("ext") == "mp4" },
+            { it.number("height") ?: 0.0 },
+            { codecRank(it.text("vcodec")) },
+            { it.number("filesize") != null || it.number("filesize_approx") != null },
+            { it.number("tbr") ?: 0.0 }
+        )
         val video = heights.mapNotNull { height ->
             // A wide film is a little shorter than the standard it is sold as
             val best = pictures.filter { f ->
                 val h = f.number("height")?.toInt() ?: return@filter false
                 heights.firstOrNull { h >= it * 0.8 } == height
-            }.maxByOrNull { (if (it.text("ext") == "mp4") 1e9 else 0.0) + (it.number("tbr") ?: 0.0) } ?: return@mapNotNull null
+            }.maxWithOrNull(asDownloaded) ?: return@mapNotNull null
             val separate = best.text("acodec") == "none"
             val bytes = size(best).let { if (it > 0 && separate) it + (sound?.let(::size) ?: 0L) else it }
             MediaChoice("video:$height", "${height}p", bytes)

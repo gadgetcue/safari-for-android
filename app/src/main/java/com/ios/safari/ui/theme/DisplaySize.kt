@@ -10,8 +10,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.roundToInt
 
 /**
- * Settings' Display Size: the whole app, web pages included, drawn smaller or larger than the phone
- * would, by giving the activity its own screen density.
+ * Settings' Display Size: the whole app drawn smaller or larger than the phone would, by giving the
+ * activity its own screen density. Web pages follow with their text, see [DisplaySize.textZoom].
  */
 object DisplaySize {
     const val MIN = 85
@@ -28,6 +28,12 @@ object DisplaySize {
     fun fromSlider(value: Float) = MIN + (value.coerceIn(0f, 1f) * ((MAX - MIN) / STEP)).roundToInt() * STEP
 
     fun toSlider(percent: Int) = (clean(percent) - MIN) / (MAX - MIN).toFloat()
+
+    /**
+     * The text zoom a web page is given for the person's [percent]. Android's web engine draws to the
+     * screen's own density whatever the activity says, so Display Size reaches a page through its text.
+     */
+    fun textZoom(percent: Int) = (percent * applied / 100f).roundToInt()
 
     // Kept apart from the browser's state, which is too big to read before an activity starts
     private fun prefs(context: Context) = context.getSharedPreferences("display", Context.MODE_PRIVATE)

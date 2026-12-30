@@ -407,13 +407,19 @@ fun SafariAddressChrome(
                                     // The placeholder shrinks to fit rather than being cut off on a narrow screen
                                     val fitting = tab.isStartPage && !isCompacted
                                     var fit by remember(screenWidth, density) { mutableFloatStateOf(1f) }
+                                    // Where even the smaller text does not fit, a single word is better than a cut one
+                                    var short by remember(screenWidth, density) { mutableStateOf(false) }
                                     Text(
-                                        text = domainText,
+                                        text = if (fitting && short) "Search" else domainText,
                                         style = if (fitting) domainStyle.copy(fontSize = domainStyle.fontSize * fit) else domainStyle,
                                         color = if (tab.isStartPage) colors.secondaryLabel else colors.label,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        onTextLayout = { if (fitting && it.hasVisualOverflow && fit > 0.75f) fit -= 0.05f }
+                                        onTextLayout = {
+                                            if (fitting && it.hasVisualOverflow) {
+                                                if (fit > 0.8f) fit -= 0.05f else short = true
+                                            }
+                                        }
                                     )
                                     if ((downloadBadgeCount > 0 || downloadProgress != null) && !isCompacted) {
                                         Spacer(Modifier.width(5.dp))

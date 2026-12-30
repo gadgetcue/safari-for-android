@@ -918,7 +918,7 @@ private fun SettingsSidebar(selected: String, onSelect: (String) -> Unit) {
                         SafariGlyph(entry.icon, Color.White, size = 17.dp, strokeWidth = 2f)
                     }
                     Spacer(Modifier.width(12.dp))
-                    Text(entry.title, style = SafariTypography.body, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(entry.title, style = SafariTypography.body, color = colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

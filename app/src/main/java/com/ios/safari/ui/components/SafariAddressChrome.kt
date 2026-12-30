@@ -161,6 +161,8 @@ fun SafariAddressChrome(
     onSidebar: (() -> Unit)? = null,
     compactTabs: CompactTabs? = null,
     barAtBottom: Boolean = false,
+    /** Width beside the bar that it cannot use: the landscape sidebar. */
+    widthTaken: androidx.compose.ui.unit.Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
@@ -206,7 +208,7 @@ fun SafariAddressChrome(
     val compactStyle = SafariTypography.caption.copy(fontWeight = FontWeight.Medium, fontSize = 12.sp)
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - widthTaken
     val compactWidth = remember(domainText, isSecure, density) {
         val text = with(density) { measurer.measure(domainText, compactStyle, maxLines = 1).size.width.toDp() }
         (text + if (isSecure) 38.dp else 52.dp).coerceIn(94.dp, 230.dp)

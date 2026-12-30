@@ -196,6 +196,7 @@ fun PadToolbar(
         val squeezed = centred < 160.dp
         val addressWidth = if (squeezed) (maxWidth - leftWidth - 144.dp - 16.dp).coerceAtLeast(80.dp)
             else centred.coerceAtMost(if (phone) 368.dp else 620.dp)
+        leading()
         address(
             if (squeezed) Modifier.align(Alignment.CenterStart).padding(start = leftWidth + 8.dp).width(addressWidth)
             else Modifier.align(Alignment.Center).width(addressWidth)

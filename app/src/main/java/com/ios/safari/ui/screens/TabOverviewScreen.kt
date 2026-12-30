@@ -303,7 +303,7 @@ fun TabOverviewScreen(
         val placed = withTimeoutOrNull(400) { snapshotFlow { cardBounds[tabId] }.filterNotNull().first() }
         if (placed == null) { onDone(); return }
         // The other cards make room first
-        delay(140)
+        delay(240)
         zoom.snapTo(0f)
         fly(tabId)
         window?.settled = false
@@ -529,6 +529,8 @@ fun TabOverviewScreen(
                             val slot = remember(tab.id) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                             val canDrag = !selecting && q.isEmpty() && list.size > 1
                             Box(Modifier.animateItem(
+                                // On a wide screen a new card waits for the others to make room
+                                fadeInSpec = if (wide) tween(140, delayMillis = 220) else spring(stiffness = 400f),
                                 fadeOutSpec = tween(110),
                                 // On a wide screen the cards change size too, which animateBounds does
                                 placementSpec = if (dragged || wide) null else spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold)
@@ -1527,7 +1529,7 @@ private fun TabOverviewCard(
                         if (!finished || dragX >= -150f) dragX = 0f
                         else if (!wide) onClose()
                         // Off the side of the screen first, then the others close up
-                        else { dragX = -gone; flight.launch { delay(180); onClose() } }
+                        else { dragX = -gone; flight.launch { delay(90); onClose() } }
                     }
                 }
             }

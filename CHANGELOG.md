@@ -5,6 +5,7 @@
 **Settings laid out as on iPhone**
 - Same order as iPhone Safari, with a search pill at the bottom and Back at the top; this app's own settings are under More
 - New: Show Recent Searches, Landscape Tab Bar, Website Data, Tracking and Fingerprinting Protection, Global Privacy Control, Web Inspector, and an Import page
+- Changing Display Size or the app icon no longer throws you out of Settings
 
 - The clock keeps its colour when the phone switches between light and dark
 

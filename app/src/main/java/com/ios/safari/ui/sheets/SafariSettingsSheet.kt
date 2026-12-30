@@ -15,6 +15,7 @@ import com.ios.safari.data.Profiles
 import com.ios.safari.data.SafariExchange
 import com.ios.safari.engine.DownloadFolder
 import com.ios.safari.engine.SafariController
+import com.ios.safari.engine.SafariSheet
 import com.ios.safari.engine.Vpn
 import com.ios.safari.engine.VpnStatus
 import kotlinx.coroutines.Dispatchers
@@ -118,19 +119,28 @@ fun SafariSettingsSheetContent(
     }
 
     // The page inside Settings being shown; blank is the list itself, and "/" leads deeper
-    var page by rememberSaveable { mutableStateOf("") }
+    var page by remember { mutableStateOf(SettingsPlace.page) }
     var query by rememberSaveable { mutableStateOf("") }
     // The group a search result points at, to be scrolled to
     var jumpTo by remember { mutableStateOf("") }
     fun back() { focus.clearFocus(); page = page.substringBeforeLast('/', "") }
     BackHandler(enabled = page.isNotEmpty()) { back() }
     BackHandler(enabled = page.isEmpty() && query.isNotEmpty()) { focus.clearFocus(); query = "" }
-    val list = rememberLazyListState()
+    val list = rememberLazyListState(SettingsPlace.index, SettingsPlace.offset)
     val pageList = rememberLazyListState()
     LaunchedEffect(page) { pageList.scrollToItem(0) }
     // On its side Settings has two panes, as on iPad: the sections, and the one that is chosen
     val wide = com.ios.safari.ui.theme.screenConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE
-    var section by rememberSaveable { mutableStateOf("general") }
+    var section by remember { mutableStateOf(SettingsPlace.section) }
+    val open = controller.activeSheet == SafariSheet.SETTINGS
+    LaunchedEffect(open) {
+        if (open) androidx.compose.runtime.snapshotFlow { page to section }
+            .collect { (at, chosen) -> SettingsPlace.page = at; SettingsPlace.section = chosen }
+    }
+    LaunchedEffect(list, open) {
+        if (open) androidx.compose.runtime.snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
+            .collect { (index, offset) -> SettingsPlace.index = index; SettingsPlace.offset = offset }
+    }
     LaunchedEffect(section) { if (wide) list.scrollToItem(0) }
     LaunchedEffect(jumpTo, query) {
         if (jumpTo.isEmpty() || query.isNotEmpty()) return@LaunchedEffect
@@ -333,7 +343,7 @@ fun SafariSettingsSheetContent(
     }
 
     val iconGroup: @Composable () -> Unit = {
-        IosInsetGroup(header = "App Icon", footer = "Home Screen may take a moment.") {
+        IosInsetGroup(header = "App Icon", footer = "The new icon appears when you leave Safari.") {
             AppIconPicker()
         }
     }
@@ -836,6 +846,19 @@ private fun DisplaySizeRow(current: Int, onChange: (Int) -> Unit) {
             Text("Larger", style = SafariTypography.caption, color = colors.secondaryLabel)
         }
     }
+}
+
+/**
+ * Where Settings was left. Some changes build the screen again (Display Size builds the whole activity),
+ * and the person should still be on the page they were changing. Forgotten when Settings is closed.
+ */
+internal object SettingsPlace {
+    var page = ""
+    var section = "general"
+    var index = 0
+    var offset = 0
+
+    fun clear() { page = ""; section = "general"; index = 0; offset = 0 }
 }
 
 private val SIDEBAR = 270.dp

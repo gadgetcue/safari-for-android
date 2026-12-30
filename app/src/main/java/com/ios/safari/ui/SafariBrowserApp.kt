@@ -297,6 +297,7 @@ fun SafariBrowserApp(
         // A page opened out of Settings goes back to Settings, not all the way out
         var withinSettings by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
         LaunchedEffect(controller.activeSheet) {
+            if (controller.activeSheet == SafariSheet.NONE) com.ios.safari.ui.sheets.SettingsPlace.clear()
             if (controller.activeSheet == SafariSheet.NONE || controller.activeSheet == SafariSheet.SETTINGS) withinSettings = false
         }
 

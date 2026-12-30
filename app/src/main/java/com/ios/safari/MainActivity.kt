@@ -439,6 +439,7 @@ class MainActivity : FragmentActivity() {
         super.onStop()
         if (!isChangingConfigurations) {
             controller.onAppBackgrounded()
+            com.ios.safari.ui.sheets.applyChosenAppIcon(this)
             // The Home Screen is about to show, so bring its widgets up to date
             SafariWidgets.refresh(this)
         }

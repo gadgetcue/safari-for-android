@@ -290,9 +290,12 @@ fun SafariBrowserApp(
         // The library takes the cut-out from the tab sidebar, and the page moves over with both
         val sidebarTarget = com.ios.safari.ui.components.sidebarWidth(sidebar) +
             if (library) libraryFull - edge else 0.dp
-        val sidebarWidth by androidx.compose.animation.core.animateDpAsState(
+        val beside by androidx.compose.animation.core.animateDpAsState(
             sidebarTarget, com.ios.safari.ui.components.sidebarSpring(), label = "beside"
         )
+        // The Start Page slides with the sidebar. A web page lays out again at every width, which
+        // stutters, so it takes its new width at once.
+        val sidebarWidth = if (controller.activeTab.isStartPage) beside else sidebarTarget
         androidx.activity.compose.BackHandler(enabled = library) { libraryOpen = false }
         val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1 && !sidebarShown
         fun setSidebar(value: String) = controller.updateSettings { it.copy(landscapeSidebar = value) }

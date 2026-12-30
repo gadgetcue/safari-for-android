@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.ios.safari.data.TabItem
 import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
@@ -154,14 +155,15 @@ fun LandscapeSidebar(
     val chosen = remember { mutableStateMapOf<String, Boolean>() }
     val entries = SidebarTabs.entries(tabs, activeId, chosen)
 
-    Box(modifier.width(width).fillMaxHeight().clipToBounds()) {
+    // Floating titles cover the toolbar's buttons rather than sit under them
+    Box(modifier.zIndex(if (floating) 1f else 0f).width(width).fillMaxHeight().clipToBounds()) {
         // Laid out at its full width and moved, so nothing reflows while it slides
         Box(
             Modifier
                 .offset(x = width - full)
                 .width(full)
                 .fillMaxHeight()
-                .background((if (colors.isDark) Color(0xFF161618) else Color(0xFFFCFCFD)).copy(alpha = if (floating) 0.93f else 1f))
+                .background((if (colors.isDark) Color(0xFF161618) else Color(0xFFFCFCFD)).copy(alpha = if (floating) 0.985f else 1f))
         ) {
             Column(
                 Modifier.fillMaxHeight().fillMaxWidth().statusBarsPadding().navigationBarsPadding()

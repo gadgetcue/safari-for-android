@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Welcome screens on first launch, as on iOS: choose your tab bar and appearance, make Safari the default browser, and follow GadgetCue
+- A tab card swiped left in the overview grows slightly, stays upright, and the others glide into the gap. A short swipe, or a swipe to the right, springs back, as on iPhone.
+- Card size and spacing in the overview now follow iPhone.
+- Shake the phone to undo closing a tab. The "Tab Closed, Undo" pill now shows over the tab overview too.
 
 - Adaptive Dark Mode no longer colour-flips pages. Sites that stayed light are now darkened properly, and photos and logos keep their real colours.
 

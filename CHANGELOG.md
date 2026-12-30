@@ -1,7 +1,14 @@
 # Change log
 
-## 0.21.1
+## Unreleased
 
+**Tab overview on its side, as on iPad**
+- One tab shows large in the middle, two or three share the width, and four or more stay four to a row; cards resize and slide as tabs come and go
+- A new tab adds its card and the window grows out of it
+- A card swiped away leaves the screen whole, and closing the only tab goes straight to a new Start Page
+- A card swells a little under your finger
+
+**Search and tabs, as on iPad**
 - In landscape, searching opens a panel at the top over the dimmed page, and on a new tab you type straight into the toolbar, as on iPad
 - New iPad choice under Settings > Tabs: the address and tab pills on top when the phone is upright, with the sidebar sliding over the page
 

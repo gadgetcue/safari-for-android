@@ -1153,6 +1153,7 @@ fun SafariBrowserApp(
                     onCloseTab = { controller.closeTab(it) },
                     // Already grown into place by the overview, so the page does not rise a second time
                     onNewTab = { knownTabs.add(controller.openNewTab().id) },
+                    onAddTab = { controller.openNewTab(keepOverview = true).id.also { knownTabs.add(it) } },
                     onDone = { controller.showTabOverview = false },
                     onSelectPrivate = { controller.switchToPrivateMode(true) },
                     onSelectGroup = { controller.selectTabGroup(it) },

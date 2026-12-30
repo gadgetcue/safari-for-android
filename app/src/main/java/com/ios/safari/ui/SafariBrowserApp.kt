@@ -200,7 +200,10 @@ fun SafariBrowserApp(
         }
     }
     val downloadClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        // With the bar at the bottom the page runs under it, so it takes the page's own colour or the
+        // text turns white over a white page
         val besideSidebar = settings.landscapeSidebarEnabled && settings.landscapeSidebar != "hidden" &&
+            settings.tabBarPosition != "bottom" &&
             androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
             android.content.res.Configuration.ORIENTATION_LANDSCAPE
         // The page's own colour, which the status bar and toolbar take on
@@ -755,6 +758,7 @@ fun SafariBrowserApp(
                         // Scrolled down on its side, the bar shrinks to the small address pill, as upright
                         layoutMode = if (landscape && barShrunk) (if (barAtBottom) "bottom" else "top") else layoutMode,
                         barAtBottom = barAtBottom,
+                        widthTaken = sidebarWidth,
                         progress = liveState?.progress ?: 0f,
                         isLoading = liveState?.isLoading ?: false,
                         // With no earlier page, Back still leads to the opening tab or the Start Page

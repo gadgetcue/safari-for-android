@@ -1018,6 +1018,10 @@ fun SafariBrowserApp(
             }
 
             if (favoritesBar && !controller.isEditingAddress && !covered) {
+                // Follows the toolbar up when it shrinks on scroll, leaving no gap
+                val under by androidx.compose.animation.core.animateDpAsState(
+                    if (!isTopLayout) 0.dp else if (controller.isBarCompacted) 34.dp else topBar, label = "favoritesTop"
+                )
                 com.ios.safari.ui.components.FavoritesBar(
                     favorites = favorites,
                     style = settings.favoritesBarStyle,
@@ -1027,7 +1031,7 @@ fun SafariBrowserApp(
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
                         .padding(start = startPad)
-                        .padding(start = 8.dp, end = 8.dp, top = (if (isTopLayout) topBar else 0.dp) + 2.dp)
+                        .padding(start = 8.dp, end = 8.dp, top = under + 2.dp)
                 )
             }
             controller.hoveredLink?.takeIf { !activeTab.isStartPage && !controller.isEditingAddress && !controller.showTabOverview }?.let {
@@ -1343,7 +1347,8 @@ fun SafariBrowserApp(
                 onDismiss = { controller.activeSheet = SafariSheet.NONE },
                 heightFraction = when (sheet) {
                     SafariSheet.READER_OPTIONS, SafariSheet.CLEAR_HISTORY, SafariSheet.SSL_INFO -> 0.68f
-                    SafariSheet.TAB_GROUPS, SafariSheet.QR_CODE -> 0.64f
+                    // On its side there is not the height to spare
+                    SafariSheet.TAB_GROUPS, SafariSheet.QR_CODE -> if (landscape) 0.93f else 0.64f
                     else -> 0.93f
                 },
                 dragStripOverContent = sheet == SafariSheet.SETTINGS || sheet == SafariSheet.CUSTOMIZE_MENU ||

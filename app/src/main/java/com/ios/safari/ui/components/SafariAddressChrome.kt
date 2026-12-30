@@ -1,5 +1,8 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.draw.shadow
@@ -855,16 +858,18 @@ fun SafariOmniboxOverlay(
     AnimatedVisibility(
         visible = visible,
         // The field rises with the keyboard and the results settle in behind it
-        enter = fadeIn(SafariMotion.quickFade) + slideInVertically(spring(dampingRatio = 0.82f, stiffness = 340f)) { if (anchor != null) 0 else if (fieldOnTop) -it / 14 else it / 7 },
-        exit = fadeOut(SafariMotion.quickFade) + slideOutVertically { if (anchor != null) 0 else if (fieldOnTop) -it / 20 else it / 10 }
+        // The iPad panel does its own growing below, so the dimming only fades
+        enter = fadeIn(SafariMotion.quickFade) + slideInVertically(spring(dampingRatio = 0.82f, stiffness = 340f)) { if (fieldOnTop) 0 else it / 7 },
+        exit = fadeOut(SafariMotion.quickFade) + slideOutVertically { if (fieldOnTop) 0 else it / 10 }
     ) {
         // Landscape, as iPad: a panel at the top of the dimmed page; a tap beside it closes it
         // On a new tab nothing is dimmed and the Start Page still takes taps
-        val screen = if (!fieldOnTop || anchor != null) Modifier.fillMaxSize() else Modifier
+        val behind = if (!fieldOnTop || anchor != null) Modifier.fillMaxSize() else Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = if (colors.isDark) 0.5f else 0.06f))
             .pointerInput(Unit) { detectTapGestures { onDismiss() } }
-        Box(screen) {
+        val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        Box(behind) {
         Column(
             modifier = if (!fieldOnTop) Modifier
                 .fillMaxSize()
@@ -873,8 +878,16 @@ fun SafariOmniboxOverlay(
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
             else if (anchor != null) Modifier
                 .windowInsetsPadding(WindowInsets.ime)
-                .offset { IntOffset(anchor.left.roundToInt(), anchor.top.roundToInt()) }
-                .width(with(density) { anchor.width.toDp() })
+                // Once something is typed the list may be wider than the field, so titles are not cut short
+                .offset {
+                    val wide = if (query.isEmpty()) anchor.width else maxOf(anchor.width, minOf(screen - 24, 480).dp.toPx())
+                    val left = if (query.isEmpty()) anchor.left else (anchor.center.x - wide / 2f)
+                        .coerceIn(12.dp.toPx(), maxOf(12.dp.toPx(), screen.dp.toPx() - 12.dp.toPx() - wide))
+                    IntOffset(left.roundToInt(), anchor.top.roundToInt())
+                }
+                .width(with(density) {
+                    if (query.isEmpty()) anchor.width.toDp() else maxOf(anchor.width.toDp(), minOf(screen - 24, 480).dp)
+                })
                 // Only once something is typed is there a list, and a panel under the field to hold it
                 .then(
                     if (query.isEmpty()) Modifier else Modifier
@@ -884,6 +897,11 @@ fun SafariOmniboxOverlay(
                 )
             else Modifier
                 .align(Alignment.TopCenter)
+                // Grows out of the address bar above it, and goes back into it
+                .animateEnterExit(
+                    enter = scaleIn(spring(dampingRatio = 0.82f, stiffness = 380f), 0.55f, TransformOrigin(0.5f, 0f)),
+                    exit = scaleOut(spring(stiffness = 600f), 0.7f, TransformOrigin(0.5f, 0f))
+                )
                 .statusBarsPadding()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(horizontal = 12.dp, vertical = 8.dp)

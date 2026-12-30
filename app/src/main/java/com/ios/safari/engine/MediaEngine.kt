@@ -27,6 +27,9 @@ object MediaEngine {
         }
     }
 
+    private fun worthLogging(line: String) = line.startsWith("ERROR") || line.startsWith("WARNING") ||
+        line.startsWith("[debug]") && listOf("yt-dlp version", "Python ", "JS runtimes", "playability status", "Request Handlers").any { it in line }
+
     /** One run of yt-dlp. [kill] stops it and whatever it started. */
     class Run(private val process: Process, private val cookies: File?, private val log: Boolean) {
         @Volatile private var group = 0
@@ -45,8 +48,8 @@ object MediaEngine {
                         if (line.startsWith("SAFARI_PID ")) group = line.substringAfter(' ').toIntOrNull() ?: 0
                         else {
                             // Why a page failed can only be seen here
-                            if (log && (line.startsWith("ERROR") || line.startsWith("WARNING"))) Log.w("SafariDownload", line.take(600))
-                            if (line.startsWith("ERROR:") || errors.length < 8_000) errors.appendLine(line)
+                            if (log && worthLogging(line)) Log.w("SafariDownload", line.take(600))
+                            if (!line.startsWith("[debug]") && (line.startsWith("ERROR:") || errors.length < 8_000)) errors.appendLine(line)
                         }
                     }
                 }
@@ -61,7 +64,7 @@ object MediaEngine {
     }
 
     /** [ordinary] is a tab that is neither private nor in another profile: only then are its visitor cookies lent. */
-    internal fun start(context: Context, url: String, options: List<String>, ordinary: Boolean): Run {
+    private fun start(context: Context, url: String, options: List<String>, ordinary: Boolean, lend: Boolean): Run {
         check(supported) { "Downloading from web pages needs a 64-bit phone" }
         require(url.startsWith("http://", true) || url.startsWith("https://", true)) { "Not a web link" }
         EnginePack.install(context)
@@ -72,7 +75,7 @@ object MediaEngine {
         context.assets.open("engine/run.py").use { input -> script.outputStream().use { input.copyTo(it) } }
         val linker = "/system/bin/linker64".takeIf { Build.VERSION.SDK_INT >= 29 }
         // YouTube is warier of a visitor it has never seen than of the browser it was just open in
-        val cookies = if (ordinary && MediaPages.isYouTube(url)) {
+        val cookies = if (ordinary && lend) {
             MediaPages.visitorCookieFile(runCatching { CookieManager.getInstance().getCookie("https://www.youtube.com") }.getOrNull())
                 ?.let { text -> File.createTempFile("visitor", ".txt", context.cacheDir).apply { writeText(text) } }
         } else null
@@ -82,7 +85,7 @@ object MediaEngine {
             // YouTube hides its links behind a script that needs a JavaScript engine
             "--js-runtimes", "quickjs:" + File(home, "libqjs.so").path,
             "--ffmpeg-location", File(home, "libffmpeg.so").path
-        ) + (cookies?.let { listOf("--cookies", it.path) } ?: emptyList()) + options + listOf("--", url)
+        ) + (if (ordinary) listOf("--verbose") else emptyList()) + (cookies?.let { listOf("--cookies", it.path) } ?: emptyList()) + options + listOf("--", url)
 
         val builder = ProcessBuilder(command)
         val python = File(home, "python/usr")
@@ -96,6 +99,28 @@ object MediaEngine {
             if (linker != null) put("SAFARI_LINKER", linker)
         }
         return Run(builder.start(), cookies, ordinary)
+    }
+
+    /**
+     * Runs yt-dlp on [url] and returns what it printed. YouTube's bot check does not treat every
+     * way of asking alike, so when it refuses one the next is tried. [onRun] gets each run, so
+     * that it can be stopped.
+     */
+    internal fun fetch(context: Context, url: String, options: List<String>, ordinary: Boolean, onRun: (Run) -> Unit): String {
+        val ways = if (MediaPages.isYouTube(url)) MediaPages.youTubeWays else listOf(emptyList())
+        var last = 0
+        while (true) {
+            val way = ways[last]
+            // The visitor cookies go only with yt-dlp's own choice of client, which can use them
+            val run = start(context, url, way + options, ordinary, lend = way.isEmpty() && MediaPages.isYouTube(url))
+            onRun(run)
+            try {
+                return run.await()
+            } catch (e: IllegalStateException) {
+                if (last == ways.lastIndex || "not a bot" !in MediaPages.errorLine(e.message.orEmpty())) throw e
+                last++
+            }
+        }
     }
 }
 
@@ -140,11 +165,11 @@ class MediaDownload(
                 if (value != null) options.add(value)
             }
             if (stopped) return RangeDownload.Result.Stopped
-            val started = MediaEngine.start(context, record.url, options, ordinary = !record.isPrivate && record.profile.isEmpty())
-            running = started
-            // A stop that arrived while it was starting
-            if (stopped) started.kill()
-            started.await()
+            MediaEngine.fetch(context, record.url, options, ordinary = !record.isPrivate && record.profile.isEmpty()) {
+                running = it
+                // A stop that arrived while it was starting
+                if (stopped) it.kill()
+            }
             val made = File(folder, "media." + MediaFormats.extensionFor(record.media))
                 .takeIf { it.isFile } ?: folder.listFiles()?.maxByOrNull { it.length() }
             if (stopped) return RangeDownload.Result.Stopped

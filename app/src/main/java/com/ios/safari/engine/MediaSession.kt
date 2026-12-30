@@ -86,9 +86,9 @@ class MediaSession(private val context: Context) {
         val address = url
         Thread {
             val result = runCatching {
-                val started = MediaEngine.start(context, address, listOf("--dump-single-json"), ordinary)
-                main.post { if (request == asked) run = started else started.kill() }
-                MediaFormats.parse(started.await())
+                MediaFormats.parse(MediaEngine.fetch(context, address, listOf("--dump-single-json"), ordinary) { started ->
+                    main.post { if (request == asked) run = started else started.kill() }
+                })
             }
             main.post {
                 if (request != asked) return@post

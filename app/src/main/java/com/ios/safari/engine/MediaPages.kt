@@ -34,6 +34,13 @@ object MediaPages {
         "VISITOR_INFO1_LIVE", "VISITOR_PRIVACY_METADATA", "YSC", "PREF", "SOCS", "CONSENT", "GPS", "__Secure-ROLLOUT_TOKEN"
     )
 
+    /** The extra options to try on YouTube, in order: the headset's app, the same over IPv4, then yt-dlp's choice. */
+    val youTubeWays: List<List<String>> = listOf(
+        listOf("--extractor-args", "youtube:player_client=visionos"),
+        listOf("--extractor-args", "youtube:player_client=visionos", "--force-ipv4"),
+        emptyList()
+    )
+
     fun isYouTube(url: String): Boolean {
         val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase() ?: return false
         return host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com")

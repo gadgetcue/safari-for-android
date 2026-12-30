@@ -487,7 +487,7 @@ fun TabOverviewScreen(
                         if (shown.size > count && shown.size > columns) gridState.animateScrollToItem(Int.MAX_VALUE / 2)
                         count = shown.size
                     }
-                    val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 14.dp else 12.dp
+                    val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 14.dp else 16.dp
                     LookaheadScope {
                     val reflow = this
                     LazyVerticalGrid(
@@ -500,8 +500,8 @@ fun TabOverviewScreen(
                             top = statusBarTop + if (wide) 72.dp else 64.dp,
                             bottom = navBarBottom + if (wide) 16.dp else 88.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 10.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 16.dp)
                     ) {
                         if (pageGroup != null && !pageGroup.isBuiltIn) {
                             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
@@ -520,11 +520,12 @@ fun TabOverviewScreen(
                         // A tab on its own is shown large and centred, as Safari does
                         val alone = sections.sumOf { it.second.size } == 1
                         items(list, key = { it.id }, span = { GridItemSpan(if (alone) maxLineSpan else 1) }) { tab ->
-                            val shape = if (!wide) 0.75f else 1.6f
+                            val shape = if (!wide) 0.712f else 1.6f
                             val host = BrowserUtils.extractHost(tab.url)
                             // Cards slide into the gap a closed tab leaves
                             val dragged = drag.id == tab.id
                             var menuAsked by remember(tab.id) { mutableIntStateOf(0) }
+                            var swiping by remember(tab.id) { mutableStateOf(false) }
                             val slot = remember(tab.id) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                             val canDrag = !selecting && q.isEmpty() && list.size > 1
                             Box(Modifier.animateItem(
@@ -533,7 +534,7 @@ fun TabOverviewScreen(
                                 fadeOutSpec = tween(110),
                                 // animateBounds below moves the cards, and resizes them
                                 placementSpec = null
-                            ).zIndex(if (dragged) 1f else 0f).then(
+                            ).zIndex(if (dragged || swiping) 1f else 0f).then(
                                 if (!alone) Modifier else if (wide) Modifier.wrapContentWidth().width(single) else Modifier.padding(horizontal = 64.dp)
                             ).then(
                                 if (dragged) Modifier else Modifier.animateBounds(
@@ -592,6 +593,7 @@ fun TabOverviewScreen(
                                     },
                                     zooming = (window == null && zoomTab == tab.id) || (liftedId == tab.id && !dragged),
                                     menuAsked = menuAsked,
+                                    onSwiping = { swiping = it },
                                     dragged = dragged,
                                     onHeld = { held -> if (held) holding = tab.id else if (holding == tab.id) holding = null },
                                     onBounds = { cardBounds[tab.id] = it },
@@ -1487,6 +1489,7 @@ private fun TabOverviewCard(
     onAskAssistant: () -> Unit,
     onHeld: (Boolean) -> Unit,
     cardShape: Float,
+    onSwiping: (Boolean) -> Unit = {},
     menuAsked: Int,
     dragged: Boolean,
     startPage: @Composable () -> Unit
@@ -1506,6 +1509,9 @@ private fun TabOverviewCard(
     val pressed by press.collectIsPressedAsState()
     val swell by animateFloatAsState(if (wide && pressed) 1.03f else 1f, spring(dampingRatio = 1f, stiffness = 600f), label = "tabCardPress")
     val flight = rememberCoroutineScope()
+    // Under a swiping finger the card grows a little, and springs back with its place
+    val lift = remember { androidx.compose.animation.core.Animatable(1f) }
+    val swipeBack = spring<Float>(dampingRatio = 1f, stiffness = 160f)
     val gone = with(LocalDensity.current) { com.ios.safari.ui.theme.screenConfiguration().screenWidthDp.dp.toPx() }
 
     Box(
@@ -1513,33 +1519,42 @@ private fun TabOverviewCard(
             .offset { IntOffset(dragX.value.roundToInt(), 0) }
             // As in Safari the card stays upright and solid while it is swiped away
             .graphicsLayer {
-                scaleX = swell
-                scaleY = swell
+                scaleX = swell * lift.value
+                scaleY = swell * lift.value
             }
             .pointerInput(tab.id) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
-                        if (over < 0f) change.consume()
-                    }
+                    val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
                     if (first != null && first.isConsumed) {
-                        var x = 0f
+                        val speed = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                        var travel = 0f
                         var finished = false
+                        onSwiping(true)
+                        flight.launch { lift.animateTo(1.09f, spring(dampingRatio = 1f, stiffness = 900f)) }
                         try {
                             finished = horizontalDrag(first.id) { change ->
-                                x = (x + change.positionChange().x).coerceAtMost(0f)
-                                val at = x
+                                travel += change.positionChange().x
+                                speed.addPosition(change.uptimeMillis, Offset(travel, 0f))
+                                // Only leftwards closes; to the right the card resists
+                                val at = if (travel > 0f) travel * 0.5f else travel
                                 flight.launch { dragX.snapTo(at) }
                                 change.consume()
                             }
                         } finally {
-                            val away = finished && x < -150f
+                            val flick = speed.calculateVelocity().x
+                            val away = finished && travel < 0f &&
+                                (flick < -800.dp.toPx() || (-travel > gone * 0.3f && flick < 100.dp.toPx()))
                             flight.launch {
                                 // Off the side of the screen first, then the others close up
                                 if (away) {
                                     dragX.animateTo(-gone, tween(100, easing = androidx.compose.animation.core.LinearEasing))
                                     onClose()
-                                } else dragX.animateTo(0f, SafariMotion.snappySpring)
+                                } else {
+                                    flight.launch { lift.animateTo(1f, swipeBack) }
+                                    dragX.animateTo(0f, swipeBack)
+                                    onSwiping(false)
+                                }
                             }
                         }
                     }

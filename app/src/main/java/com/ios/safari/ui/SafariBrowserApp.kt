@@ -1141,16 +1141,19 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                 exit = fadeOut() + slideOutVertically { it },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    // The tab overview comes later in this box and would cover it
+                    .zIndex(40f)
                     .navigationBarsPadding()
                     .padding(bottom = if (controller.showTabOverview) 76.dp else 82.dp)
             ) {
-                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, tintColor = Color(0xEB1C1C1E)) {
+                val dark = SafariTheme.colors.isDark
+                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, tintColor = if (dark) Color(0xEB1C1C1E) else Color(0xEBFFFFFF)) {
                     Row(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text("Closed Tab", color = Color.White, style = SafariTypography.subheadline)
+                        Text("Tab Closed", color = SafariTheme.colors.label, style = SafariTypography.subheadline)
                         Text(
                             "Undo",
                             color = Color(0xFF0A84FF),
@@ -1159,6 +1162,18 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                         )
                     }
                 }
+            }
+
+            // Shake to undo, as on iPhone
+            var askUndo by remember { mutableStateOf(false) }
+            com.ios.safari.ui.components.OnShake { if (controller.lastClosedTab != null) askUndo = true }
+            if (askUndo && controller.lastClosedTab != null) Box(Modifier.fillMaxSize().zIndex(60f)) {
+                com.ios.safari.ui.components.IosAlertDialog(
+                    title = "Undo Close Tab",
+                    confirmText = "Undo",
+                    onConfirm = { controller.undoCloseTab(); askUndo = false },
+                    onDismiss = { askUndo = false }
+                )
             }
 
             com.ios.safari.ui.components.SafariToast(

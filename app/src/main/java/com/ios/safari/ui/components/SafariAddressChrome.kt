@@ -862,7 +862,7 @@ fun SafariOmniboxOverlay(
         // On a new tab nothing is dimmed and the Start Page still takes taps
         val screen = if (!fieldOnTop || anchor != null) Modifier.fillMaxSize() else Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = if (colors.isDark) 0.5f else 0.3f))
+            .background(Color.Black.copy(alpha = if (colors.isDark) 0.5f else 0.06f))
             .pointerInput(Unit) { detectTapGestures { onDismiss() } }
         Box(screen) {
         Column(
@@ -880,7 +880,7 @@ fun SafariOmniboxOverlay(
                     if (query.isEmpty()) Modifier else Modifier
                         .shadow(24.dp, RoundedCornerShape(24.dp))
                         .clip(RoundedCornerShape(24.dp))
-                        .background(if (colors.isDark) Color(0xF52C2C2E) else Color(0xF5F2F2F7))
+                        .background(if (colors.isDark) Color(0xF52C2C2E) else Color(0xF5FBFBFD))
                 )
             else Modifier
                 .align(Alignment.TopCenter)
@@ -891,7 +891,7 @@ fun SafariOmniboxOverlay(
                 .fillMaxWidth()
                 .shadow(24.dp, RoundedCornerShape(26.dp))
                 .clip(RoundedCornerShape(26.dp))
-                .background(if (colors.isDark) Color(0xF52C2C2E) else Color(0xF5F2F2F7))
+                .background(if (colors.isDark) Color(0xF52C2C2E) else Color(0xF5FBFBFD))
                 .pointerInput(Unit) { detectTapGestures { } }
         ) {
             // Exact photo-4 TOP 4-icon Liquid Glass pill (Search active!)
@@ -973,9 +973,18 @@ fun SafariOmniboxOverlay(
                     if (favorites.isNotEmpty()) {
                         item {
                             Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Text("Favorites", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.secondaryLabel)
+                                var showAll by remember { mutableStateOf(true) }
+                                if (fieldOnTop) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Favorites", Modifier.weight(1f), style = SafariTypography.subheadline.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp), color = colors.label)
+                                    Row(Modifier.iosBounceClick { showAll = !showAll }, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(if (showAll) "Show Less" else "Show All", style = SafariTypography.subheadline, color = colors.secondaryLabel)
+                                        Spacer(Modifier.width(4.dp))
+                                        SafariGlyph(if (showAll) SafariIcon.ChevronDown else SafariIcon.ChevronRight, colors.secondaryLabel, size = 12.dp)
+                                    }
+                                }
+                                else Text("Favorites", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.secondaryLabel)
                                 val across = if (fieldOnTop && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 6 else 4
-                                favorites.take(if (fieldOnTop) 18 else 8).chunked(across).forEach { row ->
+                                favorites.take(if (!fieldOnTop) 8 else if (showAll) 18 else across).chunked(across).forEach { row ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         row.forEach { fav ->
                                             Column(

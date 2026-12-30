@@ -326,7 +326,8 @@ fun PadTabStrip(
                                 Modifier.width(1.dp).height(18.dp)
                                     .background(if (active || shown[index - 1].id == activeId) Color.Transparent else colors.label.copy(alpha = 0.14f))
                             )
-                            Row(
+                            // The close button stays at the left edge; icon and title sit in the middle, as on iPad
+                            Box(
                                 Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
@@ -341,32 +342,32 @@ fun PadTabStrip(
                                         scaleX = swell
                                         scaleY = swell
                                     }
-                                    .padding(horizontal = 4.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(horizontal = 4.dp)
                             ) {
-                                Box(
-                                    Modifier.size(24.dp).clip(CircleShape).then(if (active) Modifier.clickable { onClose(tab.id) } else Modifier),
+                                if (active) Box(
+                                    Modifier.align(Alignment.CenterStart).size(24.dp).clip(CircleShape).clickable { onClose(tab.id) },
                                     contentAlignment = Alignment.Center
+                                ) { SafariGlyph(SafariIcon.CloseCircle, colors.label, size = 16.dp) }
+                                Row(
+                                    Modifier.fillMaxSize().padding(horizontal = if (active) 24.dp else 0.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    when {
-                                        active -> SafariGlyph(SafariIcon.CloseCircle, colors.label, size = 16.dp)
-                                        tab.isStartPage -> SafariGlyph(SafariIcon.Grid3x3, colors.label, size = 14.dp)
-                                        else -> SiteMonogramAvatar(
-                                            title = tab.title, url = tab.url, size = 16.dp, cornerRadius = 4.dp,
-                                            favicon = faviconsByTab[tab.id] ?: faviconsByHost[BrowserUtils.extractHost(tab.url)]
-                                        )
-                                    }
+                                    if (tab.isStartPage) SafariGlyph(SafariIcon.Grid3x3, colors.label, size = 14.dp)
+                                    else SiteMonogramAvatar(
+                                        title = tab.title, url = tab.url, size = 16.dp, cornerRadius = 4.dp,
+                                        favicon = faviconsByTab[tab.id] ?: faviconsByHost[BrowserUtils.extractHost(tab.url)]
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        if (tab.isStartPage) "Start Page" else tab.title.ifBlank { tab.url },
+                                        modifier = Modifier.weight(1f, fill = false),
+                                        style = SafariTypography.caption.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, fontSize = 13.sp),
+                                        color = if (active) colors.label else colors.secondaryLabel,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    if (tab.isStartPage) "Start Page" else tab.title.ifBlank { tab.url },
-                                    modifier = Modifier.weight(1f, fill = false),
-                                    style = SafariTypography.caption.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, fontSize = 13.sp),
-                                    color = if (active) colors.label else colors.secondaryLabel,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
                         }
                     }

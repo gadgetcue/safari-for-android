@@ -153,7 +153,8 @@ fun PadToolbar(
                         PadButton(SafariIcon.VerticalTabs, onClick = onSidebar)
                     }
                 }
-                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
+                // The compact bar has no Back until there is somewhere to go back to
+                if (compact == null || canGoBack || canGoForward) LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.liquidPress()) {
                     Row {
                         PadButton(SafariIcon.Back, canGoBack, onBackLongPress, onBack)
                         // Forward only takes room once there is somewhere to go, as on iPhone
@@ -223,7 +224,7 @@ private fun CompactTabRow(model: CompactTabs, activeId: String, address: @Compos
         val room = maxWidth
         val others = (tabs.size - 1).coerceAtLeast(1)
         // Measured from the iPad: half the bar with two tabs, about a third with more
-        val active = (room * (if (tabs.size <= 2) 0.5f else 0.36f)).coerceAtLeast(220.dp.coerceAtMost(room))
+        val active = (room / tabs.size.coerceIn(1, 3)).coerceAtLeast(220.dp.coerceAtMost(room))
         val other = ((room - active) / others).coerceAtLeast(112.dp)
         val scroll = rememberScrollState()
         val step = with(LocalDensity.current) { (other + 1.dp).roundToPx() }

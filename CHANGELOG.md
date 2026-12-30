@@ -9,6 +9,7 @@
 - A card swells a little under your finger
 
 **Search and tabs, as on iPad**
+- The Start Page now passes under a frosted strip below the toolbar and tabs, as on iPad
 - In landscape, searching opens a panel at the top over the dimmed page, and on a new tab you type straight into the toolbar, as on iPad
 - New iPad choice under Settings > Tabs: the address and tab pills on top when the phone is upright, with the sidebar sliding over the page
 

@@ -1,6 +1,7 @@
 package com.ios.safari.ui
 
 import androidx.compose.ui.graphics.lerp
+import com.ios.safari.ui.components.topBlur
 import com.ios.safari.ui.components.dropFrom
 import com.ios.safari.ui.components.dropRows
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -455,6 +456,11 @@ fun SafariBrowserApp(
                         }
                 ) {
                     SafariHomeHub(
+                                            modifier = Modifier.topBlur(
+                                                height = if (layoutMode == "ipad" && !barAtBottom) statusBarTop + topBar else 0.dp,
+                                                tint = (if (SafariTheme.colors.isDark || controller.isPrivateMode) Color(0xFF1C1C1E) else Color(0xFFF9F9FB)).copy(alpha = 0.62f),
+                                                line = SafariTheme.colors.label.copy(alpha = 0.08f)
+                                            ),
                                             sidebarToGo = if (isVerticalLayout) 0.dp else sidebarWidth - sidebarTarget,
                                             selectedSegment = controller.homeSegment,
                                             onSelectSegment = { controller.homeSegment = it },
@@ -472,7 +478,8 @@ fun SafariBrowserApp(
                                             downloads = state.downloads,
                                             onOpenDownloads = { controller.activeSheet = SafariSheet.DOWNLOADS },
                                             faviconsByHost = controller.webViewManager.faviconsByHost,
-                                            topContentPadding = topChromePad,
+                                            // No segment pill on the iPad's Start Page, so Favorites starts right under the bars
+                                            topContentPadding = if (layoutMode == "ipad" && controller.homeSegment == 0) topChromePad - 44.dp else topChromePad,
                                             bottomContentPadding = bottomChromePad,
                                             statusBarTopPadding = statusBarTop,
                                             showTopSegmentPill = false,
@@ -512,7 +519,8 @@ fun SafariBrowserApp(
                                         )
                 }
                 // Hoisted sibling Top 4-icon Liquid Glass pill so it gets REAL live scroll-reactive GPU blur!
-                if (!covered && !controller.isEditingAddress) {
+                // iPad keeps Bookmarks, Reading List and History in its sidebar
+                if (!covered && !controller.isEditingAddress && (layoutMode != "ipad" || controller.homeSegment != 0)) {
                     CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
                     com.ios.safari.ui.screens.TopHomeSegmentPill(
                         selectedIndex = controller.homeSegment,

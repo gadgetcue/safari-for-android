@@ -1,0 +1,47 @@
+package com.ios.safari.ui.components
+
+import android.os.Build
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+
+/**
+ * iPad's frosted strip under the toolbar and tab bar: what scrolls up there is blurred and washed with
+ * [tint], closed by a hairline. Android 11 and older cannot blur, so the wash is just heavier there.
+ */
+@Composable
+fun Modifier.topBlur(height: Dp, tint: Color, line: Color): Modifier {
+    if (height <= 0.dp) return this
+    val content = rememberGraphicsLayer()
+    val blurred = rememberGraphicsLayer()
+    return drawWithContent {
+        content.record { this@drawWithContent.drawContent() }
+        drawLayer(content)
+        val strip = height.toPx()
+        val radius = 24.dp.toPx()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // A margin below the strip, so the blur has something to take from at its lower edge
+            blurred.record(IntSize(size.width.roundToInt(), (strip + radius).roundToInt())) { drawLayer(content) }
+            blurred.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+            clipRect(bottom = strip) {
+                drawLayer(blurred)
+                drawRect(tint, size = Size(size.width, strip))
+            }
+        } else {
+            drawRect(tint.copy(alpha = 0.92f), size = Size(size.width, strip))
+        }
+        drawLine(line, Offset(0f, strip), Offset(size.width, strip), 1f)
+    }
+}

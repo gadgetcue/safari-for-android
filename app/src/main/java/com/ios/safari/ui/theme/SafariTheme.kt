@@ -83,7 +83,7 @@ private val LightSafariColors = SafariColors(
     liquidGlassTint = 0.42f
 )
 
-private val DarkSafariColors = SafariColors(
+internal val DarkSafariColors = SafariColors(
     isDark = true,
     isPrivate = false,
     background = Color(0xFF000000),
@@ -101,8 +101,8 @@ private val DarkSafariColors = SafariColors(
     green = Color(0xFF30D158),
     orange = Color(0xFFFF9F0A),
     purple = Color(0xFFBF5AF2),
-    glassSurface = Color(0x7A242428),
-    glassElevated = Color(0xA82E2E33),
+    glassSurface = Color(0x7A262626),
+    glassElevated = Color(0xA82E2E2E),
     glassBorder = Color(0x26FFFFFF),
     glassInnerHighlight = Color(0x59FFFFFF),
     glassBottomHighlight = Color(0x24FFFFFF),
@@ -288,7 +288,8 @@ val SafariColors.popupTint: Color
     get() {
         // The Clear to Tinted slider reaches menus too, within what keeps their labels readable
         // Over a dark page, how thick the glass is barely shows, so there the slider moves its shade too
-        val base = if (isDark) lerp(Color(0xFF0E0E10), Color(0xFF404044), liquidGlassTint).copy(alpha = 0.78f) else Color(0xD6F6F6F8)
+        // Dark, matched to iOS: mid grey over a white page, near black over a dark one
+        val base = if (isDark) lerp(Color(0xFF08080A), Color(0xFF3E3E3E), liquidGlassTint).copy(alpha = 0.66f) else Color(0xD6F6F6F8)
         return base.copy(alpha = (base.alpha + 0.35f * (liquidGlassTint - 0.42f)).coerceIn(0.6f, 0.97f))
     }
 

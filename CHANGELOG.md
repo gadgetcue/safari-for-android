@@ -3,6 +3,14 @@
 ## Unreleased
 
 - Welcome screens on first launch, as on iOS: choose your tab bar and appearance, make Safari the default browser, and follow GadgetCue
+- Long press lifts a tab card so it can be carried to a new place; it is a little see-through on the way and springs into its slot.
+- Tab groups change from the bottom bar only, not by swiping over the cards.
+- Every list and page of the app bounces past its ends as on iOS.
+- Dark menus and bars share one neutral glass, matched to iPhone.
+
+- Held upright, the live page now shrinks into its tab card and grows back out, with no picture standing in for it.
+- Swiping up on the bottom bar picks the page up: it follows your finger while the tab grid sits blurred behind it, then drops into its card, or springs back if you let go low down.
+
 - A tab card swiped left in the overview grows slightly, stays upright, and the others glide into the gap. A short swipe, or a swipe to the right, springs back, as on iPhone.
 - Card size and spacing in the overview now follow iPhone.
 - Shake the phone to undo closing a tab. The "Tab Closed, Undo" pill now shows over the tab overview too.

@@ -28,28 +28,39 @@ class TabWindow {
     /** The overview has arrived and nothing is flying. */
     var settled by mutableStateOf(false)
     var card: (String) -> Rect? = { null }
+    /** Where the window is while the finger holds it, or was when the finger let go. Null is the whole screen. */
+    var held by mutableStateOf<Rect?>(null)
+    /** The finger is still down. */
+    var holding by mutableStateOf(false)
+    /** The status bar's height on a phone held upright: cards start below it. */
+    var inset = 0f
 }
+
+private fun between(a: Float, b: Float, t: Float) = a + (b - a) * t
 
 fun Modifier.tabWindow(window: TabWindow, active: Boolean): Modifier = graphicsLayer {
     val id = window.tab
-    if (!active || id == null) return@graphicsLayer
-    val card = window.card(id) ?: return@graphicsLayer
-    if (size.width <= 0f) return@graphicsLayer
+    if (!active || id == null || size.width <= 0f) return@graphicsLayer
     val t = window.zoom.value.coerceIn(0f, 1f)
-    if (t >= 1f) return@graphicsLayer
-    val small = card.width / size.width
-    val scale = small + (1f - small) * t
+    val held = window.held
+    if (t >= 1f && held == null) return@graphicsLayer
+    val from = held ?: Rect(0f, 0f, size.width, size.height)
+    // Under the finger the window needs no card yet
+    val card = window.card(id) ?: if (t >= 1f) from else return@graphicsLayer
+    val width = between(card.width, from.width, t)
+    val scale = width / size.width
+    val cut = window.inset * (1f - t)
     transformOrigin = TransformOrigin(0f, 0f)
     scaleX = scale
     scaleY = scale
-    translationX = card.left * (1f - t)
-    translationY = card.top * (1f - t)
+    translationX = between(card.left, from.left, t)
+    translationY = between(card.top, from.top, t) - cut * scale
     // The window is cut to the card's shape as it gets there, and its corners round
-    val tall = card.height / small + (size.height - card.height / small) * t
-    val round = 18.dp.toPx() * (1f - t) / scale
+    val tall = between(card.height / (card.width / size.width), from.height / (from.width / size.width), t)
+    val round = between(18.dp.toPx(), 40.dp.toPx() * from.width / size.width, t) / scale
     shape = object : Shape {
         override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-            Outline.Rounded(RoundRect(0f, 0f, size.width, tall.coerceAtMost(size.height), CornerRadius(round)))
+            Outline.Rounded(RoundRect(0f, cut, size.width, (cut + tall).coerceAtMost(size.height), CornerRadius(round)))
     }
     clip = true
     // The last stretch turns into the card's own picture

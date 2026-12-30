@@ -1,5 +1,6 @@
 package com.ios.safari.ui.screens
 
+import com.ios.safari.ui.theme.popupTint
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -362,7 +363,7 @@ fun ReaderModeView(
             LiquidGlassSurface(
                 shape = CircleShape,
                 elevation = 12.dp,
-                tintColor = Color(0xE01C1C1E),
+                tintColor = com.ios.safari.ui.theme.DarkSafariColors.popupTint,
                 borderColor = Color(0x33FFFFFF)
             ) {
                 Row(

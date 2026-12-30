@@ -166,6 +166,11 @@ fun SafariBrowserApp(
         websiteTinting = settings.websiteTinting
     ) {
         val colors = SafariTheme.colors
+    // Every list bounces past its ends as on iOS
+    val bounceDensity = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.foundation.LocalOverscrollFactory provides remember(bounceDensity) { com.ios.safari.ui.components.RubberBandFactory(bounceDensity) }
+    ) {
     var addingToHome by remember { mutableStateOf<Pair<String, String>?>(null) }
     var listening by remember { mutableStateOf(false) }
     val startVoice = {
@@ -407,11 +412,46 @@ fun SafariBrowserApp(
         val chrome = com.ios.safari.ui.components.rememberBackdrop(settings.glassBlurEnabled && (activeTab.isStartPage || activeTab.isReaderMode), true)
 
         val tabWindow = remember { com.ios.safari.ui.components.TabWindow() }
-        // The live window flies on its side, and upright when the tab rail is part of it
-        val liveWindow = landscape || isVerticalLayout
         val flying = tabWindow.tab != null
-        // On its side the window's own bars stay until the overview has arrived, so they fly with it
-        val covered = controller.showTabOverview && (!liveWindow || tabWindow.settled)
+        // The window's own bars stay until the overview has arrived, so they fly with it
+        val covered = controller.showTabOverview && tabWindow.settled
+        var windowSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
+        tabWindow.inset = if (landscape || isVerticalLayout) 0f
+            else WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
+
+        // Swiping up on the bar picks the page up: it shrinks under the finger, the grid behind it
+        fun liftWindow(drag: androidx.compose.ui.geometry.Offset) {
+            val (w, h) = windowSize
+            if (w <= 0f) return
+            if (!tabWindow.holding) {
+                if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
+                tabWindow.holding = true
+                tabWindow.settled = false
+                tabWindow.tab = activeTab.id
+                scope.launch { tabWindow.zoom.snapTo(1f) }
+                controller.showTabOverview = true
+            }
+            val scale = (1f + drag.y / h * 1.1f).coerceIn(0.45f, 1f)
+            val bottom = h + drag.y.coerceAtMost(0f) * 0.7f
+            val left = w / 2f + drag.x - scale * w / 2f
+            tabWindow.held = androidx.compose.ui.geometry.Rect(left, bottom - scale * h, left + scale * w, bottom)
+        }
+        fun dropWindow(up: Boolean) {
+            if (!tabWindow.holding) return
+            tabWindow.holding = false
+            if (up) return
+            // Let go low down: the page goes back to the whole screen
+            controller.showTabOverview = false
+            val from = tabWindow.held ?: return
+            val full = androidx.compose.ui.geometry.Rect(0f, 0f, windowSize.width, windowSize.height)
+            scope.launch {
+                androidx.compose.animation.core.animate(
+                    0f, 1f, animationSpec = androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)
+                ) { p, _ -> tabWindow.held = androidx.compose.ui.geometry.lerp(from, full, p) }
+                tabWindow.held = null
+                tabWindow.tab = null
+            }
+        }
 
         androidx.compose.runtime.CompositionLocalProvider(
             com.ios.safari.ui.components.LocalBackdrop provides backdrop,
@@ -471,6 +511,7 @@ fun SafariBrowserApp(
             // The page, its bar and the sidebar are one window, which flies to its card and back
             Box(
                 Modifier.fillMaxSize()
+                    .onSizeChanged { windowSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
                     .tabWindow(tabWindow, flying)
                     .then(if (flying) Modifier.background(colors.background) else Modifier)
             ) {
@@ -960,15 +1001,22 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                             else if (settings.landscapeSidebarEnabled) ({ setSidebar("open") }) else null,
                         onTabDrag = { dragTabs(it) },
                         onTabDragEnd = { releaseTabs(it) },
-                        onSwipeUpOverview = {
-                            if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
-                            controller.showTabOverview = true
-                        }
+                        onSwipeUpDrag = { liftWindow(it) },
+                        onSwipeUpEnd = { dropWindow(it) }
                     )
                 }
 
                 Box(
                     modifier = Modifier.align(if (isTopLayout) Alignment.TopCenter else Alignment.BottomCenter).padding(start = sidebarWidth)
+                        // The bar is gone soon after the page leaves the screen's edges
+                        .graphicsLayer {
+                            val held = tabWindow.held
+                            alpha = when {
+                                tabWindow.tab == null || landscape -> 1f
+                                held != null -> ((held.width / size.width.coerceAtLeast(1f) - 0.8f) / 0.2f).coerceIn(0f, 1f) * ((tabWindow.zoom.value - 0.8f) / 0.2f).coerceIn(0f, 1f)
+                                else -> ((tabWindow.zoom.value - 0.7f) / 0.3f).coerceIn(0f, 1f)
+                            }
+                        }
                 ) {
                     androidx.compose.animation.AnimatedContent(
                         targetState = if (isTopLayout) 0 else if (controller.isFindingOnPage) 1 else if (controller.isDistractionMode) 2 else 0,
@@ -1148,7 +1196,7 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                     .padding(bottom = if (controller.showTabOverview) 76.dp else 82.dp)
             ) {
                 val dark = SafariTheme.colors.isDark
-                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, tintColor = if (dark) Color(0xEB1C1C1E) else Color(0xEBFFFFFF)) {
+                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, tintColor = SafariTheme.colors.popupTint) {
                     Row(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1260,7 +1308,7 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                     faviconsByTab = controller.webViewManager.faviconsByTab,
                     faviconsByHost = controller.webViewManager.faviconsByHost,
                     onSelectTab = { controller.selectTab(it) },
-                    window = tabWindow.takeIf { liveWindow },
+                    window = tabWindow,
                     onShowTab = { controller.selectTab(it, keepOverview = true) },
                     glassBlur = settings.glassBlurEnabled,
                     autoTopics = settings.autoTopics,
@@ -1844,7 +1892,8 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
         // Over everything, and composed last so that Back reaches it first
         if (!settings.onboardingDone) com.ios.safari.ui.screens.OnboardingScreen(controller)
     }
-}
+    }
+    }
 
 @Composable
 private fun SafariContextMenuOverlay(
@@ -1953,7 +2002,6 @@ private fun SafariContextMenuOverlay(
                             .heightIn(max = menuMax)
                             .popupGlass(colors, 26.dp)
                             // Over a white page the dark glass turns pale, and white rows are hard to read
-                            .background(if (colors.isDark) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f) else androidx.compose.ui.graphics.Color.Transparent)
                             .verticalScroll(rememberScrollState())
                             .padding(vertical = 8.dp)
                     ) {
@@ -1991,7 +2039,6 @@ private fun SafariContextMenuOverlay(
                                 .heightIn(max = menuMax)
                                 .popupGlass(colors, 26.dp)
                                 // Over a white page the dark glass turns pale, and white rows are hard to read
-                                .background(if (colors.isDark) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f) else androidx.compose.ui.graphics.Color.Transparent)
                                 .verticalScroll(rememberScrollState())
                                 .padding(vertical = 8.dp)
                         ) {

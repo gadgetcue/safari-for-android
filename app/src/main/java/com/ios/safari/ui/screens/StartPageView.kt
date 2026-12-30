@@ -1,5 +1,6 @@
 package com.ios.safari.ui.screens
 
+import com.ios.safari.ui.theme.popupTint
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -157,7 +158,7 @@ fun StartPageView(
                         }
                         LiquidGlassSurface(
                             shape = RoundedCornerShape(18.dp),
-                            tintColor = Color(0xC22D2D34),
+                            tintColor = com.ios.safari.ui.theme.SafariTheme.colors.popupTint,
                             elevation = 6.dp
                         ) {
                             Text(

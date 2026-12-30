@@ -38,6 +38,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -395,6 +399,28 @@ fun TopHomeSegmentPill(
  * photo-8.png — Favorites Grid + Recently Viewed Tab Group Cards + Edit Pill
  */
 @OptIn(ExperimentalFoundationApi::class)
+/**
+ * A tile answers the finger on its picture only, as on iOS: it darkens in its own shape, with no
+ * light over the name and the room around it. A keyboard or remote still gets a ring round it.
+ */
+@Composable
+private fun Modifier.tilePress(source: MutableInteractionSource, corner: Dp): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
+    val shade by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 0.24f else 0f,
+        androidx.compose.animation.core.tween(if (pressed) 60 else 280),
+        label = "tileShade"
+    )
+    val ring = com.ios.safari.ui.theme.LocalSafariColors.current.accent
+    return drawWithContent {
+        drawContent()
+        val round = androidx.compose.ui.geometry.CornerRadius(corner.toPx())
+        if (shade > 0f) drawRoundRect(Color.Black.copy(alpha = shade), cornerRadius = round)
+        if (focused) drawRoundRect(ring, cornerRadius = round, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+    }
+}
+
 @Composable
 private fun StartPageGridContent(
     config: StartPageConfig,
@@ -435,7 +461,6 @@ private fun StartPageGridContent(
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    var favoritesOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     // Eight to a row on its side, four upright, as on iPhone
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     // On its side the row holds what fits, so it takes more or fewer as a sidebar closes or opens
@@ -484,36 +509,14 @@ private fun StartPageGridContent(
         if (config.showFavorites) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (groupName == "Tabs") "Favorites" else groupName,
-                            style = SafariTypography.title2.copy(fontSize = 21.sp),
-                            color = primaryText
-                        )
-                        if (favorites.size >= columns * 2) {
-                            val moreColor = if (primaryText == Color.White) Color(0xD9FFFFFF) else colors.secondaryLabel
-                            Row(
-                                modifier = Modifier.iosBounceClick { favoritesOpen = !favoritesOpen },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(if (favoritesOpen) "Show Less" else "Show All", style = SafariTypography.subheadline, color = moreColor)
-                                Spacer(Modifier.width(3.dp))
-                                val turn by androidx.compose.animation.core.animateFloatAsState(if (favoritesOpen) 90f else 0f, label = "favoritesChevron")
-                                Box(Modifier.graphicsLayer { rotationZ = turn }) {
-                                    SafariGlyph(SafariIcon.ChevronRight, moreColor, size = 13.dp)
-                                }
-                            }
-                        }
-                    }
+                    Text(
+                        text = if (groupName == "Tabs") "Favorites" else groupName,
+                        style = SafariTypography.title2.copy(fontSize = 21.sp),
+                        color = primaryText
+                    )
 
-                    // As on iOS two rows show at first. The "Add" tile, a null entry, is always among them:
-                    // after the last favorite, or in the last place of the second row while there are more
-                    val before = if (favoritesOpen) favorites.size else minOf(favorites.size, columns * 2 - 1)
-                    val rows = (favorites.take(before) + null + favorites.drop(before)).chunked(columns)
+                    // Every favorite is shown, with the "Add" tile, a null entry, after the last one
+                    val rows = (favorites + null).chunked(columns)
                     var dragId by remember { mutableStateOf<String?>(null) }
                     var drag by remember { mutableStateOf(Offset.Zero) }
                     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -527,12 +530,13 @@ private fun StartPageGridContent(
                         ) {
                             rowItems.forEachIndexed { column, item ->
                                 if (item == null) {
+                                    val addPress = remember { MutableInteractionSource() }
                                     Column(
-                                        modifier = Modifier.weight(1f).iosBounceClick { onAddFavorite() },
+                                        modifier = Modifier.weight(1f).clickable(addPress, indication = null) { onAddFavorite() },
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Box(
-                                            Modifier.size(tile).clip(RoundedCornerShape(14.dp)).background(colors.cardBackground),
+                                            Modifier.size(tile).tilePress(addPress, 14.dp).clip(RoundedCornerShape(14.dp)).background(colors.cardBackground),
                                             contentAlignment = Alignment.Center
                                         ) { SafariGlyph(SafariIcon.Plus, colors.secondaryLabel, size = 24.dp) }
                                         Spacer(Modifier.height(6.dp))
@@ -547,6 +551,7 @@ private fun StartPageGridContent(
                                         label = "favoriteLift"
                                     )
                                     val latestItems by rememberUpdatedState(favorites)
+                                    val press = remember { MutableInteractionSource() }
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
@@ -559,7 +564,7 @@ private fun StartPageGridContent(
                                                 translationX = if (lifted) drag.x else 0f
                                                 translationY = if (lifted) drag.y else 0f
                                             }
-                                            .clickable { onOpenUrl(item.url) }
+                                            .clickable(press, indication = null) { onOpenUrl(item.url) }
                                             // Hold for the menu; hold and move to rearrange
                                             .pointerInput(item.id) {
                                                 detectDragGesturesAfterLongPress(
@@ -586,7 +591,9 @@ private fun StartPageGridContent(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Box {
-                                            FavoriteTile(item.title, item.url, faviconsByHost[host], tile)
+                                            Box(Modifier.tilePress(press, tile * 0.22f)) {
+                                                FavoriteTile(item.title, item.url, faviconsByHost[host], tile)
+                                            }
                                             IosDropdownMenu(expanded = menuFor == item.id, onDismissRequest = { menuFor = null }) {
                                                 fun entry(label: String, color: Color, action: () -> Unit): @Composable () -> Unit = {
                                                     DropdownMenuItem(text = { Text(label, color = color) }, onClick = { menuFor = null; action() })
@@ -614,23 +621,8 @@ private fun StartPageGridContent(
                             repeat((columns - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    Column(Modifier.glideHeight(columns)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                            rows.take(2).forEachIndexed { line, items -> favoriteRow(line, items) }
-                        }
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = favoritesOpen,
-                            // As on iOS the extra tiles stay where they are and fade, while what is
-                            // below slides over them
-                            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 300f), expandFrom = Alignment.Top, clip = false) +
-                                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(280)),
-                            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 300f), shrinkTowards = Alignment.Top, clip = false) +
-                                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(280))
-                        ) {
-                            Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                                rows.drop(2).forEachIndexed { line, items -> favoriteRow(line + 2, items) }
-                            }
-                        }
+                    Column(Modifier.glideHeight(columns), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        rows.forEachIndexed { line, items -> favoriteRow(line, items) }
                     }
                 }
             }

@@ -56,7 +56,20 @@ val AppTints = listOf(
     AppIcon("Graphite", "IconGraphite", R.drawable.ic_background_graphite, R.drawable.ic_foreground_graphite)
 )
 
+/** The icon chosen but not yet switched on. */
+private var chosenIcon: AppIcon? = null
+
+/**
+ * Switching the launcher entry the app was opened from closes it, so the switch waits until the
+ * person has left.
+ */
+fun applyChosenAppIcon(context: Context) {
+    chosenIcon?.let { setAppIcon(context, it) }
+    chosenIcon = null
+}
+
 fun currentAppIcon(context: Context): AppIcon {
+    chosenIcon?.let { return it }
     val all = AppStyles + AppTints
     return all.firstOrNull {
         context.packageManager.getComponentEnabledSetting(it.component(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -85,7 +98,7 @@ fun AppIconPicker() {
                         Column(
                             Modifier.weight(1f).iosBounceClick {
                                 chosen = icon
-                                setAppIcon(context, icon)
+                                chosenIcon = icon
                             },
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {

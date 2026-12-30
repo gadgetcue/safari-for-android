@@ -397,6 +397,66 @@ class SafariWebViewManager(
         return profile?.cookieManager ?: CookieManager.getInstance()
     }
 
+    private fun webStorage(): WebStorage = callbacks.webProfile()?.takeIf { hasPrivateProfile }
+        ?.let { ProfileStore.getInstance().getOrCreateProfile(it).webStorage } ?: WebStorage.getInstance()
+
+    /** Android lists stored data by origin but not cookies, so [visited] says which sites to ask about. */
+    fun websiteData(visited: List<String>, done: (List<WebsiteData>) -> Unit) {
+        val cookies = cookieManagerFor(false)
+        val withCookies = visited.asSequence().filter { it.startsWith("http") }
+            .map { BrowserUtils.extractHost(it) }.filter { it.isNotBlank() }.distinct()
+            .mapNotNull { host -> cookies.getCookie("https://$host")?.takeIf { it.isNotBlank() }?.let { host to it.split(';').size } }
+            .toMap()
+        webStorage().getOrigins { origins ->
+            val stored = origins.orEmpty().values.filterIsInstance<WebStorage.Origin>()
+                .groupBy({ BrowserUtils.extractHost(it.origin) }, { it })
+            done((withCookies.keys + stored.keys).filter { it.isNotBlank() }.sorted().map { host ->
+                WebsiteData(host, withCookies[host] ?: 0, stored[host].orEmpty().sumOf { it.usage }, stored[host].orEmpty().map { it.origin })
+            })
+        }
+    }
+
+    fun removeWebsiteData(sites: List<WebsiteData>) {
+        val cookies = cookieManagerFor(false)
+        val storage = webStorage()
+        sites.forEach { site ->
+            val address = "https://${site.host}"
+            val labels = site.host.split('.')
+            // A cookie goes only when named with the domain it was set for, so each parent is tried
+            val domains = listOf("") + (0 until (labels.size - 1).coerceAtLeast(0)).map { "; Domain=." + labels.drop(it).joinToString(".") }
+            cookies.getCookie(address)?.split(';')?.forEach { pair ->
+                val name = pair.substringBefore('=').trim()
+                domains.forEach { cookies.setCookie(address, "$name=; Max-Age=0; Path=/; Secure$it") }
+            }
+            site.origins.forEach { storage.deleteOrigin(it) }
+        }
+        cookies.flush()
+    }
+
+    // --- Tracking and fingerprinting ---
+
+    private val privacyScripts = mutableMapOf<String, Pair<String, androidx.webkit.ScriptHandler>>()
+
+    private fun privacyScript(isPrivate: Boolean): String {
+        val settings = callbacks.getSettings()
+        val protect = settings.fingerprintProtection == "all" || (isPrivate && settings.fingerprintProtection == "private")
+        return (if (settings.globalPrivacyControl) ShieldScripts.GPC_JS else "") +
+            (if (protect) ShieldScripts.FINGERPRINT_JS else "")
+    }
+
+    private fun syncPrivacyScript(tabId: String, webView: WebView) {
+        if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val wanted = privacyScript(tabId in privateTabIds)
+        if (privacyScripts[tabId]?.first.orEmpty() == wanted) return
+        privacyScripts.remove(tabId)?.second?.remove()
+        if (wanted.isNotEmpty()) {
+            privacyScripts[tabId] = wanted to androidx.webkit.WebViewCompat.addDocumentStartJavaScript(webView, wanted, setOf("*"))
+        }
+    }
+
+    private fun privacyHeaders(): Map<String, String> =
+        if (callbacks.getSettings().globalPrivacyControl) mapOf("Sec-GPC" to "1") else emptyMap()
+
     /** Whether this phone's WebView can keep profiles' cookies and website data apart. */
     val supportsProfiles: Boolean get() = hasPrivateProfile
 
@@ -453,7 +513,7 @@ class SafariWebViewManager(
     /** Loads [url] the way every address is loaded: from its saved copy offline, after asking if not secure. */
     fun load(tabId: String, webView: WebView, url: String) {
         if (showSavedCopy(tabId, webView, url)) return
-        if (warnsAbout(url)) askBeforeInsecure(tabId, webView, url) else webView.loadUrl(url)
+        if (warnsAbout(url)) askBeforeInsecure(tabId, webView, url) else webView.loadUrl(url, privacyHeaders())
     }
 
     /** True while the person has not yet said whether to open a page that is not secure. */
@@ -585,12 +645,14 @@ class SafariWebViewManager(
         syncYouTubeShield(tabId, webView)
         syncSocialShield(tabId, webView)
         syncSpotifyShield(tabId, webView)
+        syncPrivacyScript(tabId, webView)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(tabId: String, isPrivate: Boolean, desktopMode: Boolean): WebView {
         ContentBlocker.load(context)
         applyWebTheme()
+        if (callbacks.getSettings().webInspector) WebView.setWebContentsDebuggingEnabled(true)
         val webView = SafariWebView(context)
         webView.isPrivate = isPrivate
         if (isPrivate) {
@@ -616,6 +678,7 @@ class SafariWebViewManager(
         webView.overScrollMode = View.OVER_SCROLL_ALWAYS
 
         applySettingsToWebView(webView, isPrivate, desktopMode)
+        syncPrivacyScript(tabId, webView)
         // The page renders into its own layer, so the glass can draw it again as a finished picture.
         // Without this, sampling a WebView flashes the whole page blank (seen on a OnePlus 7T).
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -1317,12 +1380,14 @@ class SafariWebViewManager(
     }
 
     fun applyAllSettings() {
+        WebView.setWebContentsDebuggingEnabled(callbacks.getSettings().webInspector)
         webViews.forEach { (id, wv) ->
             val url = tabUrls[id].orEmpty()
             val host = BrowserUtils.extractHost(url)
             val desktop = callbacks.getDesktopForHost(host, callbacks.getSettings().defaultDesktopMode)
             applySettingsToWebView(wv, id in privateTabIds, desktop)
             wv.settings.textZoom = callbacks.getZoomForHost(host)
+            syncPrivacyScript(id, wv)
         }
     }
 
@@ -1638,6 +1703,7 @@ class SafariWebViewManager(
         youTubeShields.remove(tabId)
         socialShields.remove(tabId)
         spotifyShields.remove(tabId)
+        privacyScripts.remove(tabId)
         webViews.remove(tabId)?.let { wv ->
             wv.stopLoading()
             wv.removeAllViews()
@@ -1714,3 +1780,6 @@ internal fun darkenedColor(hex: String): String {
     val light = (0.299 * (rgb shr 16 and 255) + 0.587 * (rgb shr 8 and 255) + 0.114 * (rgb and 255)) / 255
     return if (light < 0.5) hex else "#121212"
 }
+
+/** What one site keeps on the phone. */
+data class WebsiteData(val host: String, val cookies: Int, val bytes: Long, val origins: List<String>)

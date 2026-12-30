@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Welcome screens on first launch, as on iOS: choose your tab bar and appearance, make Safari the default browser, and follow GadgetCue
+
 - Adaptive Dark Mode no longer colour-flips pages. Sites that stayed light are now darkened properly, and photos and logos keep their real colours.
 
 **Settings laid out as on iPhone**

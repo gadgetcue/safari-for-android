@@ -177,6 +177,8 @@ data class StartPageConfig(
 
 @Serializable
 data class SafariSettings(
+    /** The first-launch screens have been seen or skipped. */
+    val onboardingDone: Boolean = false,
     val searchEngine: SearchEngine = SearchEngine.GOOGLE,
     val searchSuggestions: Boolean = true,
     // iOS 27.3 layouts: "compact" (default!), "bottom", "top", "vertical"

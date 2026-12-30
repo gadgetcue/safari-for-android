@@ -693,9 +693,9 @@ private fun PermissionPage(controller: SafariController, kind: String) {
 private fun holdsBrowserRole(context: Context): Boolean = Build.VERSION.SDK_INT >= 29 &&
     context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_BROWSER) == true
 
-/** "Default Browser App": asks Android to make Safari the browser, or opens its default apps screen. */
+/** Whether Safari is the phone's browser, and a way to ask Android to make it so. */
 @Composable
-internal fun DefaultBrowserGroup() {
+internal fun rememberDefaultBrowser(): Pair<Boolean, () -> Unit> {
     val context = LocalContext.current
     var held by remember { mutableStateOf(holdsBrowserRole(context)) }
     val screen = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -709,12 +709,19 @@ internal fun DefaultBrowserGroup() {
         // Android stops showing the question after it has been refused, and answers at once
         if (result.resultCode != Activity.RESULT_OK && !held) openSettings()
     }
+    return held to {
+        val roles = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+        if (!held && Build.VERSION.SDK_INT >= 29 && roles?.isRoleAvailable(RoleManager.ROLE_BROWSER) == true) {
+            ask.launch(roles.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
+        } else openSettings()
+    }
+}
+
+/** "Default Browser App": asks Android to make Safari the browser, or opens its default apps screen. */
+@Composable
+internal fun DefaultBrowserGroup() {
+    val (held, request) = rememberDefaultBrowser()
     IosInsetGroup {
-        IosRow(title = "Default Browser App", value = if (held) "Safari" else "Not Safari", showChevron = true, onClick = {
-            val roles = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
-            if (!held && Build.VERSION.SDK_INT >= 29 && roles?.isRoleAvailable(RoleManager.ROLE_BROWSER) == true) {
-                ask.launch(roles.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
-            } else openSettings()
-        })
+        IosRow(title = "Default Browser App", value = if (held) "Safari" else "Not Safari", showChevron = true, onClick = request)
     }
 }

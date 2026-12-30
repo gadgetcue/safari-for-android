@@ -151,7 +151,9 @@ object BackupFile {
     fun restoredState(backup: PersistedSafariState, current: PersistedSafariState): PersistedSafariState =
         SafariStore.withoutPrivateTabs(backup).copy(
             // Downloaded files are not in a backup, so this phone's own list stays
-            downloads = current.downloads
+            downloads = current.downloads,
+            // A backup from before the welcome screens must not bring them back
+            settings = backup.settings.copy(onboardingDone = current.settings.onboardingDone)
         )
 
     /** Saved passwords are added to the ones here, never replacing the whole list. */

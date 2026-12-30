@@ -54,6 +54,20 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.ios.safari.ui.components.LocalPageTitle
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import com.ios.safari.BuildConfig
 import com.ios.safari.data.SafariSettings
 import com.ios.safari.data.SearchEngine
@@ -128,8 +142,12 @@ fun SafariSettingsSheetContent(
     val list = rememberLazyListState()
     val pageList = rememberLazyListState()
     LaunchedEffect(page) { pageList.scrollToItem(0) }
-    SheetFrame(
-        title = settingsPageTitle(page),
+    // On its side Settings has two panes, as on iPad: the sections, and the one that is chosen
+    val wide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var section by rememberSaveable { mutableStateOf("general") }
+    LaunchedEffect(section) { if (wide) list.scrollToItem(0) }
+    val frame: @Composable () -> Unit = { SheetFrame(
+        title = if (wide && page.isEmpty()) SettingsSection.entries.first { it.id == section }.title else settingsPageTitle(page),
         scrolled = if (page.isEmpty()) list.canScrollBackward else pageList.canScrollBackward,
         button = { place ->
             SheetIconButton(SafariIcon.Check, "Done", place, prominent = true, onClick = onDismiss)
@@ -164,8 +182,14 @@ fun SafariSettingsSheetContent(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top + 4.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Header card, as iOS shows at the top of a settings page
-            item {
+            fun part(id: String, content: @Composable () -> Unit) {
+                if (!wide) item(key = id) { content() }
+                else if (section == id) item(key = id) {
+                    CompositionLocalProvider(LocalPageTitle provides SettingsSection.entries.first { it.id == id }.title) { content() }
+                }
+            }
+            // Header card, as iOS shows at the top of a settings page. On its side it heads the sidebar
+            if (!wide) item {
                 Column(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.cardBackground).padding(vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -176,10 +200,10 @@ fun SafariSettingsSheetContent(
                 }
             }
 
-            item { DefaultBrowserGroup() }
+            part("default") { DefaultBrowserGroup() }
 
             // Search
-            item {
+            part("search") {
                 IosInsetGroup(
                     header = "Search",
                     footer = "Private Browsing uses only what is on this phone for suggestions."
@@ -258,7 +282,7 @@ fun SafariSettingsSheetContent(
             }
 
             // General
-            item {
+            part("general") {
                 IosInsetGroup(header = "General") {
                     IosRow(title = "AutoFill", showChevron = true, onClick = { page = "autofill" })
                     IosDivider()
@@ -351,7 +375,7 @@ fun SafariSettingsSheetContent(
             }
 
             // Tabs
-            item {
+            part("tabs") {
                 IosInsetGroup(
                     header = "Tabs",
                     footer = "Choose where the bar and tabs sit."
@@ -441,7 +465,7 @@ fun SafariSettingsSheetContent(
             }
 
             // Profiles
-            item {
+            part("profiles") {
                 val state = controller.persistedState
                 IosInsetGroup(
                     header = "Profiles",
@@ -468,7 +492,7 @@ fun SafariSettingsSheetContent(
             }
 
             // Privacy & Security
-            item {
+            part("privacy") {
                 IosInsetGroup(header = "Privacy & Security") {
                     IosRow(
                         title = "Prevent Cross-Site Tracking",
@@ -527,7 +551,7 @@ fun SafariSettingsSheetContent(
             }
 
             // History and Website Data
-            item {
+            part("history") {
                 IosInsetGroup(header = "History and Website Data", footer = importNote) {
                     IosRow(title = "Import", titleColor = colors.accent, onClick = { import.launch(arrayOf("*/*")) })
                     IosDivider()
@@ -538,7 +562,7 @@ fun SafariSettingsSheetContent(
             }
 
             // Settings for Websites
-            item {
+            part("websites") {
                 IosInsetGroup(header = "Settings for Websites") {
                     val rows = listOf(
                         "notify" to "Notify Me", "zoom" to "Page Zoom", "desktop" to "Request Desktop Website",
@@ -553,7 +577,7 @@ fun SafariSettingsSheetContent(
             }
 
             // Reading List
-            item {
+            part("reading") {
                 IosInsetGroup(header = "Reading List", footer = "Saves Reading List pages to this phone, to read with no connection.") {
                     IosRow(
                         title = "Automatically Save Offline",
@@ -568,7 +592,7 @@ fun SafariSettingsSheetContent(
             }
 
             // Advanced
-            item {
+            part("advanced") {
                 IosInsetGroup(header = "Advanced") {
                     IosRow(
                         title = "JavaScript",
@@ -577,7 +601,7 @@ fun SafariSettingsSheetContent(
                 }
             }
             // Appearance
-            item {
+            part("appearance") {
                 IosInsetGroup(
                     header = "Appearance & Liquid Glass",
                     footer = "Left is clearer, right is more tinted."
@@ -649,18 +673,18 @@ fun SafariSettingsSheetContent(
                 }
             }
 
-            item {
+            part("icon") {
                 IosInsetGroup(header = "App Icon", footer = "Home Screen may take a moment.") {
                     AppIconPicker()
                 }
             }
 
-            item { WidgetSettingsGroup() }
+            part("widgets") { WidgetSettingsGroup() }
 
-            item { VpnSettingsGroup(onOpenLink) }
+            part("vpn") { VpnSettingsGroup(onOpenLink) }
 
             // Content Blockers
-            item {
+            part("blockers") {
                 IosInsetGroup(
                     header = "Content Blockers",
                     footer = "Blocks ads, trackers and crypto-miners."
@@ -747,10 +771,10 @@ fun SafariSettingsSheetContent(
                 }
             }
 
-            item { backupGroup() }
+            part("backup") { backupGroup() }
 
             // About
-            item {
+            part("about") {
                 IosInsetGroup(
                     header = "About",
                     footer = "Unofficial. Not affiliated with Apple."
@@ -778,6 +802,78 @@ fun SafariSettingsSheetContent(
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
+        }
+    } }
+    if (!wide) frame() else Row(
+        // Clear of a camera cut-out, which sits at one end when the phone is on its side
+        Modifier.fillMaxSize().background(colors.groupedBackground)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+    ) {
+        Box(Modifier.width(SIDEBAR).fillMaxHeight()) {
+            SettingsSidebar(section) { chosen -> focus.clearFocus(); page = ""; section = chosen }
+        }
+        Box(Modifier.width(0.5.dp).fillMaxHeight().background(colors.separator))
+        Box(Modifier.weight(1f).fillMaxHeight()) { frame() }
+    }
+}
+
+private val SIDEBAR = 270.dp
+
+/** The sections of Settings, in the order of the list. */
+private enum class SettingsSection(val id: String, val title: String, val icon: SafariIcon, val color: Long) {
+    DEFAULT("default", "Default Browser", SafariIcon.Globe, 0xFF0A84FF),
+    SEARCH("search", "Search", SafariIcon.Search, 0xFF8E8E93),
+    GENERAL("general", "General", SafariIcon.Gear, 0xFF8E8E93),
+    TABS("tabs", "Tabs", SafariIcon.Tabs, 0xFF0A84FF),
+    PROFILES("profiles", "Profiles", SafariIcon.Person, 0xFF30B0C7),
+    PRIVACY("privacy", "Privacy & Security", SafariIcon.LockShield, 0xFF0A84FF),
+    HISTORY("history", "History & Website Data", SafariIcon.History, 0xFF5E5CE6),
+    WEBSITES("websites", "Settings for Websites", SafariIcon.Sliders, 0xFF34C759),
+    READING("reading", "Reading List", SafariIcon.Glasses, 0xFFFF9F0A),
+    ADVANCED("advanced", "Advanced", SafariIcon.FilterLines, 0xFF8E8E93),
+    APPEARANCE("appearance", "Appearance & Liquid Glass", SafariIcon.Palette, 0xFFAF52DE),
+    ICON("icon", "App Icon", SafariIcon.Sparkles, 0xFF5E5CE6),
+    WIDGETS("widgets", "Widgets", SafariIcon.Grid3x3, 0xFF30B0C7),
+    VPN("vpn", "VPN", SafariIcon.Shield, 0xFF34C759),
+    BLOCKERS("blockers", "Content Blockers", SafariIcon.ShieldBan, 0xFFFF453A),
+    BACKUP("backup", "Backup & Restore", SafariIcon.ArrowDownLeftCircle, 0xFF34C759),
+    ABOUT("about", "About", SafariIcon.Info, 0xFF8E8E93)
+}
+
+@Composable
+private fun SettingsSidebar(selected: String, onSelect: (String) -> Unit) {
+    val colors = SafariTheme.colors
+    val list = rememberLazyListState()
+    SheetFrame(title = "Settings", button = {}, scrolled = list.canScrollBackward) { behind, top ->
+        LazyColumn(
+            state = list,
+            modifier = behind,
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = top + 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SafariCompassLogo(size = 40.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Safari by @gadgetcue", style = SafariTypography.headline, color = colors.label)
+                }
+            }
+            items(SettingsSection.entries, key = { it.id }) { entry ->
+                Row(
+                    Modifier.fillMaxWidth().clip(CircleShape)
+                        .background(if (entry.id == selected) colors.label.copy(alpha = 0.1f) else Color.Transparent)
+                        .clickable { onSelect(entry.id) }
+                        .semantics { this.selected = entry.id == selected }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Color(entry.color)), contentAlignment = Alignment.Center) {
+                        SafariGlyph(entry.icon, Color.White, size = 17.dp, strokeWidth = 2f)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(entry.title, style = SafariTypography.body, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }

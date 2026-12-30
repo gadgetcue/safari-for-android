@@ -805,6 +805,9 @@ fun IosAlertDialog(
     }
 }
 
+/** The title already over the page, which a group's header then does not say again. */
+val LocalPageTitle = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
 /**
  * iOS 27 concentric inset grouped card (20dp radius).
  */
@@ -818,7 +821,7 @@ fun IosInsetGroup(
 ) {
     val colors = SafariTheme.colors
     Column(modifier = modifier.fillMaxWidth()) {
-        if (header != null) {
+        if (header != null && header != LocalPageTitle.current) {
             Text(
                 text = header.uppercase(),
                 style = SafariTypography.caption.copy(

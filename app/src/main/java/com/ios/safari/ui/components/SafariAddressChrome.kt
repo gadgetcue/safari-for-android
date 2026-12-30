@@ -563,11 +563,17 @@ fun SafariAddressChrome(
                 horizontalArrangement = Arrangement.spacedBy(if (isCompactLayout && !isCompacted) 8.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // LEFT SCULPTED LIQUID GLASS CIRCLE: Back (<) — Compact & Vertical modes
+                // Left: Back, and once there is somewhere to go forward to, Back and Forward in one
+                // capsule, as on iPhone
                 if (isCompactLayout && sideWidth > 1.dp) {
+                    val back = canGoBack || !tab.isStartPage
+                    val forwardRoom by animateDpAsState(
+                        if (canGoForward) sideWidth * 0.65f else 0.dp,
+                        spring(dampingRatio = 1f, stiffness = 500f), label = "forwardRoom"
+                    )
                     Box(
                         modifier = Modifier
-                            .size(sideWidth)
+                            .size(sideWidth + forwardRoom, sideWidth)
                             .liquidPress()
                             .graphicsLayer {
                                 scaleX = sideScale
@@ -575,27 +581,38 @@ fun SafariAddressChrome(
                                 alpha = sideScale * MenuMorph.sideAlpha(MenuMorph.progress)
                             }
                     ) {
-                        LiquidGlassSurface(
-                            shape = CircleShape,
-                            elevation = 14.dp,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .combinedClickable(
-                                    enabled = canGoBack || !tab.isStartPage,
-                                    onClick = onBack,
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onBackLongPress()
-                                    }
-                                )
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                SafariGlyph(
-                                    SafariIcon.Back,
-                                    if (canGoBack || !tab.isStartPage) colors.toolbarIcon else colors.toolbarIconDisabled,
-                                    size = 20.dp,
-                                    strokeWidth = 2.15f
-                                )
+                        LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.fillMaxSize()) {
+                            Row(Modifier.fillMaxSize()) {
+                                Box(
+                                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape).combinedClickable(
+                                        enabled = back,
+                                        onClick = onBack,
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onBackLongPress()
+                                        }
+                                    ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    SafariGlyph(
+                                        SafariIcon.Back,
+                                        if (back) colors.toolbarIcon else colors.toolbarIconDisabled,
+                                        size = 20.dp,
+                                        strokeWidth = 2.15f
+                                    )
+                                }
+                                if (canGoForward) Box(
+                                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape).combinedClickable(
+                                        onClick = onForward,
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onForwardLongPress()
+                                        }
+                                    ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    SafariGlyph(SafariIcon.Forward, colors.toolbarIcon, size = 20.dp, strokeWidth = 2.15f)
+                                }
                             }
                         }
                     }

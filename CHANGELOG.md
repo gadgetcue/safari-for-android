@@ -7,6 +7,7 @@
 - Closing a tab in the tab overview shows "Tab Closed · Undo" again; it was hidden behind the grid
 - Swiping between tab groups: the group coming in has its cards from the start, with less of a pause as the swipe begins
 - Holding a tab in the overview lifts it again, so it can be moved; before, a drag to the left closed it
+- The bottom bar shows Back and Forward together in one capsule once you can go forward
 
 - A Start Page tab lands in its card exactly as it looked, without jumping.
 - One swipe on the bottom bar of the tab overview moves one tab group at most.

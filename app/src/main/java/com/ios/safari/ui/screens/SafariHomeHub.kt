@@ -52,6 +52,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import com.ios.safari.ui.components.glide
+import androidx.compose.ui.layout.onPlaced
 import com.ios.safari.ui.components.iosBounce
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -418,12 +420,17 @@ private fun StartPageGridContent(
     var favoritesOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     // Eight to a row on its side, four upright, as on iPhone
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val columns = if (wide) 8 else 4
+    // On its side the row holds what fits, so it takes more or fewer as a sidebar closes or opens
+    var room by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val glides = remember { com.ios.safari.ui.components.GlideStore() }
     val tile = if (wide) 52.dp else 62.dp
     val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 24.dp else 16.dp
+    val columns = if (!wide) 4 else if (room == 0) 8
+        else with(density) { ((room.toDp() - sides * 2) / 84.dp).toInt() }.coerceIn(4, 12)
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().iosBounce(),
+        modifier = Modifier.fillMaxSize().onSizeChanged { room = it.width }.iosBounce(),
         overscrollEffect = null,
         contentPadding = PaddingValues(start = sides, end = sides, top = topPad + 8.dp, bottom = bottomPad + 24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
@@ -522,6 +529,7 @@ private fun StartPageGridContent(
                                         modifier = Modifier
                                             .weight(1f)
                                             .zIndex(if (lifted) 1f else 0f)
+                                            .glide(item.id, glides)
                                             .onSizeChanged { tileSize = it }
                                             .graphicsLayer {
                                                 scaleX = lift
@@ -583,7 +591,7 @@ private fun StartPageGridContent(
                             repeat((columns - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    Column {
+                    Column(Modifier.onPlaced { glides.anchor = it }) {
                         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                             rows.take(2).forEach { favoriteRow(it) }
                         }

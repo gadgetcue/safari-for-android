@@ -23,6 +23,11 @@
 
 ## 0.20.1
 
+**Sidebars, as on iPad**
+- Favourites glide to their new places as a sidebar opens or closes
+- A library sidebar with your tabs, Private, tab groups, bookmarks, reading list and history, in sections that fold
+- With the narrow sidebar, touch the open tab to float the titles over the page
+
 **Touch response, as on iOS**
 - The glow under your finger is now on every control, and follows it
 - The Start Page and menus bounce past their ends and spring back

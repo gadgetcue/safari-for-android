@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,7 +72,7 @@ private val GAP = 4.dp
 
 /** How far a camera cut-out or navigation buttons reach in from the left. */
 @Composable
-private fun leftInset(): Dp {
+internal fun leftInset(): Dp {
     val insets = WindowInsets.displayCutout.union(WindowInsets.navigationBars)
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
@@ -109,19 +110,47 @@ fun LandscapeSidebar(
     onResize: () -> Unit,
     onGroupName: () -> Unit,
     onBookmarks: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // The library sidebar to the left of this one, which then takes the cut-out and the top button
+    besideLibrary: Boolean = false,
+    onLibrary: () -> Unit = onHide
 ) {
-    val target = sidebarWidth(state)
+    // Narrow, a touch on the open tab floats the titles over the page without moving it
+    var peek by remember { mutableStateOf(false) }
+    if (state != "narrow") peek = false
+    // It goes back by itself: soon after another tab is picked, later if nothing is
+    var peekedAt by remember { mutableStateOf("") }
+    LaunchedEffect(peek, activeId) {
+        if (peek) {
+            kotlinx.coroutines.delay(if (activeId == peekedAt) 4000L else 900L)
+            peek = false
+        }
+    }
+    val inset = if (besideLibrary) 0.dp else leftInset()
+    val open = sidebarWidth("open") - leftInset() + inset
+    val closed = sidebarWidth("narrow") - leftInset() + inset
+    val target = when {
+        state == "hidden" -> 0.dp
+        peek -> open
+        state == "narrow" -> closed
+        else -> open
+    }
     // It slides out rather than vanishing, keeping the shape it had
     var shape by remember { mutableStateOf("open") }
     if (state != "hidden") shape = state
-    val width by animateDpAsState(target, spring(dampingRatio = 0.9f, stiffness = 420f), label = "sidebar")
+    val width by animateDpAsState(target, sidebarSpring(), label = "sidebar")
     if (!visible || width < 1.dp) return
 
     val colors = SafariTheme.colors
-    val inset = leftInset()
-    val narrow = shape == "narrow"
-    val full = sidebarWidth(shape)
+    // While titles float in or out, the sidebar is as wide as it shows and its rows stretch with it
+    val floating = shape == "narrow" && width > closed + 1.dp
+    val narrow = shape == "narrow" && !peek && width < closed + 44.dp
+    val full = when {
+        shape != "narrow" -> open
+        floating -> width
+        else -> closed
+    }
+    if (peek) androidx.activity.compose.BackHandler { peek = false }
     val chosen = remember { mutableStateMapOf<String, Boolean>() }
     val entries = SidebarTabs.entries(tabs, activeId, chosen)
 
@@ -132,7 +161,7 @@ fun LandscapeSidebar(
                 .offset(x = width - full)
                 .width(full)
                 .fillMaxHeight()
-                .background(if (colors.isDark) Color(0xFF161618) else Color(0xFFFCFCFD))
+                .background((if (colors.isDark) Color(0xFF161618) else Color(0xFFFCFCFD)).copy(alpha = if (floating) 0.93f else 1f))
         ) {
             Column(
                 Modifier.fillMaxHeight().fillMaxWidth().statusBarsPadding().navigationBarsPadding()
@@ -140,7 +169,8 @@ fun LandscapeSidebar(
                 horizontalAlignment = if (narrow) Alignment.CenterHorizontally else Alignment.Start
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SidebarButton(SafariIcon.VerticalTabs, "Hide Sidebar", onLongClick = onBookmarks, onClick = onHide)
+                    if (!besideLibrary) SidebarButton(SafariIcon.VerticalTabs, "Show Library", onLongClick = onHide, onClick = onLibrary)
+                    else Spacer(Modifier.height(42.dp))
                     if (!narrow) Row(
                         Modifier.padding(start = 6.dp).clip(CircleShape).iosBounceClick { onGroupName() }.padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -175,7 +205,13 @@ fun LandscapeSidebar(
                                             active = entry.tab.id == activeId,
                                             narrow = narrow,
                                             favicon = faviconsByTab[entry.tab.id] ?: faviconsByHost[BrowserUtils.extractHost(entry.tab.url)],
-                                            onSelect = { onSelect(entry.tab.id) },
+                                            onSelect = {
+                                                if (shape == "narrow" && entry.tab.id == activeId) {
+                                                    peekedAt = activeId
+                                                    peek = !peek
+                                                }
+                                                else onSelect(entry.tab.id)
+                                            },
                                             onClose = { onClose(entry.tab.id) }
                                         )
                                     }
@@ -187,7 +223,7 @@ fun LandscapeSidebar(
                 SidebarButton(
                     if (narrow) SafariIcon.Expand else SafariIcon.Shrink,
                     if (narrow) "Widen Sidebar" else "Narrow Sidebar",
-                    onClick = onResize
+                    onClick = { peek = false; onResize() }
                 )
             }
             Box(Modifier.align(Alignment.CenterEnd).width(1.dp).fillMaxHeight().background(colors.label.copy(alpha = 0.12f)))
@@ -294,7 +330,7 @@ private fun PageRow(
 /** A round glass button of the sidebar, the same glass and touch as the toolbar's. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SidebarButton(icon: SafariIcon, label: String, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+internal fun SidebarButton(icon: SafariIcon, label: String, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.liquidPress()) {
         Box(

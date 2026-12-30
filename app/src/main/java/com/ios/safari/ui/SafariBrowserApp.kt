@@ -279,7 +279,20 @@ fun SafariBrowserApp(
         // The sidebar takes the place of the row of tabs, and everything else makes room beside it
         val sidebar = if (landscape && settings.landscapeSidebarEnabled) settings.landscapeSidebar else "hidden"
         val sidebarShown = sidebar != "hidden"
-        val sidebarWidth = com.ios.safari.ui.components.sidebarWidth(sidebar)
+        var libraryOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        val library = libraryOpen && landscape && sidebarShown
+        val edge = com.ios.safari.ui.components.leftInset()
+        val libraryFull = com.ios.safari.ui.components.sidebarWidth("open")
+        val libraryWidth by androidx.compose.animation.core.animateDpAsState(
+            if (library) libraryFull else 0.dp, com.ios.safari.ui.components.sidebarSpring(), label = "library"
+        )
+        // The library takes the cut-out from the tab sidebar, and the page moves over with both
+        val sidebarTarget = com.ios.safari.ui.components.sidebarWidth(sidebar) +
+            if (library) libraryFull - edge else 0.dp
+        val sidebarWidth by androidx.compose.animation.core.animateDpAsState(
+            sidebarTarget, com.ios.safari.ui.components.sidebarSpring(), label = "beside"
+        )
+        androidx.activity.compose.BackHandler(enabled = library) { libraryOpen = false }
         val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1 && !sidebarShown
         fun setSidebar(value: String) = controller.updateSettings { it.copy(landscapeSidebar = value) }
         // A phone on its side gives the clock's strip to the page, as iPhone does
@@ -631,6 +644,30 @@ fun SafariBrowserApp(
                         controller.bookmarksInitialSegment = 0
                         controller.activeSheet = SafariSheet.BOOKMARKS
                     },
+                    besideLibrary = library,
+                    onLibrary = { libraryOpen = true },
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = libraryWidth)
+                )
+                fun saved(segment: Int) {
+                    controller.bookmarksInitialSegment = segment
+                    controller.activeSheet = SafariSheet.BOOKMARKS
+                }
+                if (!controller.showTabOverview && !controller.isEditingAddress) com.ios.safari.ui.components.LibrarySidebar(
+                    width = libraryWidth,
+                    full = libraryFull,
+                    inset = edge,
+                    tabCount = state.tabs.count { !it.isPrivate && it.groupId == TabItem.DEFAULT_GROUP_ID },
+                    groups = state.tabGroups,
+                    activeGroupId = state.activeGroupId,
+                    isPrivate = controller.isPrivateMode,
+                    onTabs = { controller.selectTabGroup(TabItem.DEFAULT_GROUP_ID) },
+                    onPrivate = { controller.switchToPrivateMode(true) },
+                    onGroup = { controller.selectTabGroup(it) },
+                    onNewGroup = { controller.activeSheet = SafariSheet.TAB_GROUPS },
+                    onBookmarks = { saved(0) },
+                    onReadingList = { saved(1) },
+                    onHistory = { saved(2) },
+                    onClose = { libraryOpen = false },
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
             }

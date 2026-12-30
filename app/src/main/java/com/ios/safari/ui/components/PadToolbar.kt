@@ -231,6 +231,7 @@ private fun CompactTabRow(model: CompactTabs, activeId: String, address: @Compos
         // The open tab is kept in sight, with its neighbour before it
         LaunchedEffect(at, step, tabs.size) { scroll.animateScrollTo(((at - 1) * step).coerceAtLeast(0)) }
         LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.matchParentSize()) {}
+        if (!colors.isDark) Box(Modifier.matchParentSize().background(Color(0x14000000), CircleShape))
         Row(Modifier.matchParentSize().clip(CircleShape).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEachIndexed { index, item ->
                 key(item.id) {
@@ -316,9 +317,11 @@ fun PadTabStrip(
             val select: (Int) -> Unit = { index -> shown.getOrNull(index)?.let { onSelect(it.id) } }
             Box(Modifier.fillMaxSize().liquidBar(lens)) {
                 LiquidGlassSurface(shape = CircleShape, elevation = 10.dp, modifier = Modifier.matchParentSize()) {}
+                // On light glass a white selection cannot be seen without a grey track under it
+                if (!colors.isDark) Box(Modifier.matchParentSize().background(Color(0x14000000), CircleShape))
                 Box(Modifier.matchParentSize().liquidTabGestures(lens, select)) {
                     val labels = rememberLensSource()
-                    LiquidTabLens(lens, resting = if (colors.isDark) Color(0x42FFFFFF) else Color(0xCCFFFFFF), behind = labels)
+                    LiquidTabLens(lens, resting = if (colors.isDark) Color(0x42FFFFFF) else Color.White, behind = labels)
                     Row(Modifier.fillMaxSize().lensSource(labels).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
                         shown.forEachIndexed { index, tab ->
                             val active = tab.id == activeId

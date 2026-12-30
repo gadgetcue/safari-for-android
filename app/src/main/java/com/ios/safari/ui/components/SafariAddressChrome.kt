@@ -893,7 +893,7 @@ fun SafariOmniboxOverlay(
                     if (query.isEmpty()) Modifier else Modifier
                         .shadow(24.dp, RoundedCornerShape(24.dp))
                         .clip(RoundedCornerShape(24.dp))
-                        .background(if (colors.isDark) Color(0xF52C2C2E) else Color(0xF5FBFBFD))
+                        .background(if (colors.isDark) Color(0xFC2C2C2E) else Color(0xFCFBFBFD))
                 )
             else Modifier
                 .align(Alignment.TopCenter)
@@ -909,7 +909,7 @@ fun SafariOmniboxOverlay(
                 .fillMaxWidth()
                 .shadow(24.dp, RoundedCornerShape(26.dp))
                 .clip(RoundedCornerShape(26.dp))
-                .background(if (colors.isDark) Color(0xF52C2C2E) else Color(0xF5FBFBFD))
+                .background(if (colors.isDark) Color(0xFC2C2C2E) else Color(0xFCFBFBFD))
                 .pointerInput(Unit) { detectTapGestures { } }
         ) {
             // Exact photo-4 TOP 4-icon Liquid Glass pill (Search active!)

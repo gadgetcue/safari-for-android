@@ -489,7 +489,7 @@ private fun StartPageGridContent(
                             style = SafariTypography.title2.copy(fontSize = 21.sp),
                             color = primaryText
                         )
-                        if (favorites.size > columns * 2) {
+                        if (favorites.size >= columns * 2) {
                             val moreColor = if (primaryText == Color.White) Color(0xD9FFFFFF) else colors.secondaryLabel
                             Row(
                                 modifier = Modifier.iosBounceClick { favoritesOpen = !favoritesOpen },
@@ -505,9 +505,10 @@ private fun StartPageGridContent(
                         }
                     }
 
-                    // As on iOS two rows show at first. The "Add" tile, a null entry, is only there
-                    // with the rest of the list or when there is nothing else
-                    val rows = (if (favorites.isEmpty() || favorites.size > columns * 2) favorites + null else favorites).chunked(columns)
+                    // As on iOS two rows show at first. The "Add" tile, a null entry, is always among them:
+                    // after the last favorite, or in the last place of the second row while there are more
+                    val before = if (favoritesOpen) favorites.size else minOf(favorites.size, columns * 2 - 1)
+                    val rows = (favorites.take(before) + null + favorites.drop(before)).chunked(columns)
                     var dragId by remember { mutableStateOf<String?>(null) }
                     var drag by remember { mutableStateOf(Offset.Zero) }
                     var menuFor by remember { mutableStateOf<String?>(null) }

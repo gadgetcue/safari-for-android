@@ -793,6 +793,7 @@ com.ios.safari.ui.screens.TopHomeSegmentPill(
                 CompositionLocalProvider(com.ios.safari.ui.components.LocalGlassSource provides null) {
                     com.ios.safari.ui.components.LandscapeSidebar(
                         resizable = !upright,
+                        follow = sidebarWidth.takeIf { landscape },
                         state = if (landscape) sidebar else if (uprightSidebar) "open" else "hidden",
                         visible = !covered && (!controller.isEditingAddress || panelSearch),
                         groupName = controller.activeGroupName,

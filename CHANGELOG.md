@@ -4,6 +4,7 @@
 
 **Downloads and browsing**
 - New download manager: total speed, filters for videos, images, documents and others, and files grouped by day
+- A Downloads section in Settings
 - Wi-Fi Only, and Combine Wi-Fi and Mobile (off unless you turn it on)
 - Swipe from the side of a page to go back or forward
 - Sign-in box for password-protected pages
@@ -49,6 +50,7 @@
 
 **Sidebars, as on iPad**
 
+- The open tab's capsule stays one even shade in the floating sidebar, so its title can be read.
 - Sidebar colours follow Safari on iPad in light and dark, beside light and dark web pages, and the page's colour no longer paints over the top of the sidebar.
 - The sidebar, the page and the favourites now move together on one spring timed from iPadOS, and each favourite goes straight to its new place.
 - Favourites glide to their new places as a sidebar opens or closes

@@ -99,6 +99,7 @@ fun SafariSettingsSheetContent(
     onOpenClearHistory: () -> Unit,
     onOpenPrivacyReport: () -> Unit,
     onOpenExtensions: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
     controller: SafariController,
     backupGroup: @Composable () -> Unit = {},
     onDismiss: () -> Unit
@@ -281,6 +282,32 @@ fun SafariSettingsSheetContent(
                 }
             }
 
+            // Downloads
+            part("downloads") {
+                IosInsetGroup(header = "Downloads", footer = "Combining only speeds up sites that allow split downloads. It uses mobile data.") {
+                    IosRow(title = "Download Manager", showChevron = true, onClick = onOpenDownloads)
+                    IosDivider()
+                    IosRow(
+                        title = "Wi-Fi Only",
+                        subtitle = "Waits for Wi-Fi before downloading",
+                        trailing = { IosToggleSwitch(settings.downloadWifiOnly, { v -> onUpdateSettings { it.copy(downloadWifiOnly = v) } }) }
+                    )
+                    IosDivider()
+                    IosRow(
+                        title = "Combine Wi-Fi and Mobile",
+                        subtitle = "Uses both at once",
+                        trailing = { IosToggleSwitch(settings.downloadCombine, { v -> onUpdateSettings { it.copy(downloadCombine = v) } }) }
+                    )
+                    IosDivider()
+                    IosRow(
+                        title = "Save To",
+                        value = DownloadFolder.label(settings.downloadFolder),
+                        showChevron = true,
+                        onClick = { page = "downloads" }
+                    )
+                }
+            }
+
             // General
             part("general") {
                 IosInsetGroup(header = "General") {
@@ -317,13 +344,6 @@ fun SafariSettingsSheetContent(
                     )
                     IosDivider()
                     IosRow(title = "Extensions", showChevron = true, onClick = onOpenExtensions)
-                    IosDivider()
-                    IosRow(
-                        title = "Downloads",
-                        value = DownloadFolder.label(settings.downloadFolder),
-                        showChevron = true,
-                        onClick = { page = "downloads" }
-                    )
                     IosDivider()
                     IosRow(
                         title = "New Tab Opens With",
@@ -824,6 +844,7 @@ private enum class SettingsSection(val id: String, val title: String, val icon: 
     DEFAULT("default", "Default Browser", SafariIcon.Globe, 0xFF0A84FF),
     SEARCH("search", "Search", SafariIcon.Search, 0xFF8E8E93),
     GENERAL("general", "General", SafariIcon.Gear, 0xFF8E8E93),
+    DOWNLOADS("downloads", "Downloads", SafariIcon.Download, 0xFF0A84FF),
     TABS("tabs", "Tabs", SafariIcon.Tabs, 0xFF0A84FF),
     PROFILES("profiles", "Profiles", SafariIcon.Person, 0xFF30B0C7),
     PRIVACY("privacy", "Privacy & Security", SafariIcon.LockShield, 0xFF0A84FF),

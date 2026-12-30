@@ -206,12 +206,12 @@ fun LandscapeSidebar(
                             GroupBackings(entries, narrow)
                             if (at >= 0) {
                                 val y by animateDpAsState((ROW + GAP) * at, spring(dampingRatio = 0.78f, stiffness = 420f), label = "openTab")
-                                LiquidGlassSurface(
-                                    shape = CircleShape,
-                                    elevation = 6.dp,
-                                    modifier = Modifier.offset(y = y).align(Alignment.TopCenter)
-                                        .then(if (narrow) Modifier.size(ROW) else Modifier.fillMaxWidth().height(ROW))
-                                ) {}
+                                val pill = Modifier.offset(y = y).align(Alignment.TopCenter)
+                                    .then(if (narrow) Modifier.size(ROW) else Modifier.fillMaxWidth().height(ROW))
+                                // Floating, the glass would show the page under the sidebar rather than the
+                                // sidebar it sits on, dark under one half and light under the other
+                                if (floating) Box(pill.clip(CircleShape).background(colors.label.copy(alpha = 0.16f)))
+                                else LiquidGlassSurface(shape = CircleShape, elevation = 6.dp, modifier = pill) {}
                             }
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(GAP)) {
                                 entries.forEach { entry ->

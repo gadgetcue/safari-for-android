@@ -1359,6 +1359,7 @@ fun SafariBrowserApp(
                         onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
                         onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
                         onOpenExtensions = { controller.activeSheet = SafariSheet.EXTENSIONS },
+                        onOpenDownloads = { controller.activeSheet = SafariSheet.DOWNLOADS },
                         controller = controller,
                         backupGroup = { com.ios.safari.ui.sheets.BackupSettingsGroup(controller, onAddToHomeScreen) },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }

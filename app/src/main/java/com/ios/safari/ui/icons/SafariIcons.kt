@@ -46,7 +46,7 @@ enum class SafariIcon {
     MenuBarsLeft, Grid3x3, ArrowDownLeftCircle, BookmarkRibbon, Bell, Puzzle,
     Assistant, PlusSquare, ShieldHalf, ReportBubble, FindDoc, HalfCircle, Shrink, PictureInPicture,
     CheckCircle, ArrowRight, Link, Camera, Expand, Person, Ellipsis,
-    FileVideo, FileImage, FileDoc, FileArchive, Wifi, CellBars, Compass
+    FileVideo, FileImage, FileDoc, FileArchive, Wifi, CellBars, Compass, Scissors
 }
 
 @Composable
@@ -702,6 +702,12 @@ private fun DrawScope.drawGlyph(
             drawCircle(c, radius = x(0.27f), center = p(0.44f, 0.44f), style = stroke)
             drawLine(c, p(0.64f, 0.64f), p(0.84f, 0.84f), strokeWidth = sw, cap = StrokeCap.Round)
             drawLine(c, p(0.32f, 0.44f), p(0.56f, 0.44f), strokeWidth = sw * 0.9f, cap = StrokeCap.Round)
+        }
+        SafariIcon.Scissors -> {
+            drawCircle(c, radius = x(0.11f), center = p(0.24f, 0.28f), style = stroke)
+            drawCircle(c, radius = x(0.11f), center = p(0.24f, 0.72f), style = stroke)
+            drawLine(c, p(0.33f, 0.35f), p(0.84f, 0.72f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(c, p(0.33f, 0.65f), p(0.84f, 0.28f), strokeWidth = sw, cap = StrokeCap.Round)
         }
         SafariIcon.Key -> {
             drawCircle(c, radius = x(0.18f), center = p(0.34f, 0.50f), style = stroke)

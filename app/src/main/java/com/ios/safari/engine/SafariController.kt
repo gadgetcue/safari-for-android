@@ -395,6 +395,7 @@ class SafariController(
             )
         }
         currentSiteThemeColor = BrowserUtils.parseHexColor(target.themeColorHex)
+        webViewManager.refreshTopColor(tabId)
         if (!keepOverview) showTabOverview = false
     }
 
@@ -463,6 +464,8 @@ class SafariController(
 
     private fun showActiveTint() {
         currentSiteThemeColor = BrowserUtils.parseHexColor(activeTab.themeColorHex)
+        // The one kept with the tab may be from before a switch between light and dark
+        webViewManager.refreshTopColor(activeTab.id)
     }
 
     /** Reader, Find on Page and Hide Distracting Items belong to the page being left. */

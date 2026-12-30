@@ -1209,58 +1209,6 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomChromePad + 8.dp)
             )
 
-            // 5. Undo Close Tab & Toast Floating Pills
-            AnimatedVisibility(
-                visible = controller.showUndoCloseBanner && controller.lastClosedTab != null,
-                enter = fadeIn() + slideInVertically { it },
-                exit = fadeOut() + slideOutVertically { it },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    // The tab overview comes later in this box and would cover it
-                    .zIndex(40f)
-                    .navigationBarsPadding()
-                    .padding(bottom = if (controller.showTabOverview) 76.dp else 82.dp)
-            ) {
-                val dark = SafariTheme.colors.isDark
-                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, tintColor = SafariTheme.colors.popupTint) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Text("Tab Closed", color = SafariTheme.colors.label, style = SafariTypography.subheadline)
-                        Text(
-                            "Undo",
-                            color = Color(0xFF0A84FF),
-                            style = SafariTypography.subheadline.copy(fontWeight = FontWeight.Bold),
-                            modifier = Modifier.iosBounceClick { controller.undoCloseTab() }
-                        )
-                    }
-                }
-            }
-
-            // Shake to undo, as on iPhone
-            var askUndo by remember { mutableStateOf(false) }
-            if (settings.shakeToUndo) com.ios.safari.ui.components.OnShake { if (controller.lastClosedTab != null) askUndo = true }
-            if (askUndo && controller.lastClosedTab != null) Box(Modifier.fillMaxSize().zIndex(60f)) {
-                com.ios.safari.ui.components.IosAlertDialog(
-                    title = "Undo Close Tab",
-                    confirmText = "Undo",
-                    onConfirm = { controller.undoCloseTab(); askUndo = false },
-                    onDismiss = { askUndo = false }
-                )
-            }
-
-            com.ios.safari.ui.components.SafariToast(
-                message = toastMessage.takeIf { !controller.showUndoCloseBanner },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    // Above the sheets: some messages are raised from inside one
-                    .zIndex(50f)
-                    .statusBarsPadding()
-                    .padding(top = if (isTopLayout) topBar + 10.dp else 12.dp)
-            )
-
             // 6. Full-Screen Omnibox Overlay
             val clipUrl = remember(controller.isEditingAddress) {
                 if (controller.isEditingAddress) {
@@ -1307,6 +1255,9 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                         controller.updateFindQuery(it)
                     },
                     fieldOnTop = panelSearch,
+                    onShare = { controller.share(BrowserUtils.formatDisplayDomain(it), it) },
+                    onAddReadingList = { controller.addToReadingList(BrowserUtils.formatDisplayDomain(it), it) },
+                    onPasswords = { controller.isEditingAddress = false; controller.openPasswords() },
                     onDismiss = { controller.isEditingAddress = false }
                 )
             }
@@ -1365,6 +1316,63 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                     onExitPrivate = { controller.switchToPrivateMode(false) },
                     onSidebar = if (settings.landscapeSidebarEnabled) ({ controller.updateSettings { it.copy(landscapeSidebar = "open") } }) else null
                 )
+            }
+
+            // Drawn after the tab overview, or closing a tab there hides these behind it
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.ios.safari.ui.components.LocalGlassSource provides
+                    if (controller.showTabOverview) null else com.ios.safari.ui.components.LocalGlassSource.current
+            ) {
+            // 5. Undo Close Tab & Toast Floating Pills
+            AnimatedVisibility(
+                visible = controller.showUndoCloseBanner && controller.lastClosedTab != null,
+                enter = fadeIn() + slideInVertically { it },
+                exit = fadeOut() + slideOutVertically { it },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(40f)
+                    .navigationBarsPadding()
+                    .padding(bottom = if (controller.showTabOverview) 76.dp else 82.dp)
+            ) {
+                val dark = SafariTheme.colors.isDark
+                LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, tintColor = SafariTheme.colors.popupTint) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text("Tab Closed", color = SafariTheme.colors.label, style = SafariTypography.subheadline)
+                        Text(
+                            "Undo",
+                            color = Color(0xFF0A84FF),
+                            style = SafariTypography.subheadline.copy(fontWeight = FontWeight.Bold),
+                            modifier = Modifier.iosBounceClick { controller.undoCloseTab() }
+                        )
+                    }
+                }
+            }
+
+            // Shake to undo, as on iPhone
+            var askUndo by remember { mutableStateOf(false) }
+            if (settings.shakeToUndo) com.ios.safari.ui.components.OnShake { if (controller.lastClosedTab != null) askUndo = true }
+            if (askUndo && controller.lastClosedTab != null) Box(Modifier.fillMaxSize().zIndex(60f)) {
+                com.ios.safari.ui.components.IosAlertDialog(
+                    title = "Undo Close Tab",
+                    confirmText = "Undo",
+                    onConfirm = { controller.undoCloseTab(); askUndo = false },
+                    onDismiss = { askUndo = false }
+                )
+            }
+
+            com.ios.safari.ui.components.SafariToast(
+                message = toastMessage.takeIf { !controller.showUndoCloseBanner },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    // Above the sheets: some messages are raised from inside one
+                    .zIndex(50f)
+                    .statusBarsPadding()
+                    .padding(top = if (isTopLayout) topBar + 10.dp else 12.dp)
+            )
             }
 
             // 7b. Exact photo-2.png Floating Translucent Liquid Glass Page Menu Popover

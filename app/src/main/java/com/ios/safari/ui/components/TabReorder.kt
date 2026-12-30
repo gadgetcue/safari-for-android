@@ -64,6 +64,8 @@ fun Modifier.holdToDrag(
         val early = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
             while (true) {
                 val change = awaitPointerEvent(PointerEventPass.Main).changes.firstOrNull { it.id == down.id } ?: break
+                // The press itself comes round again here, already consumed by the card's own tap
+                if (!change.previousPressed) continue
                 if (!change.pressed || change.isConsumed || (root(change.position) - start).getDistance() > viewConfiguration.touchSlop) break
             }
         }

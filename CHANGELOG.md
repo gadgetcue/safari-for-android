@@ -4,6 +4,15 @@
 
 - Scrolling Settings with a finger that starts on a switch or slider no longer flips it or stops the scroll short
 - Settings > Tabs > Shake to Undo turns the shake gesture off
+- Closing a tab in the tab overview shows "Tab Closed · Undo" again; it was hidden behind the grid
+- Swiping between tab groups: the group coming in has its cards from the start, with less of a pause as the swipe begins
+- Holding a tab in the overview lifts it again, so it can be moved; before, a drag to the left closed it
+- The bottom bar shows Back and Forward together in one capsule once you can go forward
+- The bars and the status strip no longer keep the dark colour after switching to light mode (or the other way round)
+- Back and forward swipes settle on a spring that keeps your finger's speed, with rounded corners and a greyed page underneath
+- A closed tab flies off above the others, which start moving into its place at once
+- The address field has Safari's own edit menu: Cut, Copy, Paste, Open Link, and a longer menu behind the arrow
+- Close All Tabs and Close Tab are in the address bar's long-press menu
 
 - A Start Page tab lands in its card exactly as it looked, without jumping.
 - One swipe on the bottom bar of the tab overview moves one tab group at most.

@@ -2,7 +2,6 @@ package com.ios.safari.engine
 
 import android.animation.ValueAnimator
 import android.graphics.Bitmap
-import android.view.animation.DecelerateInterpolator
 import android.webkit.WebView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -13,6 +12,29 @@ import androidx.compose.runtime.setValue
 /** Whether letting go here should turn the page: far enough, or flicked the right way. */
 fun historySwipeCommits(distance: Float, velocity: Float, width: Float, flick: Float): Boolean =
     if (velocity < -flick) false else distance > width * 0.4f || (velocity > flick && distance > width * 0.05f)
+
+/** Stiffness of the spring a released page settles on; timed from Safari's, about 0.2 s. */
+private const val SETTLE_OMEGA = 26f
+
+/**
+ * Where a critically damped spring is [seconds] after a release at [from], moving at [velocity]
+ * towards [to]. It carries the finger's speed on and does not bounce.
+ */
+fun historySwipeSpring(from: Float, to: Float, velocity: Float, seconds: Float): Float {
+    val a = from - to
+    val b = velocity + SETTLE_OMEGA * a
+    return to + (a + b * seconds) * kotlin.math.exp(-SETTLE_OMEGA * seconds)
+}
+
+/** How long until the page is within a pixel of where it is going, or has reached it. */
+fun historySwipeSettleMillis(from: Float, to: Float, velocity: Float): Long {
+    val side = if (to >= from) 1f else -1f
+    var millis = 16L
+    while (millis < 450L && (to - historySwipeSpring(from, to, velocity, millis / 1000f)) * side > 0.5f) millis += 8L
+    return millis
+}
+
+const val HISTORY_CORNER_DP = 38f
 
 /**
  * Swiping from a side of the page goes back or forward, with the other page following the finger as
@@ -44,6 +66,15 @@ class HistorySwipe(private val view: WebView) {
         reset()
         other = picture(steps)
         direction = steps
+        // Going back it is the live page that travels, with rounded corners as on iPhone
+        if (steps < 0) {
+            view.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: android.view.View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, v.width, v.height, HISTORY_CORNER_DP * v.resources.displayMetrics.density)
+                }
+            }
+            view.clipToOutline = true
+        }
     }
 
     fun drag(by: Float) = moveTo(by.coerceIn(0f, view.width.toFloat()))
@@ -54,10 +85,14 @@ class HistorySwipe(private val view: WebView) {
         // Velocity is given towards the middle of the screen
         val commit = historySwipeCommits(distance, velocity, width, 700f * view.resources.displayMetrics.density / 2f)
         val target = if (commit) width else 0f
-        animator = ValueAnimator.ofFloat(distance, target).apply {
-            duration = (120 + 200 * kotlin.math.abs(target - distance) / width.coerceAtLeast(1f)).toLong()
-            interpolator = DecelerateInterpolator(1.6f)
-            addUpdateListener { moveTo(it.animatedValue as Float) }
+        // A cancelled touch carries no speed
+        val from = distance
+        val speed = if (velocity <= -1e8f) 0f else velocity
+        val millis = historySwipeSettleMillis(from, target, speed)
+        animator = ValueAnimator.ofFloat(0f, millis / 1000f).apply {
+            duration = millis
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { moveTo(historySwipeSpring(from, target, speed, it.animatedValue as Float).coerceIn(0f, width)) }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 private var cancelled = false
                 override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
@@ -74,6 +109,7 @@ class HistorySwipe(private val view: WebView) {
         val steps = direction
         covering = true
         view.translationX = 0f
+        view.clipToOutline = false
         turn(steps)
         view.postDelayed(uncover, COVER_MS)
     }
@@ -89,6 +125,7 @@ class HistorySwipe(private val view: WebView) {
         animator = null
         view.removeCallbacks(uncover)
         view.translationX = 0f
+        view.clipToOutline = false
         direction = 0
         distance = 0f
         other = null

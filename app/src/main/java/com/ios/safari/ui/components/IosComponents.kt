@@ -1054,6 +1054,22 @@ fun SafariWallpaperBackground(
     }
 }
 
+/** True for an icon that is nearly all clear or white, judged from a small grid of its pixels. */
+private fun isWhiteMark(icon: Bitmap): Boolean {
+    var clear = 0
+    var white = 0
+    var other = 0
+    for (x in 0 until 12) for (y in 0 until 12) {
+        val pixel = runCatching { icon.getPixel((x * icon.width + icon.width / 2) / 12, (y * icon.height + icon.height / 2) / 12) }
+            .getOrElse { return false }
+        if (pixel ushr 24 < 128) clear++
+        else if ((pixel shr 16 and 255) > 225 && (pixel shr 8 and 255) > 225 && (pixel and 255) > 225) white++
+        else other++
+    }
+    // A solid white square has no mark to show on any ground, so it needs clear around it
+    return clear > 14 && white > 4 && other * 8 < white
+}
+
 @Composable
 fun SiteMonogramAvatar(
     title: String,
@@ -1079,13 +1095,15 @@ fun SiteMonogramAvatar(
         val idx = abs((url.ifBlank { title }).hashCode()) % palette.size
         palette[idx]
     }
+    val whiteMark = remember(favicon) { favicon != null && !favicon.isRecycled && isWhiteMark(favicon) }
     val shape = RoundedCornerShape(cornerRadius)
     Box(
         modifier = modifier
             .size(size)
             .shadow(2.dp, shape, ambientColor = Color.Black.copy(0.10f))
             .clip(shape)
-            .background(if (favicon != null) Color.White else (backgroundColor ?: autoColor)),
+            // A white mark on a clear ground (GitHub's, for dark tabs) would vanish on a white tile
+            .background(if (favicon == null) backgroundColor ?: autoColor else if (whiteMark) Color(0xFF24292F) else Color.White),
         contentAlignment = Alignment.Center
     ) {
         if (favicon != null && !favicon.isRecycled) {

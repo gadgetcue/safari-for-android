@@ -22,7 +22,7 @@ If you like it, please **subscribe to GadgetCue on YouTube** and follow on Insta
 - Open the APK on your phone and allow your browser or file manager to install unknown apps when Android asks
 - The package is `com.safari.browser`. It installs as a separate app from builds older than 0.9.1, so their data does not carry over
 
-SHA-256: `bbd1d443a54921d905f5e0973e26f9a090bc01ab1177d5c3fb72e17e9a785ba8`
+SHA-256: `e68205bb4b01b26985d7456cd3db6cb3920e1454e7300405d5cc8d8b03ad5db5`
 
 ## Screenshots
 

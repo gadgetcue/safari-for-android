@@ -37,6 +37,9 @@
 - Private Browsing uses a blue accent, so white icons no longer vanish
 - Scrolling Settings from a switch or slider no longer flips it
 - Landscape sidebar gaps and Start Page overlaps fixed
+- A video downloaded in another profile stays in that profile
+- Reader no longer opens the previous page's article after a quick page change
+- With another folder chosen as Favorites, adding, dragging and deleting that folder work properly
 
 **Known issues**
 - The address field still shows Android's copy bar; Safari's edit menu is not in this release

@@ -80,6 +80,12 @@
 - Not yet checked: signing in or booking on irctc.co.in, Picture in Picture with the screen off, Android TV on a real TV, and many of the new settings
 - A tab that has no saved picture yet can still show black once while it loads
 
+**Known issues**
+- A restored page can lose part of itself for a second or two while it reloads
+- Upright, a faint double image shows for a moment as a tab grows or shrinks
+- Over a white page, the landscape Favorites Bar and the upright tab rail are hard to read
+- A tab picture taken upright looks zoomed in on its side, and the other way round
+
 ## 0.20.0
 
 **Background play**

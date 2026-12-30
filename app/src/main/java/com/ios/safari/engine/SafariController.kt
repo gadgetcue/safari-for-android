@@ -329,7 +329,9 @@ class SafariController(
         selectImmediately: Boolean = true,
         groupId: String = if (isPrivate) TabItem.PRIVATE_GROUP_ID else persistedState.activeGroupId,
         // For what only the Start Page can show, whatever new tabs normally open
-        startPage: Boolean = false
+        startPage: Boolean = false,
+        // The tab overview adds the card first and grows the window out of it
+        keepOverview: Boolean = false
     ): TabItem {
         val resolvedUrl = when {
             startPage -> ""
@@ -356,7 +358,7 @@ class SafariController(
             )
         }
         if (selectImmediately) {
-            showTabOverview = false
+            if (!keepOverview) showTabOverview = false
             isBarCompacted = false
             scrollCompactProgress = 0f
             currentSiteThemeColor = null

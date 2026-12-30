@@ -1,5 +1,13 @@
 # Change log
 
+## Unreleased
+
+**Tab overview on its side, as on iPad**
+- One tab shows large in the middle, two or three share the width, and four or more stay four to a row; cards resize and slide as tabs come and go
+- A new tab adds its card and the window grows out of it
+- A card swiped away leaves the screen whole, and closing the only tab goes straight to a new Start Page
+- A card swells a little under your finger
+
 ## 0.21.0
 
 **Downloads and browsing**

@@ -56,6 +56,8 @@
 
 - In landscape the whole live window shrinks into its card and grows back out, as on iPad, instead of a picture of the page.
 - The window in the landscape tab overview was drawn behind the overview, so it never showed. It now flies on top of it, and stays there until the overview is gone, so the grid does not flash back.
+- A tab that has to load again, for example after a restart, shows its last picture instead of a black page. Pictures of private tabs are never saved.
+- With the vertical tabs layout held upright, the live window and its tab rail shrink into the card together.
 - The press and focus highlight in both sidebars is a capsule or circle, the same shape as the row under it.
 - The floating sidebar's buttons no longer turn dark over a video or a dark page.
 - A Settings button sits at the bottom of the landscape sidebar.

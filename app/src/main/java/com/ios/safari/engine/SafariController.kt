@@ -163,6 +163,7 @@ class SafariController(
         tidyDownloads(appStarting = true)
         scheduleDownloadPoll(0L)
         webViewManager.pruneHistory(Profiles.allTabIds(persistedState))
+        webViewManager.loadPictures(Profiles.allTabIds(persistedState).toList())
         DownloadFolder.tree = settings.downloadFolder
         DownloadNetwork.wifiOnly = settings.downloadWifiOnly
         DownloadNetwork.combine = settings.downloadCombine
@@ -1372,6 +1373,7 @@ class SafariController(
         }
         webViewManager.clearSavedHistory()
         webViewManager.clearSavedIcons()
+        webViewManager.clearSavedPictures()
         onToast("History & Data Cleared")
     }
 
@@ -2039,6 +2041,8 @@ class SafariController(
     fun onAppForeground() = applyAutoClosePolicy()
 
     fun onAppBackgrounded() {
+        // Kept for the next start, when the page will take a moment to come back
+        if (!activeTab.isStartPage && !showTabOverview) webViewManager.captureThumbnail(activeTab.id)
         // The page on screen was in use until now, however long ago it loaded
         updateTab(activeTab.id) { it.copy(lastAccessed = System.currentTimeMillis()) }
         if (isPrivateMode && settings.requireBiometricForPrivate) {

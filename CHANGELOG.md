@@ -41,6 +41,7 @@
 
 **Sidebars, as on iPad**
 
+- Sidebar colours follow Safari on iPad in light and dark, beside light and dark web pages, and the page's colour no longer paints over the top of the sidebar.
 - The sidebar, the page and the favourites now move together on one spring timed from iPadOS, and each favourite goes straight to its new place.
 - Favourites glide to their new places as a sidebar opens or closes
 - One sidebar: open tabs under a heading that folds, then Private, tab groups, bookmarks, reading list and history

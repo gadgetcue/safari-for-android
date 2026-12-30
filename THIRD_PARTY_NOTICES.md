@@ -11,6 +11,13 @@ the projects below. All are under the MIT License.
 - [Glass HQ liquid-glass](https://github.com/Glass-HQ/liquid-glass) (menu springs)
 - Glisse (the bezel bend, as used by Liquid Glass UI)
 
+## yt-dlp and FFmpeg (downloaded by the app, not part of it)
+
+The first time you download from a web page, the app fetches [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense)
+from its releases, and Python, QuickJS and [FFmpeg](https://ffmpeg.org) as packaged by
+[youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0) from Maven Central. They keep their
+own licences and run as separate programs.
+
 ## WireGuard
 
 The VPN uses `com.wireguard.android:tunnel` from

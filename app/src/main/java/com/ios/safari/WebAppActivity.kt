@@ -129,7 +129,7 @@ class WebAppActivity : ComponentActivity() {
 
         web.settings.apply {
             javaScriptEnabled = settings.javaScriptEnabled
-            textZoom = settings.defaultZoomPercent
+            textZoom = com.ios.safari.ui.theme.DisplaySize.textZoom(settings.defaultZoomPercent)
             domStorageEnabled = true
             useWideViewPort = true
             loadWithOverviewMode = true

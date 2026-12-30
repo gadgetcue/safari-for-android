@@ -19,6 +19,16 @@ import java.util.concurrent.atomic.AtomicInteger
  * stopped. Ranges are written straight to their place in the file, so there is nothing to join at the end.
  * Plain Java networking, so it can be tested without a device. A [RangeDownload] is run once.
  */
+/** One running download, as [DownloadHub] drives it. */
+interface Transfer {
+    val downloaded: Long
+    /** The bytes of [downloaded] that came over mobile data. */
+    val mobileBytes: java.util.concurrent.atomic.AtomicLong
+    fun stop()
+    /** Blocks until the download ends one way or another. */
+    fun run(): RangeDownload.Result
+}
+
 class RangeDownload(
     private val url: String,
     private val part: File,
@@ -32,7 +42,7 @@ class RangeDownload(
     private val pieces: Int = connections,
     /** The network a connection goes over. [failures] is how many times running its worker has failed. */
     private val link: (worker: Int, failures: Int) -> Link = { _, _ -> Link.DEFAULT }
-) {
+) : Transfer {
     class Link(val mobile: Boolean, val open: (URL) -> java.net.URLConnection) {
         companion object {
             val DEFAULT = Link(false) { it.openConnection() }
@@ -40,7 +50,7 @@ class RangeDownload(
     }
 
     /** Bytes this run has had over mobile data, for the speed shown. */
-    val mobileBytes = java.util.concurrent.atomic.AtomicLong()
+    override val mobileBytes = java.util.concurrent.atomic.AtomicLong()
 
     sealed class Result {
         object Completed : Result()
@@ -58,15 +68,15 @@ class RangeDownload(
     private val stopped get() = stopSignal.count == 0L
 
     /** Bytes saved so far, safe to read from any thread. */
-    val downloaded: Long get() = state.segments.sumOf { it.done }
+    override val downloaded: Long get() = state.segments.sumOf { it.done }
 
-    fun stop() {
+    override fun stop() {
         stopSignal.countDown()
         // Unblocks reads that are waiting on the network
         Thread { open.forEach { runCatching { it.disconnect() } } }.start()
     }
 
-    fun run(): Result {
+    override fun run(): Result {
         var singleOnly = false
         repeat(3) {
             try {

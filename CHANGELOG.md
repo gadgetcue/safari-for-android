@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Adaptive Dark Mode no longer colour-flips pages. Sites that stayed light are now darkened properly, and photos and logos keep their real colours.
+
 **Settings laid out as on iPhone**
 - Same order as iPhone Safari, with a search pill at the bottom and Back at the top; this app's own settings are under More
 - New: Show Recent Searches, Landscape Tab Bar, Website Data, Tracking and Fingerprinting Protection, Global Privacy Control, Web Inspector, and an Import page

@@ -1124,6 +1124,16 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
             }
             LaunchedEffect(activeTab.id, activeTab.url) { controller.hoveredLink = null }
 
+            // A page with a video offers to keep it
+            if (!activeTab.isStartPage && !activeTab.isReaderMode && !controller.isEditingAddress &&
+                !controller.showTabOverview && !controller.isBarCompacted && controller.activeSheet == SafariSheet.NONE
+            ) com.ios.safari.ui.components.MediaDownloadButton(
+                controller = controller,
+                tabId = activeTab.id,
+                url = activeTab.url,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomChromePad + 8.dp)
+            )
+
             // 5. Undo Close Tab & Toast Floating Pills
             AnimatedVisibility(
                 visible = controller.showUndoCloseBanner && controller.lastClosedTab != null,
@@ -1155,6 +1165,8 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                 message = toastMessage.takeIf { !controller.showUndoCloseBanner },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    // Above the sheets: some messages are raised from inside one
+                    .zIndex(50f)
                     .statusBarsPadding()
                     .padding(top = if (isTopLayout) topBar + 10.dp else 12.dp)
             )
@@ -1431,10 +1443,11 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                     SafariSheet.READER_OPTIONS, SafariSheet.CLEAR_HISTORY, SafariSheet.SSL_INFO -> 0.68f
                     // On its side there is not the height to spare
                     SafariSheet.TAB_GROUPS, SafariSheet.QR_CODE -> if (landscape) 0.93f else 0.64f
+                    SafariSheet.MEDIA -> if (landscape) 0.93f else 0.72f
                     else -> 0.93f
                 },
                 dragStripOverContent = sheet == SafariSheet.SETTINGS || sheet == SafariSheet.CUSTOMIZE_MENU ||
-                    sheet == SafariSheet.CUSTOMIZE_START || sheet == SafariSheet.DOWNLOADS
+                    sheet == SafariSheet.CUSTOMIZE_START || sheet == SafariSheet.DOWNLOADS || sheet == SafariSheet.MEDIA
             ) {
                 when (sheet) {
                     SafariSheet.PAGE_MENU -> Unit
@@ -1499,7 +1512,14 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }
                     )
 
+                    SafariSheet.MEDIA -> com.ios.safari.ui.sheets.MediaSheetContent(
+                        session = controller.media,
+                        onDownload = { controller.downloadMedia(it) },
+                        onDismiss = { controller.activeSheet = SafariSheet.NONE }
+                    )
+
                     SafariSheet.DOWNLOADS -> DownloadsSheetContent(
+                        onPasteLink = { controller.downloadFromClipboard(downloadClipboard.getText()?.text.orEmpty()) },
                         downloads = state.downloads,
                         settings = settings,
                         onUpdateSettings = { controller.updateSettings(it) },

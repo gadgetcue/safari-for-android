@@ -2,7 +2,6 @@ package com.ios.safari.ui.sheets
 
 import com.ios.safari.ui.components.IosRow
 import androidx.compose.runtime.key
-import androidx.compose.foundation.layout.ColumnScope
 import com.ios.safari.ui.components.iosBounceClick
 import com.ios.safari.ui.components.IosToggleSwitch
 import com.ios.safari.ui.components.IosSegmentedControl
@@ -75,8 +74,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ios.safari.data.DownloadItem
 import com.ios.safari.ui.components.IosDropdownMenu
-import com.ios.safari.ui.components.glassCard
-import com.ios.safari.ui.components.glassCardShadow
 import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
 import com.ios.safari.ui.theme.SafariTheme
@@ -89,13 +86,14 @@ import kotlin.math.roundToInt
 val downloadCleanupChoices = listOf("manual" to "Manually", "day" to "After One Day", "exit" to "When Safari Closes", "done" to "Upon Completion")
 
 /** The kinds the list can be narrowed to. */
-internal val downloadKinds = listOf("All", "Videos", "Images", "Docs", "Other")
+internal val downloadKinds = listOf("All", "Videos", "Audio", "Images", "Docs", "Other")
 
 internal fun downloadKind(mimeType: String, fileName: String): String {
     val type = mimeType.lowercase()
     val extension = fileName.substringAfterLast('.', "").lowercase()
     return when {
         type.startsWith("video/") || extension in setOf("mp4", "mkv", "webm", "mov", "avi", "m4v", "3gp") -> "Videos"
+        type.startsWith("audio/") || extension in setOf("mp3", "m4a", "wav", "ogg", "flac", "aac", "opus") -> "Audio"
         type.startsWith("image/") || extension in setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "svg", "avif") -> "Images"
         type.startsWith("text/") || type == "application/pdf" || extension in setOf(
             "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "odt", "ods", "odp", "csv", "epub"
@@ -133,7 +131,8 @@ fun DownloadsSheetContent(
     onDeleteDownload: (String) -> Unit,
     onClearAll: () -> Unit,
     onError: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onPasteLink: () -> Unit = {}
 ) {
     var options by rememberSaveable { mutableStateOf(false) }
     var kind by rememberSaveable { mutableIntStateOf(0) }
@@ -180,11 +179,14 @@ fun DownloadsSheetContent(
             LazyColumn(
                 state = list,
                 modifier = behind,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top + 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (kind == 0) item(key = "paste") {
+                    IosInsetGroup { PasteLinkRow(onPasteLink) }
+                }
                 if (downloads.any { it.isActive }) item(key = "speed") {
-                    SpeedCard(downloads, onPauseDownload, onResumeDownload)
+                    IosInsetGroup { SpeedRow(downloads, onPauseDownload, onResumeDownload) }
                 }
                 if (shown.isEmpty()) item(key = "none") {
                     Column(
@@ -200,12 +202,11 @@ fun DownloadsSheetContent(
                 (listOf("Downloading" to active) + listOf("Today", "Yesterday", "Earlier").map { it to byDay[it].orEmpty() })
                     .filter { it.second.isNotEmpty() }
                     .forEach { (heading, files) ->
-                        item(key = "h-$heading") { DownloadHeading(heading) }
                         item(key = "g-$heading") {
-                            DownloadCard {
+                            IosInsetGroup(header = heading) {
                                 files.forEachIndexed { index, file ->
                                     key(file.id) {
-                                        if (index > 0) IosDivider(70.dp)
+                                        if (index > 0) IosDivider(56.dp)
                                         row(file)
                                     }
                                 }
@@ -217,49 +218,48 @@ fun DownloadsSheetContent(
     }
 }
 
-/** One glass card holding a section's files. */
+/** The square before a row's text, the size of a site's picture in History. */
 @Composable
-private fun DownloadCard(content: @Composable ColumnScope.() -> Unit) {
-    val colors = SafariTheme.colors
-    val shape = RoundedCornerShape(24.dp)
-    Column(
-        Modifier.fillMaxWidth().glassCardShadow(shape, colors.isDark).clip(shape).glassCard(shape, colors),
-        content = content
-    )
+private fun DownloadTile(icon: SafariIcon, color: Color) {
+    Box(Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(color), contentAlignment = Alignment.Center) {
+        SafariGlyph(icon, Color.White, size = 17.dp, strokeWidth = 2f)
+    }
 }
 
 @Composable
-private fun DownloadHeading(text: String) {
-    Text(
-        text,
-        style = SafariTypography.footnote.copy(fontWeight = FontWeight.SemiBold),
-        color = SafariTheme.colors.secondaryLabel,
-        modifier = Modifier.padding(start = 6.dp, top = 10.dp)
-    )
+private fun PasteLinkRow(onClick: () -> Unit) {
+    val colors = SafariTheme.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DownloadTile(SafariIcon.Download, colors.accent)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Paste Link", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.Medium), color = colors.label)
+            Text("Download from a link you copied", style = SafariTypography.caption, color = colors.secondaryLabel)
+        }
+        SafariGlyph(SafariIcon.ChevronRight, colors.tertiaryLabel, size = 14.dp)
+    }
 }
 
 /** The speed of everything coming in, split by network when mobile data is carrying some of it. */
 @Composable
-private fun SpeedCard(downloads: List<DownloadItem>, onPause: (DownloadItem) -> Unit, onResume: (DownloadItem) -> Unit) {
+private fun SpeedRow(downloads: List<DownloadItem>, onPause: (DownloadItem) -> Unit, onResume: (DownloadItem) -> Unit) {
     val colors = SafariTheme.colors
     val active = downloads.filter { it.isActive }
     val running = active.filter { it.status == "downloading" }
     val total = running.sumOf { it.bytesPerSecond }
     val mobile = running.sumOf { it.mobileBytesPerSecond }.coerceAtMost(total)
     val pausable = running.filter { it.resumable }
-    Column(
-        Modifier.fillMaxWidth()
-            .glassCardShadow(RoundedCornerShape(24.dp), colors.isDark)
-            .glassCard(RoundedCornerShape(24.dp), colors)
-            .padding(16.dp)
-    ) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 val files = if (running.size == 1) "1 file" else "${running.size} files"
                 Text(if (running.isEmpty()) "Paused" else "Downloading $files", style = SafariTypography.footnote, color = colors.secondaryLabel)
-                val (figure, unit) = BrowserUtils.formatFileSize(total).let { it.substringBeforeLast(' ') to it.substringAfterLast(' ') }
+                val (figure, unit) = (if (total > 0L) BrowserUtils.formatFileSize(total) else "0 KB").let { it.substringBeforeLast(' ') to it.substringAfterLast(' ') }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(figure, style = SafariTypography.title1, color = colors.label, modifier = Modifier.alignByBaseline())
+                    Text(figure, style = SafariTypography.title3, color = colors.label, modifier = Modifier.alignByBaseline())
                     Text("$unit/s", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.secondaryLabel, modifier = Modifier.alignByBaseline())
                 }
             }
@@ -422,24 +422,20 @@ private fun DownloadRow(
                     }
                 )
                 .combinedClickable(onClick = onTap, onLongClick = { menu = true })
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val (tint, glyph) = when (downloadKind(item.mimeType, item.fileName)) {
                 "Videos" -> Color(0xFFAF52DE) to SafariIcon.FileVideo
+                "Audio" -> Color(0xFFFF2D55) to SafariIcon.Waveform
                 "Images" -> colors.green to SafariIcon.FileImage
                 "Docs" -> Color(0xFFFF9500) to SafariIcon.FileDoc
                 else -> colors.accent to if (item.fileName.substringAfterLast('.', "").lowercase() in setOf("zip", "rar", "7z", "gz", "tar", "apk")) SafariIcon.FileArchive else SafariIcon.Download
             }
-            Box(
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(tint.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                SafariGlyph(glyph, tint, size = 23.dp)
-            }
+            DownloadTile(glyph, tint)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(item.fileName, style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.fileName, style = SafariTypography.subheadline.copy(fontWeight = FontWeight.Medium), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     // A finished file says what it is beside how big it is
                     item.fileName.substringAfterLast('.', "").takeIf { item.status == "completed" && it.length in 1..4 }
@@ -488,7 +484,7 @@ private fun RingButton(icon: SafariIcon, label: String, progress: Float, action:
     val colors = SafariTheme.colors
     val shown by animateFloatAsState(progress, label = "download")
     Box(
-        Modifier.size(40.dp).clip(CircleShape)
+        Modifier.size(32.dp).clip(CircleShape)
             .drawBehind {
                 val stroke = 3.dp.toPx()
                 val inset = Offset(stroke / 2, stroke / 2)
@@ -499,7 +495,7 @@ private fun RingButton(icon: SafariIcon, label: String, progress: Float, action:
             .semantics { contentDescription = label }.clickable(onClickLabel = label) { action() },
         contentAlignment = Alignment.Center
     ) {
-        SafariGlyph(icon, colors.accent, size = 16.dp, strokeWidth = 2.3f)
+        SafariGlyph(icon, colors.accent, size = 13.dp, strokeWidth = 2.3f)
     }
 }
 

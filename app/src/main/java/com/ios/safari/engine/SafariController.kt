@@ -23,6 +23,7 @@ import android.os.Build
 import com.ios.safari.data.PageWatch
 import android.net.Uri
 import android.os.Handler
+import com.ios.safari.data.DownloadRecord
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -62,7 +63,7 @@ enum class SafariSheet {
     NONE, BOOKMARKS, PAGE_MENU, SHARE, PRIVACY_REPORT, DOWNLOADS,
     SETTINGS, CUSTOMIZE_START, TAB_GROUPS, SSL_INFO, QR_CODE,
     HISTORY_STACK, READER_OPTIONS, CLEAR_HISTORY, ADD_BOOKMARK, EDIT_FAVORITE,
-    EXTENSIONS, SUMMARY, CUSTOMIZE_MENU, PASSWORDS
+    EXTENSIONS, SUMMARY, CUSTOMIZE_MENU, PASSWORDS, MEDIA
 }
 
 class SafariController(
@@ -1430,6 +1431,56 @@ class SafariController(
     }
 
     fun showToast(message: String) = onToast(message)
+
+    /** Downloading a video or its sound from a web page. */
+    val media by lazy { MediaSession(context) }
+
+    /** Opens the download sheet for the page at [url]. */
+    fun openMediaSheet(url: String) {
+        media.open(url, isPrivateMode, otherProfile = webProfile() != null)
+        activeSheet = SafariSheet.MEDIA
+    }
+
+    fun downloadMedia(choice: MediaChoice) {
+        val info = media.info ?: return
+        val name = MediaFormats.fileName(info.title, choice.key)
+        val item = DownloadItem(
+            fileName = name,
+            url = media.url,
+            mimeType = DownloadNames.mimeFor(name, ""),
+            sizeBytes = choice.bytes,
+            status = "downloading"
+        )
+        // Listed before it starts, so its first progress has somewhere to go
+        onDownloadStarted(item)
+        DownloadHub.start(
+            context,
+            DownloadRecord(
+                id = item.id, url = item.url, fileName = name, mimeType = item.mimeType,
+                isPrivate = media.isPrivate, media = choice.key
+            ).apply { state.ranged = true; state.total = choice.bytes }
+        ) { null }
+        activeSheet = SafariSheet.NONE
+    }
+
+    /** A link someone copied: a file is downloaded as it is, a web page is looked through for video. */
+    fun downloadFromClipboard(text: String) {
+        val link = MediaPages.firstLink(text)
+        if (link == null) {
+            showToast("Copy a link first")
+            return
+        }
+        showToast("Checking the link…")
+        val private = isPrivateMode
+        Thread {
+            val type = MediaPages.contentType(link)
+            mainHandler.post {
+                if (type != null && !type.startsWith("text/html")) {
+                    webViewManager.enqueueDownload(url = link, fileName = "", mimeType = type, isPrivate = private)
+                } else openMediaSheet(link)
+            }
+        }.start()
+    }
 
     fun pauseDownload(item: DownloadItem) = DownloadHub.pause(item.id)
 

@@ -49,6 +49,7 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.ios.safari.ui.theme.DisplaySize
 import com.ios.safari.data.ContextMenuTarget
 import com.ios.safari.data.DownloadItem
 import com.ios.safari.data.DownloadRecord
@@ -124,6 +125,12 @@ class SafariWebViewManager(
 
     fun clearSavedIcons() = com.ios.safari.data.SiteIcons.clear(context)
     private val webViews = mutableMapOf<String, WebView>()
+
+    /** Whether the tab's page is showing a video of a size worth keeping. */
+    fun findVideo(tabId: String, onResult: (Boolean) -> Unit) {
+        val view = webViews[tabId] ?: return onResult(false)
+        view.evaluateJavascript(MediaPages.HAS_VIDEO_JS) { onResult(it == "true") }
+    }
 
     /** Something is drawn over the page, so it gives its edges back to the system's Back gesture. */
     var pageCovered = false
@@ -1320,7 +1327,7 @@ class SafariWebViewManager(
         // A choice made for this site wins over "All Websites"
         val desktop = callbacks.getDesktopForHost(BrowserUtils.extractHost(webView.url.orEmpty()), desktopMode)
         changeUserAgent(webView, desktop)
-        ws.textZoom = settings.defaultZoomPercent
+        ws.textZoom = DisplaySize.textZoom(settings.defaultZoomPercent)
 
         val dark = callbacks.isDarkModeEffective()
         webView.setBackgroundColor(if (dark) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
@@ -1395,7 +1402,7 @@ class SafariWebViewManager(
         val host = BrowserUtils.extractHost(url)
         if (host.isBlank()) return
         val zoom = callbacks.getZoomForHost(host)
-        webView.settings.textZoom = zoom
+        webView.settings.textZoom = DisplaySize.textZoom(zoom)
         val desktop = callbacks.getDesktopForHost(host, tabDesktop)
         if (namedOtherwise(webView, desktop)) BrowserIdentity.apply(context, webView.settings, desktop)
     }
@@ -1407,7 +1414,7 @@ class SafariWebViewManager(
             val host = BrowserUtils.extractHost(url)
             val desktop = callbacks.getDesktopForHost(host, callbacks.getSettings().defaultDesktopMode)
             applySettingsToWebView(wv, id in privateTabIds, desktop)
-            wv.settings.textZoom = callbacks.getZoomForHost(host)
+            wv.settings.textZoom = DisplaySize.textZoom(callbacks.getZoomForHost(host))
             syncPrivacyScript(id, wv)
         }
     }
@@ -1460,7 +1467,7 @@ class SafariWebViewManager(
     }
 
     fun setZoom(tabId: String, percent: Int) {
-        webViews[tabId]?.settings?.textZoom = percent.coerceIn(50, 250)
+        webViews[tabId]?.settings?.textZoom = DisplaySize.textZoom(percent.coerceIn(50, 250))
     }
 
     fun setDesktopMode(tabId: String, desktop: Boolean) {

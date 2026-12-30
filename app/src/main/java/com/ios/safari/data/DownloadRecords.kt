@@ -31,6 +31,8 @@ data class DownloadRecord(
     val isPrivate: Boolean = false,
     /** The Safari profile's store it was started from; blank for Personal. */
     val profile: String = "",
+    /** Set for a download the media engine makes from a web page: what was chosen (see MediaChoice). */
+    val media: String = "",
     var status: String = "downloading",
     var localPath: String = "",
     var error: String = "",

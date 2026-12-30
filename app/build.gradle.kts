@@ -12,7 +12,7 @@ android {
         applicationId = "com.safari.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 296
+        versionCode = 297
         versionName = "0.22.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

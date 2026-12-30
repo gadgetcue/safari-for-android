@@ -1254,6 +1254,9 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                         controller.updateFindQuery(it)
                     },
                     fieldOnTop = panelSearch,
+                    onShare = { controller.share(BrowserUtils.formatDisplayDomain(it), it) },
+                    onAddReadingList = { controller.addToReadingList(BrowserUtils.formatDisplayDomain(it), it) },
+                    onPasswords = { controller.isEditingAddress = false; controller.openPasswords() },
                     onDismiss = { controller.isEditingAddress = false }
                 )
             }

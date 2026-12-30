@@ -1,6 +1,8 @@
 package com.ios.safari
 
 import com.ios.safari.engine.historySwipeCommits
+import com.ios.safari.engine.historySwipeSettleMillis
+import com.ios.safari.engine.historySwipeSpring
 import com.ios.safari.ui.components.signInMessage
 import com.ios.safari.ui.sheets.downloadDay
 import com.ios.safari.ui.sheets.downloadKind
@@ -54,5 +56,18 @@ class NewFeatureTests {
         assertEquals("Today", downloadDay(noon - 11 * hour, noon))
         assertEquals("Yesterday", downloadDay(noon - 13 * hour, noon))
         assertEquals("Earlier", downloadDay(noon - 40 * hour, noon))
+    }
+
+    @Test
+    fun releasedPageSettlesOnASpringWithoutOvershoot() {
+        val millis = historySwipeSettleMillis(400f, 1000f, 800f)
+        assertTrue(millis in 120L..450L)
+        assertTrue(historySwipeSpring(400f, 1000f, 800f, 0f) == 400f)
+        var last = 400f
+        for (step in 1..40) {
+            val now = historySwipeSpring(400f, 1000f, 0f, step / 100f)
+            assertTrue(now >= last && now <= 1000f)
+            last = now
+        }
     }
 }

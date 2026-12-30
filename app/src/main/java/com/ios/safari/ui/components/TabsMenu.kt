@@ -129,6 +129,9 @@ fun AddressMenu(
                     if (!model.isPrivate) {
                         MenuRow("Move to Tab Group", SafariIcon.ExternalLink, trailing = SafariIcon.ChevronRight) { open = "move" }
                     }
+                    HorizontalDivider(color = colors.separator)
+                    if (model.tabCount > 1) MenuRow("Close All ${model.tabCount} Tabs", SafariIcon.Close, colors.destructive) { act(model.onCloseAll)() }
+                    MenuRow("Close Tab", SafariIcon.Close, colors.destructive) { act(model.onCloseThis)() }
                 }
             }
         }

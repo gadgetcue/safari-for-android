@@ -1,5 +1,10 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import com.ios.safari.ui.theme.popupTint
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.scaleOut
@@ -806,6 +811,9 @@ fun SafariOmniboxOverlay(
     onTopHit: (String) -> Unit = {},
     /** Landscape keeps the field at the top, as Safari on iPad. */
     fieldOnTop: Boolean = false,
+    onShare: (String) -> Unit = {},
+    onAddReadingList: (String) -> Unit = {},
+    onPasswords: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -818,6 +826,25 @@ fun SafariOmniboxOverlay(
     val typed = if (query == currentUrl) "" else query
     val listState = rememberLazyListState()
     val keyboard = LocalSoftwareKeyboardController.current
+    val editMenu = remember(visible) { SafariTextToolbar() }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var fieldBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val wholeSelected by rememberUpdatedState(field.text.isNotEmpty() && field.selection.length == field.text.length)
+    fun replace(with: String) {
+        val from = field.selection.min
+        val text = field.text.replaceRange(from, field.selection.max, with)
+        field = TextFieldValue(text, TextRange(from + with.length))
+        onQueryChange(text)
+    }
+    fun selected() = field.text.substring(field.selection.min, field.selection.max)
+    // A tap on the selected address brings the menu, as on iPhone, instead of dropping the selection
+    fun offerForAll() = editMenu.showMenu(
+        fieldBounds,
+        onCopyRequested = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(selected())) },
+        onPasteRequested = if (clipboard.hasText()) ({ replace(clipboard.getText()?.text.orEmpty()) }) else null,
+        onCutRequested = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(selected())); replace("") },
+        onSelectAllRequested = null
+    )
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) keyboard?.hide()
     }
@@ -857,9 +884,11 @@ fun SafariOmniboxOverlay(
                             )
                             Spacer(Modifier.width(12.dp))
                         }
+                        CompositionLocalProvider(androidx.compose.ui.platform.LocalTextToolbar provides editMenu) {
                         BasicTextField(
                             value = field,
                             onValueChange = {
+                                if (it.text != field.text) editMenu.hide()
                                 field = it
                                 if (it.text != query) onQueryChange(it.text)
                             },
@@ -868,7 +897,22 @@ fun SafariOmniboxOverlay(
                             cursorBrush = SolidColor(colors.accent),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
                             keyboardActions = KeyboardActions(onGo = { submitTyped() }),
-                            modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                            modifier = Modifier.weight(1f)
+                                .onGloballyPositioned { fieldBounds = it.boundsInWindow() }
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                        if (!wholeSelected) return@awaitEachGesture
+                                        down.consume()
+                                        while (true) {
+                                            val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                                                .firstOrNull { it.id == down.id } ?: break
+                                            change.consume()
+                                            if (!change.pressed) { offerForAll(); break }
+                                        }
+                                    }
+                                }
+                                .focusRequester(focusRequester),
                             decorationBox = { inner ->
                                 if (query.isEmpty()) {
                                     Text(
@@ -881,6 +925,15 @@ fun SafariOmniboxOverlay(
                                 }
                                 inner()
                             }
+                        )
+                        }
+                        AddressEditMenu(
+                            editMenu,
+                            link = field.text.trim().takeIf { '.' in it && ' ' !in it },
+                            onOpenLink = { onSubmit(it) },
+                            onAddReadingList = onAddReadingList,
+                            onShare = onShare,
+                            onPasswords = onPasswords
                         )
                         if (query.isNotEmpty()) {
                             Box(modifier = Modifier.size(28.dp).clickable { onQueryChange("") }, contentAlignment = Alignment.Center) {

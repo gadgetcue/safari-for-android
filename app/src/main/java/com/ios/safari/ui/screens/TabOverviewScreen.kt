@@ -1,5 +1,10 @@
 package com.ios.safari.ui.screens
 
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import com.ios.safari.ui.components.holdToDrag
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.semantics.onLongClick
@@ -280,6 +285,8 @@ fun TabOverviewScreen(
     // The card being held: it lifts over a dimmed overview while its menu is open
     var holding by remember { mutableStateOf<String?>(null) }
     var liftedId by remember { mutableStateOf<String?>(null) }
+    // Closed cards still on their way off the screen
+    var flying by remember { mutableStateOf(listOf<FlungCard>()) }
     val lift = remember { Animatable(0f) }
     LaunchedEffect(holding) {
         if (holding != null) {
@@ -614,6 +621,7 @@ fun TabOverviewScreen(
                                     zooming = zoomTab == tab.id || (liftedId == tab.id && !dragged),
                                     menuAsked = menuAsked,
                                     onSwiping = { swiping = it },
+                                    onFling = { flying = flying + it },
                                     dragged = dragged,
                                     onHeld = { held -> if (held) holding = tab.id else if (holding == tab.id) holding = null },
                                     onBounds = { cardBounds[tab.id] = it },
@@ -1050,6 +1058,10 @@ fun TabOverviewScreen(
             ) {
                 groupRow(Modifier.fillMaxWidth(), true)
             }
+            }
+
+            flying.forEach { card ->
+                key(card) { FlyingCard(card, screen.topLeft) { flying = flying - card } }
             }
 
             val raised = liftedId?.takeIf { screen.width > 0f }
@@ -1523,6 +1535,7 @@ private fun TabOverviewCard(
     onSwiping: (Boolean) -> Unit = {},
     menuAsked: Int,
     dragged: Boolean,
+    onFling: (FlungCard) -> Unit,
     startPage: @Composable () -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -1546,10 +1559,15 @@ private fun TabOverviewCard(
     val lift = remember { androidx.compose.animation.core.Animatable(1f) }
     val swipeBack = spring<Float>(dampingRatio = 1f, stiffness = 160f)
     val gone = with(LocalDensity.current) { com.ios.safari.ui.theme.screenConfiguration().screenWidthDp.dp.toPx() }
+    // A picture of the card, so it can go on flying while the others move into its place
+    val picture = rememberGraphicsLayer()
+    val place = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    var flung by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
             .offset { IntOffset(dragX.value.roundToInt(), 0) }
+            .graphicsLayer { alpha = if (flung) 0f else 1f }
             // As in Safari the card stays upright and solid while it is swiped away
             .graphicsLayer {
                 scaleX = swell * lift.value
@@ -1599,8 +1617,23 @@ private fun TabOverviewCard(
                             flight.launch {
                                 // Off the side of the screen first, then the others close up
                                 if (away) {
-                                    dragX.animateTo(-gone, tween(100, easing = androidx.compose.animation.core.LinearEasing))
-                                    onClose()
+                                    val at = place[0]?.takeIf { it.isAttached }
+                                    val shot = runCatching { picture.toImageBitmap() }.getOrNull()
+                                    if (at != null && shot != null) {
+                                        onFling(FlungCard(shot, at.positionInRoot(), lift.value))
+                                        flung = true
+                                        androidx.compose.runtime.withFrameNanos { }
+                                        onClose()
+                                        // Still here, so it was not closed after all
+                                        kotlinx.coroutines.delay(600)
+                                        flung = false
+                                        dragX.snapTo(0f)
+                                        lift.snapTo(1f)
+                                        onSwiping(false)
+                                    } else {
+                                        dragX.animateTo(-gone, tween(100, easing = androidx.compose.animation.core.LinearEasing))
+                                        onClose()
+                                    }
                                 } else {
                                     flight.launch { lift.animateTo(1f, swipeBack) }
                                     dragX.animateTo(0f, swipeBack)
@@ -1615,6 +1648,11 @@ private fun TabOverviewCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { place[0] = it }
+                .drawWithContent {
+                    picture.record { this@drawWithContent.drawContent() }
+                    drawLayer(picture)
+                }
                 .combinedClickable(
                     interactionSource = press,
                     // No grey wash while the finger is down: Safari's cards only lift and light up
@@ -1728,4 +1766,29 @@ fun PrivateLockedContent(onUnlock: () -> Unit, onExitPrivate: () -> Unit) {
             Text("Switch to Tabs", color = Color(0xFF0A84FF), style = SafariTypography.subheadline.copy(fontWeight = FontWeight.Medium), modifier = Modifier.iosBounceClick { onExitPrivate() })
         }
     }
+}
+
+/** A card just swiped closed: its picture, where it was, and how much it was swollen. */
+private class FlungCard(val picture: ImageBitmap, val at: Offset, val scale: Float)
+
+/** Carries a closed card off the left edge, above the cards moving into its place. */
+@Composable
+private fun FlyingCard(card: FlungCard, origin: Offset, onGone: () -> Unit) {
+    val x = remember { androidx.compose.animation.core.Animatable(card.at.x - origin.x) }
+    LaunchedEffect(Unit) {
+        x.animateTo(
+            -card.picture.width * card.scale - 24f,
+            tween(280, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.7f, 0.7f))
+        )
+        onGone()
+    }
+    androidx.compose.foundation.Canvas(
+        Modifier.graphicsLayer {
+            translationX = x.value
+            translationY = card.at.y - origin.y
+            scaleX = card.scale
+            scaleY = card.scale
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+        }.size(with(LocalDensity.current) { card.picture.width.toDp() }, with(LocalDensity.current) { card.picture.height.toDp() })
+    ) { drawImage(card.picture) }
 }

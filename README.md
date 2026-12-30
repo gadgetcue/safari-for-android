@@ -16,7 +16,7 @@ If you like it, please **subscribe to GadgetCue on YouTube** and follow on Insta
 
 ## Download
 
-[**Download Safari 0.21.0 (APK)**](releases/Safari-0.21.0.apk?raw=true) · [All releases](https://github.com/gadgetcue/safari-for-android/releases) · [Change log](CHANGELOG.md)
+[**Download Safari 0.22.0 (APK)**](releases/Safari-0.22.0.apk?raw=true) · [All releases](https://github.com/gadgetcue/safari-for-android/releases) · [Change log](CHANGELOG.md)
 
 - Android 8.0 or newer, about 7.7 MB, free and no account needed
 - Open the APK on your phone and allow your browser or file manager to install unknown apps when Android asks
@@ -38,13 +38,14 @@ SHA-256: `bbd1d443a54921d905f5e0973e26f9a090bc01ab1177d5c3fb72e17e9a785ba8`
 - Floating toolbar that shrinks to a small capsule as you scroll, with compact, bottom and top layouts
 - In landscape, Safari's layouts from iPhone and iPad: your choice of Compact, Bottom, Top or Vertical tabs, a sidebar, and tabs that shrink into their cards
 - Three glass styles: Liquid, Frosted and Glasmio. Blur needs Android 12 or later, and the edge bend Android 13
+- Welcome screens on first launch, and profile pictures
 - Page menu that grows out of the address bar, clear glass lens on switchers, lifting tab cards and pull to refresh
 - The status bar takes the colour of the website, and menus are Liquid Glass
 - Light and dark mode, and alternative app icons
 
 ### Start Page
 - Favorites, Recently Viewed, Reading List, Privacy Report and suggestions, in the order you like
-- 50 original online wallpapers, downloaded only when you pick one, plus your own photo or any solid colour
+- Online wallpaper search (Wallhaven and Wikimedia Commons), your own photo or any solid colour
 
 ### Tabs and browsing
 - Tab overview, Tab Groups and Private Browsing with a biometric lock
@@ -68,6 +69,7 @@ SHA-256: `bbd1d443a54921d905f5e0973e26f9a090bc01ab1177d5c3fb72e17e9a785ba8`
 - AutoFill for contact details and cards (security codes are never saved)
 
 ### Media and files
+- YouTube video and MP3 downloads, and a Download button on pages with media (the tools are fetched on first use; 64-bit phones only)
 - Full screen video player styled after Safari, with Picture in Picture, Google Cast, playback speed and volume up to 200%
 - Video and music keep playing in the background, from websites and web apps, with media controls in the notification
 - Downloads over several connections, with pause and resume, speed, time left and Copy Link

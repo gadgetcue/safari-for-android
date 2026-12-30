@@ -154,9 +154,6 @@ class MainActivity : FragmentActivity() {
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
-        // Text fields ask LocalTextToolbar for their menu, which the address field answers itself
-        @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-        run { androidx.compose.foundation.ComposeFoundationFlags.isNewContextMenuEnabled = false }
 
         // Before any page loads, so none goes out ahead of the VPN
         com.ios.safari.engine.Vpn.restore(this)

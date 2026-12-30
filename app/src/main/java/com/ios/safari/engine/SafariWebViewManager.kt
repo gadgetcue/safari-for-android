@@ -139,6 +139,8 @@ class SafariWebViewManager(
     private val untrustedHosts = mutableSetOf<String>()
     /** The address each tab is loading or showing as its page, to tell a bad page certificate from a bad image's. */
     private val mainFrameUrls = ConcurrentHashMap<String, String>()
+    /** Sites that refused the iPhone name; they are told the engine's own from then on. */
+    private val refusedAsIPhone = ConcurrentHashMap.newKeySet<String>()
 
     /** Counts the times a tab's page had to be rebuilt, so the screen puts the new one on show. */
     val rendererRestarts = mutableStateMapOf<String, Int>()
@@ -196,6 +198,10 @@ class SafariWebViewManager(
             "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1"
         const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15"
+
+        /** A page itself turned down with 403 while claiming to be an iPhone. A sent form is never repeated. */
+        internal fun isRefusalOfIPhone(status: Int, mainFrame: Boolean, method: String?, userAgent: String?): Boolean =
+            status == 403 && mainFrame && method == "GET" && userAgent == MOBILE_USER_AGENT
     }
 
     fun getOrCreateWebView(tabId: String, isPrivate: Boolean, desktopMode: Boolean): WebView {
@@ -719,6 +725,21 @@ class SafariWebViewManager(
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
                 if (request?.isForMainFrame == true) failed = request.url.toString()
+            }
+
+            // Bot filters (Akamai on irctc.co.in) refuse an iPhone name on an Android engine
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                if (view == null || request == null || tabId in popupOpeners) return
+                if (!isRefusalOfIPhone(
+                        errorResponse?.statusCode ?: 0, request.isForMainFrame, request.method, view.settings.userAgentString
+                    )
+                ) return
+                val address = request.url.toString()
+                val host = BrowserUtils.extractHost(address)
+                // Remembered until Safari closes, so this asks again only once per site
+                if (host.isBlank() || !refusedAsIPhone.add(host)) return
+                changeUserAgent(view, userAgentFor(address, false))
+                view.loadUrl(address)
             }
 
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
@@ -1295,7 +1316,7 @@ class SafariWebViewManager(
         if (desktop) return DESKTOP_USER_AGENT
         val host = BrowserUtils.extractHost(url)
         val asChrome = callbacks.getSettings().fixSignIn || BrowserUtils.isGoogleHost(host) ||
-            SitePermissions.isStreamingSite(host)
+            SitePermissions.isStreamingSite(host) || host in refusedAsIPhone
         if (!asChrome) return MOBILE_USER_AGENT
         val own = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
         return own?.replace("; wv", "")?.replace(Regex(" Version/\\d+\\.\\d+"), "") ?: MOBILE_USER_AGENT

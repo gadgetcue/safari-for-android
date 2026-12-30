@@ -228,7 +228,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = buildList {
     page("general", "favorites", "General", "Start Page Favorites")
     group("general", "General", "Block Pop-ups", "Extensions")
     page("general", "downloads", "Downloads", "Downloads", "Download Manager", "Download Button", "Wi-Fi Only", "Combine Wi-Fi and Mobile", "Remove Download List Items")
-    group("tabs", "Tabs", "Compact, Bottom, Top", "Landscape Tab Bar", "Allow Website Tinting")
+    group("tabs", "Tabs", "Compact, Bottom, Top", "Landscape Tab Bar", "Allow Website Tinting", "Shake to Undo")
     page("tabs", "links", "Tabs", "Open Links")
     page("tabs", "closetabs", "Tabs", "Close Tabs")
     group("profiles", "Profiles", "New Profile")

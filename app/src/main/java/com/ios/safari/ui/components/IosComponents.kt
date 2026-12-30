@@ -1,5 +1,6 @@
 package com.ios.safari.ui.components
 
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.unit.toSize
 import com.ios.safari.engine.WebWallpapers
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -402,8 +403,8 @@ fun IosToggleSwitch(
                     var speed = 0f
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        // A parent took the gesture, for example a list that started scrolling
-                        if (change.isConsumed) break
+                        // A parent took the gesture, or the finger is scrolling the list the switch is in
+                        if (change.isConsumed || (!dragged && isScrolling(change.position, down.position))) break
                         trail.add(change.uptimeMillis to change.position.x)
                         while (trail.size > 2 && change.uptimeMillis - trail.first().first > 80) trail.removeFirst()
                         if (!change.pressed) {
@@ -453,6 +454,15 @@ fun IosToggleSwitch(
 }
 
 /**
+ * True once a finger on a control is plainly moving up or down: it is scrolling the list, and the
+ * control must neither act on it nor consume it. Asked before the list has moved the control along.
+ */
+internal fun AwaitPointerEventScope.isScrolling(at: Offset, from: Offset): Boolean {
+    val down = kotlin.math.abs(at.y - from.y)
+    return down > viewConfiguration.touchSlop && down > kotlin.math.abs(at.x - from.x)
+}
+
+/**
  * iOS 27 slider: a thin track with a white capsule knob that lifts into a clear lens while held.
  */
 @Composable
@@ -492,9 +502,13 @@ fun IosGlassSlider(
                     fun report(x: Float) = latestChange(((x - knobWidth / 2f) / travel).coerceIn(0f, 1f))
                     pressed = true
                     var dragged = false
+                    var scrolled = false
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        if (change.isConsumed) break
+                        if (change.isConsumed || (!dragged && isScrolling(change.position, down.position))) {
+                            scrolled = !dragged
+                            break
+                        }
                         if (!change.pressed) {
                             if (!dragged) report(change.position.x)
                             change.consume()
@@ -507,7 +521,7 @@ fun IosGlassSlider(
                         }
                     }
                     pressed = false
-                    latestFinished()
+                    if (!scrolled) latestFinished()
                 }
             }
     ) {

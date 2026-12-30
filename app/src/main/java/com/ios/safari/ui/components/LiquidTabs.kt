@@ -102,8 +102,8 @@ fun Modifier.liquidTabGestures(state: LiquidTabsState, onSelect: (Int) -> Unit):
             var over = state.motion.over
             while (true) {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                // A list above took the gesture because it started scrolling
-                if (change.isConsumed) break
+                // A list above took the gesture, or the finger is scrolling it
+                if (change.isConsumed || (!dragging && isScrolling(change.position, down.position))) break
                 if (!change.pressed) {
                     change.consume()
                     chosen = true

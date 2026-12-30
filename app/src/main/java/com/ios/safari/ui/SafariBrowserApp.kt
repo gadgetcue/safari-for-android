@@ -1240,7 +1240,7 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
 
             // Shake to undo, as on iPhone
             var askUndo by remember { mutableStateOf(false) }
-            com.ios.safari.ui.components.OnShake { if (controller.lastClosedTab != null) askUndo = true }
+            if (settings.shakeToUndo) com.ios.safari.ui.components.OnShake { if (controller.lastClosedTab != null) askUndo = true }
             if (askUndo && controller.lastClosedTab != null) Box(Modifier.fillMaxSize().zIndex(60f)) {
                 com.ios.safari.ui.components.IosAlertDialog(
                     title = "Undo Close Tab",

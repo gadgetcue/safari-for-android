@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Scrolling Settings with a finger that starts on a switch or slider no longer flips it or stops the scroll short
+- Settings > Tabs > Shake to Undo turns the shake gesture off
+
 - A Start Page tab lands in its card exactly as it looked, without jumping.
 - One swipe on the bottom bar of the tab overview moves one tab group at most.
 

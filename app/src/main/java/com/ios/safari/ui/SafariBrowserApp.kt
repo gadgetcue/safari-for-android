@@ -458,76 +458,78 @@ fun SafariBrowserApp(
                     StartPageTheme(
                         startTone, settings.appearanceMode, controller.isPrivateMode, settings.liquidGlassTint
                     ) {
-                    SafariHomeHub(
-                                            sidebarToGo = if (isVerticalLayout) 0.dp else sidebarWidth - sidebarTarget,
-                                            selectedSegment = controller.homeSegment,
-                                            onSelectSegment = { controller.homeSegment = it },
-                                            config = state.settings.startPage,
-                                            isPrivate = controller.isPrivateMode,
-                                            groupName = controller.activeGroupName,
-                                            tabGroups = state.tabGroups,
-                                            allTabs = state.tabs,
-                                            bookmarks = state.bookmarks,
-                                            folders = state.bookmarkFolders,
-                                            readingList = state.readingList,
-                                            history = state.history,
-                                            closedTabs = state.closedTabs,
-                                            trackersBlocked = controller.trackersBlockedLast7Days.size,
-                                            downloads = state.downloads,
-                                            onOpenDownloads = { controller.activeSheet = SafariSheet.DOWNLOADS },
-                                            faviconsByHost = controller.webViewManager.faviconsByHost,
-                                            topContentPadding = topChromePad,
-                                            bottomContentPadding = bottomChromePad,
-                                            statusBarTopPadding = statusBarTop,
-                                            showTopSegmentPill = false,
-                                            onOpenUrl = { controller.openUrlInActiveTab(it) },
-                                            onAddFavorite = {
-                                                controller.editingBookmark = BookmarkItem(title = "", url = "", isFavorite = true)
-                                                controller.activeSheet = SafariSheet.ADD_BOOKMARK
-                                            },
-                                            onEditFavorite = { bm ->
-                                                controller.editingBookmark = bm
-                                                controller.activeSheet = SafariSheet.EDIT_FAVORITE
-                                            },
-                                            onDeleteBookmark = { controller.deleteBookmark(it) },
-                                            onDeleteFolder = { controller.deleteBookmarkFolder(it) },
-                                            onMoveFavorite = { id, to -> controller.moveFavorite(id, to) },
-                                            onOpenInNewTab = { controller.openNewTab(it) },
-                                            onToggleReadingRead = { controller.toggleReadingListRead(it) },
-                                            onDeleteReadingItem = { controller.deleteReadingListItem(it) },
-                                            onDeleteHistoryItem = { controller.deleteHistoryItem(it) },
-                                            onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
-                                            onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
-                                            onSelectTabGroup = {
-                                                controller.selectTabGroup(it)
-                                                controller.showTabOverview = true
-                                            },
-                                            onRestoreClosedTab = { controller.restoreClosedTab(it) },
-                                            onOpenTab = { controller.selectTab(it) },
-                                            onOpenInGroup = { urls, groupId ->
-                                                controller.selectTabGroup(groupId)
-                                                urls.forEach { controller.openNewTab(it, false, false, groupId) }
-                                                controller.showTabOverview = true
-                                            },
-                                            onHideTopic = { id -> controller.updateStartPage { it.copy(hiddenTopics = it.hiddenTopics + id) } },
-                                            onOpenCustomize = { customizeFromSettings = false; controller.activeSheet = SafariSheet.CUSTOMIZE_START },
-                                            onOpenSettings = { controller.activeSheet = SafariSheet.SETTINGS },
-                                            onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS }
-                                        )
+                        SafariHomeHub(
+                                                sidebarToGo = if (isVerticalLayout) 0.dp else sidebarWidth - sidebarTarget,
+                                                selectedSegment = controller.homeSegment,
+                                                onSelectSegment = { controller.homeSegment = it },
+                                                config = state.settings.startPage,
+                                                isPrivate = controller.isPrivateMode,
+                                                groupName = controller.activeGroupName,
+                                                tabGroups = state.tabGroups,
+                                                allTabs = state.tabs,
+                                                bookmarks = state.bookmarks,
+                                                folders = state.bookmarkFolders,
+                                                readingList = state.readingList,
+                                                history = state.history,
+                                                closedTabs = state.closedTabs,
+                                                trackersBlocked = controller.trackersBlockedLast7Days.size,
+                                                downloads = state.downloads,
+                                                onOpenDownloads = { controller.activeSheet = SafariSheet.DOWNLOADS },
+                                                faviconsByHost = controller.webViewManager.faviconsByHost,
+                                                topContentPadding = topChromePad,
+                                                bottomContentPadding = bottomChromePad,
+                                                statusBarTopPadding = statusBarTop,
+                                                showTopSegmentPill = false,
+                                                onOpenUrl = { controller.openUrlInActiveTab(it) },
+                                                onAddFavorite = {
+                                                    controller.editingBookmark = BookmarkItem(title = "", url = "", isFavorite = true)
+                                                    controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                                                },
+                                                onEditFavorite = { bm ->
+                                                    controller.editingBookmark = bm
+                                                    controller.activeSheet = SafariSheet.EDIT_FAVORITE
+                                                },
+                                                onDeleteBookmark = { controller.deleteBookmark(it) },
+                                                onDeleteFolder = { controller.deleteBookmarkFolder(it) },
+                                                onMoveFavorite = { id, to -> controller.moveFavorite(id, to) },
+                                                onOpenInNewTab = { controller.openNewTab(it) },
+                                                onToggleReadingRead = { controller.toggleReadingListRead(it) },
+                                                onDeleteReadingItem = { controller.deleteReadingListItem(it) },
+                                                onDeleteHistoryItem = { controller.deleteHistoryItem(it) },
+                                                onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
+                                                onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
+                                                onSelectTabGroup = {
+                                                    controller.selectTabGroup(it)
+                                                    controller.showTabOverview = true
+                                                },
+                                                onRestoreClosedTab = { controller.restoreClosedTab(it) },
+                                                onOpenTab = { controller.selectTab(it) },
+                                                onOpenInGroup = { urls, groupId ->
+                                                    controller.selectTabGroup(groupId)
+                                                    urls.forEach { controller.openNewTab(it, false, false, groupId) }
+                                                    controller.showTabOverview = true
+                                                },
+                                                onHideTopic = { id -> controller.updateStartPage { it.copy(hiddenTopics = it.hiddenTopics + id) } },
+                                                onOpenCustomize = { customizeFromSettings = false; controller.activeSheet = SafariSheet.CUSTOMIZE_START },
+                                                onOpenSettings = { controller.activeSheet = SafariSheet.SETTINGS },
+                                                onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS }
+                                            )
                     }
                 }
                 // Hoisted sibling Top 4-icon Liquid Glass pill so it gets REAL live scroll-reactive GPU blur!
                 if (!covered && !controller.isEditingAddress) {
                     CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
-                    com.ios.safari.ui.screens.TopHomeSegmentPill(
-                        selectedIndex = controller.homeSegment,
-                        onSelect = { controller.homeSegment = it },
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .statusBarsPadding()
-                            .padding(start = startPad)
-                            .padding(start = 16.dp, end = 16.dp, top = topChromePad + 8.dp)
-                    )
+                    StartPageTheme(startTone, settings.appearanceMode, controller.isPrivateMode, settings.liquidGlassTint) {
+                        com.ios.safari.ui.screens.TopHomeSegmentPill(
+                            selectedIndex = controller.homeSegment,
+                            onSelect = { controller.homeSegment = it },
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(start = startPad)
+                                .padding(start = 16.dp, end = 16.dp, top = topChromePad + 8.dp)
+                        )
+                    }
                     }
                 }
             } else {
@@ -780,126 +782,166 @@ fun SafariBrowserApp(
             Box(Modifier.align(Alignment.TopCenter).padding(start = startPad).fillMaxWidth().height(statusBarTop).background(barColor))
 
             // 4. Floating Safari iOS 27.3 Liquid Glass Address Chrome
-            com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
-            CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
-            if (!controller.isEditingAddress && !covered) {
-                val barShrunk = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage
-                val chromeBar = @Composable {
-                    SafariAddressChrome(
-                        tab = controller.asShown(activeTab),
-                        tabCount = controller.visibleTabs.size,
-                        // Scrolled down on its side, the bar shrinks to the small address pill, as upright
-                        layoutMode = if (landscape && barShrunk) (if (barAtBottom) "bottom" else "top") else layoutMode,
-                        barAtBottom = barAtBottom,
-                        widthTaken = sidebarWidth,
-                        progress = liveState?.progress ?: 0f,
-                        isLoading = liveState?.isLoading ?: false,
-                        // With no earlier page, Back still leads to the opening tab or the Start Page
-                        canGoBack = !activeTab.isStartPage,
-                        canGoForward = liveState?.canGoForward ?: false,
-                        isCompacted = barShrunk,
-                        blockedOnPageCount = liveState?.trackersBlocked ?: 0,
-                        downloadBadgeCount = controller.recentDownloadCount.intValue,
-                        downloadProgress = state.downloads.filter { it.isActive }.takeIf { it.isNotEmpty() }?.let { active ->
-                            active.sumOf { it.downloadedBytes }.toFloat() / active.sumOf { it.sizeBytes }.coerceAtLeast(1L)
-                        }?.coerceIn(0f, 1f),
-                        onAddressTap = {
-                            if (controller.isBarCompacted) {
-                                controller.isBarCompacted = false
-                            } else {
-                                controller.addressDraft = if (activeTab.isStartPage) "" else activeTab.url
-                                controller.isEditingAddress = true
+            StartPageTheme(startTone, settings.appearanceMode, controller.isPrivateMode, settings.liquidGlassTint) {
+                com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
+                CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
+                if (!controller.isEditingAddress && !covered) {
+                    val barShrunk = controller.isBarCompacted && !controller.isDistractionMode && !controller.isFindingOnPage
+                    val chromeBar = @Composable {
+                        SafariAddressChrome(
+                            tab = controller.asShown(activeTab),
+                            tabCount = controller.visibleTabs.size,
+                            // Scrolled down on its side, the bar shrinks to the small address pill, as upright
+                            layoutMode = if (landscape && barShrunk) (if (barAtBottom) "bottom" else "top") else layoutMode,
+                            barAtBottom = barAtBottom,
+                            widthTaken = sidebarWidth,
+                            progress = liveState?.progress ?: 0f,
+                            isLoading = liveState?.isLoading ?: false,
+                            // With no earlier page, Back still leads to the opening tab or the Start Page
+                            canGoBack = !activeTab.isStartPage,
+                            canGoForward = liveState?.canGoForward ?: false,
+                            isCompacted = barShrunk,
+                            blockedOnPageCount = liveState?.trackersBlocked ?: 0,
+                            downloadBadgeCount = controller.recentDownloadCount.intValue,
+                            downloadProgress = state.downloads.filter { it.isActive }.takeIf { it.isNotEmpty() }?.let { active ->
+                                active.sumOf { it.downloadedBytes }.toFloat() / active.sumOf { it.sizeBytes }.coerceAtLeast(1L)
+                            }?.coerceIn(0f, 1f),
+                            onAddressTap = {
+                                if (controller.isBarCompacted) {
+                                    controller.isBarCompacted = false
+                                } else {
+                                    controller.addressDraft = if (activeTab.isStartPage) "" else activeTab.url
+                                    controller.isEditingAddress = true
+                                }
+                            },
+                            onBack = { controller.goBack() },
+                            onBackLongPress = {
+                                if (!liveState?.backHistory.isNullOrEmpty()) {
+                                    controller.historyStackIsForward = false
+                                    controller.activeSheet = SafariSheet.HISTORY_STACK
+                                }
+                            },
+                            onForward = { controller.goForward() },
+                            onForwardLongPress = {
+                                if (!liveState?.forwardHistory.isNullOrEmpty()) {
+                                    controller.historyStackIsForward = true
+                                    controller.activeSheet = SafariSheet.HISTORY_STACK
+                                }
+                            },
+                            onShare = { controller.activeSheet = SafariSheet.SHARE },
+                            onBookmarks = {
+                                controller.bookmarksInitialSegment = 0
+                                controller.activeSheet = SafariSheet.BOOKMARKS
+                            },
+                            onBookmarksLongPress = {
+                                if (!activeTab.isStartPage) {
+                                    controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
+                                    controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                                }
+                            },
+                            onReadingList = {
+                                controller.bookmarksInitialSegment = 1
+                                controller.activeSheet = SafariSheet.BOOKMARKS
+                            },
+                            onHistory = {
+                                controller.bookmarksInitialSegment = 2
+                                controller.activeSheet = SafariSheet.BOOKMARKS
+                            },
+                            onTabs = {
+                                if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
+                                controller.showTabOverview = true
+                            },
+                            onNewTab = { controller.openNewTab() },
+                            onTogglePrivate = { controller.switchToPrivateMode(!controller.isPrivateMode) },
+                            onCloseCurrentTab = { controller.closeTab(activeTab.id) },
+                            onReloadOrStop = { controller.reloadOrStop() },
+                            onPageMenu = {
+                                controller.activeSheet = SafariSheet.PAGE_MENU
+                            },
+                            onSslInfo = { controller.activeSheet = SafariSheet.SSL_INFO },
+                            onDownloads = {
+                                controller.recentDownloadCount.intValue = 0
+                                controller.activeSheet = SafariSheet.DOWNLOADS
+                            },
+                            onVoiceSearch = startVoice,
+                            onCloseAllTabs = { controller.closeAllVisibleTabs() },
+                            onOpenInput = { controller.openUrlInActiveTab(it) },
+                            onDownloadButtonPlaced = { downloadButton = it },
+                            tabsMenu = tabsMenu,
+                            onMoveToGroup = { controller.moveTabToGroup(activeTab.id, it) },
+                            tabGroups = state.tabGroups,
+                            activeGroupId = state.activeGroupId,
+                            onSelectGroup = { controller.selectTabGroup(it) },
+                            sidebarShown = sidebarShown,
+                            compactTabs = if (compactBar) com.ios.safari.ui.components.CompactTabs(
+                                controller.visibleTabs,
+                                controller.webViewManager.faviconsByTab,
+                                controller.webViewManager.faviconsByHost,
+                                onSelect = { controller.selectTab(it) },
+                                onClose = { controller.closeTab(it) }
+                            ) else null,
+                            onSidebar = if (settings.landscapeSidebarEnabled) ({ setSidebar("open") }) else null,
+                            onTabDrag = { dragTabs(it) },
+                            onTabDragEnd = { releaseTabs(it) },
+                            onSwipeUpOverview = {
+                                if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
+                                controller.showTabOverview = true
                             }
-                        },
-                        onBack = { controller.goBack() },
-                        onBackLongPress = {
-                            if (!liveState?.backHistory.isNullOrEmpty()) {
-                                controller.historyStackIsForward = false
-                                controller.activeSheet = SafariSheet.HISTORY_STACK
-                            }
-                        },
-                        onForward = { controller.goForward() },
-                        onForwardLongPress = {
-                            if (!liveState?.forwardHistory.isNullOrEmpty()) {
-                                controller.historyStackIsForward = true
-                                controller.activeSheet = SafariSheet.HISTORY_STACK
-                            }
-                        },
-                        onShare = { controller.activeSheet = SafariSheet.SHARE },
-                        onBookmarks = {
-                            controller.bookmarksInitialSegment = 0
-                            controller.activeSheet = SafariSheet.BOOKMARKS
-                        },
-                        onBookmarksLongPress = {
-                            if (!activeTab.isStartPage) {
-                                controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
-                                controller.activeSheet = SafariSheet.ADD_BOOKMARK
-                            }
-                        },
-                        onReadingList = {
-                            controller.bookmarksInitialSegment = 1
-                            controller.activeSheet = SafariSheet.BOOKMARKS
-                        },
-                        onHistory = {
-                            controller.bookmarksInitialSegment = 2
-                            controller.activeSheet = SafariSheet.BOOKMARKS
-                        },
-                        onTabs = {
-                            if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
-                            controller.showTabOverview = true
-                        },
-                        onNewTab = { controller.openNewTab() },
-                        onTogglePrivate = { controller.switchToPrivateMode(!controller.isPrivateMode) },
-                        onCloseCurrentTab = { controller.closeTab(activeTab.id) },
-                        onReloadOrStop = { controller.reloadOrStop() },
-                        onPageMenu = {
-                            controller.activeSheet = SafariSheet.PAGE_MENU
-                        },
-                        onSslInfo = { controller.activeSheet = SafariSheet.SSL_INFO },
-                        onDownloads = {
-                            controller.recentDownloadCount.intValue = 0
-                            controller.activeSheet = SafariSheet.DOWNLOADS
-                        },
-                        onVoiceSearch = startVoice,
-                        onCloseAllTabs = { controller.closeAllVisibleTabs() },
-                        onOpenInput = { controller.openUrlInActiveTab(it) },
-                        onDownloadButtonPlaced = { downloadButton = it },
-                        tabsMenu = tabsMenu,
-                        onMoveToGroup = { controller.moveTabToGroup(activeTab.id, it) },
-                        tabGroups = state.tabGroups,
-                        activeGroupId = state.activeGroupId,
-                        onSelectGroup = { controller.selectTabGroup(it) },
-                        sidebarShown = sidebarShown,
-                        compactTabs = if (compactBar) com.ios.safari.ui.components.CompactTabs(
-                            controller.visibleTabs,
-                            controller.webViewManager.faviconsByTab,
-                            controller.webViewManager.faviconsByHost,
-                            onSelect = { controller.selectTab(it) },
-                            onClose = { controller.closeTab(it) }
-                        ) else null,
-                        onSidebar = if (settings.landscapeSidebarEnabled) ({ setSidebar("open") }) else null,
-                        onTabDrag = { dragTabs(it) },
-                        onTabDragEnd = { releaseTabs(it) },
-                        onSwipeUpOverview = {
-                            if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
-                            controller.showTabOverview = true
-                        }
-                    )
-                }
+                        )
+                    }
 
-                Box(
-                    modifier = Modifier.align(if (isTopLayout) Alignment.TopCenter else Alignment.BottomCenter).padding(start = sidebarWidth)
-                ) {
-                    androidx.compose.animation.AnimatedContent(
-                        targetState = if (isTopLayout) 0 else if (controller.isFindingOnPage) 1 else if (controller.isDistractionMode) 2 else 0,
-                        transitionSpec = {
-                            (fadeIn() + slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f)) { it / 2 }) togetherWith
-                                (fadeOut() + slideOutVertically { it / 2 })
-                        },
-                        contentAlignment = Alignment.BottomCenter,
-                        label = "bottomBar"
-                    ) { mode ->
-                    if (mode == 1) {
+                    Box(
+                        modifier = Modifier.align(if (isTopLayout) Alignment.TopCenter else Alignment.BottomCenter).padding(start = sidebarWidth)
+                    ) {
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = if (isTopLayout) 0 else if (controller.isFindingOnPage) 1 else if (controller.isDistractionMode) 2 else 0,
+                            transitionSpec = {
+                                (fadeIn() + slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f)) { it / 2 }) togetherWith
+                                    (fadeOut() + slideOutVertically { it / 2 })
+                            },
+                            contentAlignment = Alignment.BottomCenter,
+                            label = "bottomBar"
+                        ) { mode ->
+                        if (mode == 1) {
+                            FindOnPageBar(
+                                query = controller.findQuery,
+                                activeMatch = controller.findActiveMatch,
+                                totalMatches = controller.findTotalMatches,
+                                onQueryChange = { controller.updateFindQuery(it) },
+                                onPrevious = { controller.findNextMatch(false) },
+                                onNext = { controller.findNextMatch(true) },
+                                onDone = { controller.closeFindOnPage() },
+                                modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                            )
+                        } else if (mode == 2) {
+                            DistractionControlBar(
+                                hasSelection = controller.selectedDistractionSelector != null,
+                                onHideSelected = { controller.hideSelectedDistraction() },
+                                onDone = { controller.exitDistractionControl() },
+                                modifier = Modifier.navigationBarsPadding()
+                            )
+                        } else if (tabStrip && !barShrunk) {
+                            Column {
+                                // At the bottom the toolbar stays nearest the thumb, under the tabs
+                                if (!barAtBottom) chromeBar()
+                                com.ios.safari.ui.components.PadTabStrip(
+                                    tabs = controller.visibleTabs,
+                                    activeId = activeTab.id,
+                                    onSelect = { controller.selectTab(it) },
+                                    onClose = { controller.closeTab(it) },
+                                    faviconsByTab = controller.webViewManager.faviconsByTab,
+                                    faviconsByHost = controller.webViewManager.faviconsByHost
+                                )
+                                if (barAtBottom) chromeBar()
+                            }
+                        } else {
+                            chromeBar()
+                        }
+                        }
+                    }
+
+                    // With the toolbar on top in landscape, these two still belong at the bottom
+                    if (layoutMode == "ipad" && !barAtBottom && controller.isFindingOnPage) {
                         FindOnPageBar(
                             query = controller.findQuery,
                             activeMatch = controller.findActiveMatch,
@@ -908,99 +950,61 @@ fun SafariBrowserApp(
                             onPrevious = { controller.findNextMatch(false) },
                             onNext = { controller.findNextMatch(true) },
                             onDone = { controller.closeFindOnPage() },
-                            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                         )
-                    } else if (mode == 2) {
+                    } else if (layoutMode == "ipad" && !barAtBottom && controller.isDistractionMode) {
                         DistractionControlBar(
                             hasSelection = controller.selectedDistractionSelector != null,
                             onHideSelected = { controller.hideSelectedDistraction() },
                             onDone = { controller.exitDistractionControl() },
-                            modifier = Modifier.navigationBarsPadding()
+                            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
                         )
-                    } else if (tabStrip && !barShrunk) {
-                        Column {
-                            // At the bottom the toolbar stays nearest the thumb, under the tabs
-                            if (!barAtBottom) chromeBar()
-                            com.ios.safari.ui.components.PadTabStrip(
-                                tabs = controller.visibleTabs,
-                                activeId = activeTab.id,
-                                onSelect = { controller.selectTab(it) },
-                                onClose = { controller.closeTab(it) },
-                                faviconsByTab = controller.webViewManager.faviconsByTab,
-                                faviconsByHost = controller.webViewManager.faviconsByHost
-                            )
-                            if (barAtBottom) chromeBar()
-                        }
-                    } else {
-                        chromeBar()
                     }
+
+                    // In Top expanded layout, float the sleek 5-button Liquid Glass pill at bottom
+                    if (layoutMode == "top" && !controller.isBarCompacted) {
+                        BottomNavigationGlassPill(
+                            tabsMenu = tabsMenu,
+                            canGoBack = liveState?.canGoBack == true || !activeTab.isStartPage,
+                            canGoForward = liveState?.canGoForward == true,
+                            canShare = !activeTab.isStartPage,
+                            tabCount = controller.visibleTabs.size,
+                            onBack = { controller.goBack() },
+                            onBackLongPress = {
+                                if (!liveState?.backHistory.isNullOrEmpty()) {
+                                    controller.historyStackIsForward = false
+                                    controller.activeSheet = SafariSheet.HISTORY_STACK
+                                }
+                            },
+                            onForward = { controller.goForward() },
+                            onForwardLongPress = {
+                                if (!liveState?.forwardHistory.isNullOrEmpty()) {
+                                    controller.historyStackIsForward = true
+                                    controller.activeSheet = SafariSheet.HISTORY_STACK
+                                }
+                            },
+                            onShare = { controller.activeSheet = SafariSheet.SHARE },
+                            onBookmarks = {
+                                controller.bookmarksInitialSegment = 0
+                                controller.activeSheet = SafariSheet.BOOKMARKS
+                            },
+                            onBookmarksLongPress = {
+                                if (!activeTab.isStartPage) {
+                                    controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
+                                    controller.activeSheet = SafariSheet.ADD_BOOKMARK
+                                }
+                            },
+                            onTabs = {
+                                if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
+                                controller.showTabOverview = true
+                            },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 12.dp)
+                        )
                     }
-                }
-
-                // With the toolbar on top in landscape, these two still belong at the bottom
-                if (layoutMode == "ipad" && !barAtBottom && controller.isFindingOnPage) {
-                    FindOnPageBar(
-                        query = controller.findQuery,
-                        activeMatch = controller.findActiveMatch,
-                        totalMatches = controller.findTotalMatches,
-                        onQueryChange = { controller.updateFindQuery(it) },
-                        onPrevious = { controller.findNextMatch(false) },
-                        onNext = { controller.findNextMatch(true) },
-                        onDone = { controller.closeFindOnPage() },
-                        modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                    )
-                } else if (layoutMode == "ipad" && !barAtBottom && controller.isDistractionMode) {
-                    DistractionControlBar(
-                        hasSelection = controller.selectedDistractionSelector != null,
-                        onHideSelected = { controller.hideSelectedDistraction() },
-                        onDone = { controller.exitDistractionControl() },
-                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                    )
-                }
-
-                // In Top expanded layout, float the sleek 5-button Liquid Glass pill at bottom
-                if (layoutMode == "top" && !controller.isBarCompacted) {
-                    BottomNavigationGlassPill(
-                        tabsMenu = tabsMenu,
-                        canGoBack = liveState?.canGoBack == true || !activeTab.isStartPage,
-                        canGoForward = liveState?.canGoForward == true,
-                        canShare = !activeTab.isStartPage,
-                        tabCount = controller.visibleTabs.size,
-                        onBack = { controller.goBack() },
-                        onBackLongPress = {
-                            if (!liveState?.backHistory.isNullOrEmpty()) {
-                                controller.historyStackIsForward = false
-                                controller.activeSheet = SafariSheet.HISTORY_STACK
-                            }
-                        },
-                        onForward = { controller.goForward() },
-                        onForwardLongPress = {
-                            if (!liveState?.forwardHistory.isNullOrEmpty()) {
-                                controller.historyStackIsForward = true
-                                controller.activeSheet = SafariSheet.HISTORY_STACK
-                            }
-                        },
-                        onShare = { controller.activeSheet = SafariSheet.SHARE },
-                        onBookmarks = {
-                            controller.bookmarksInitialSegment = 0
-                            controller.activeSheet = SafariSheet.BOOKMARKS
-                        },
-                        onBookmarksLongPress = {
-                            if (!activeTab.isStartPage) {
-                                controller.editingBookmark = BookmarkItem(title = activeTab.title, url = activeTab.url, isFavorite = false)
-                                controller.activeSheet = SafariSheet.ADD_BOOKMARK
-                            }
-                        },
-                        onTabs = {
-                            if (!activeTab.isStartPage) controller.webViewManager.captureThumbnail(activeTab.id)
-                            controller.showTabOverview = true
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(bottom = 12.dp)
-                    )
-                }
+            }
             }
             }
             }

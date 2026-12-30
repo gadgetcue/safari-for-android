@@ -250,7 +250,11 @@ fun SafariBrowserApp(
             else -> !colors.isDark
         }
         LaunchedEffect(colors.isDark) { controller.webViewManager.applyColorScheme() }
-        LaunchedEffect(darkStatusIcons) {
+        // Said again when the phone turns light or dark: the activity lives through that, and the
+        // system may put the clock back to the theme's colour although ours has not changed
+        LaunchedEffect(darkStatusIcons, screen.uiMode) {
+            onStatusBarDarkIcons(darkStatusIcons)
+            kotlinx.coroutines.delay(500)
             onStatusBarDarkIcons(darkStatusIcons)
         }
 
@@ -340,9 +344,14 @@ fun SafariBrowserApp(
         val beside by androidx.compose.animation.core.animateDpAsState(
             sidebarTarget, com.ios.safari.ui.components.sidebarSpring(), label = "beside"
         )
-        // The Start Page slides with the sidebar. A web page lays out again at every width, which
-        // stutters, so it takes its new width at once.
-        val sidebarWidth = if (controller.activeTab.isStartPage) beside.coerceAtLeast(0.dp) else sidebarTarget
+        // Everything slides with the sidebar
+        val sidebarWidth = beside.coerceAtLeast(0.dp)
+        // A web page lays out again at every width, which stutters. While the sidebar moves it is only
+        // slid along, kept at the wider of its two widths so that nothing blank shows beside it
+        var settledPad by remember { androidx.compose.runtime.mutableStateOf(sidebarTarget) }
+        val sidebarMoving = beside != sidebarTarget
+        val webPad = if (sidebarMoving) minOf(settledPad, sidebarTarget) else sidebarTarget
+        if (!sidebarMoving) androidx.compose.runtime.SideEffect { settledPad = sidebarTarget }
         // With Compact chosen the tabs sit in the toolbar itself, as iPad's Compact Tab Bar
         val compactBar = layoutMode == "ipad" && settings.tabBarPosition == "compact" && !sidebarShown && controller.visibleTabs.size > 1
         // With Vertical the tabs are in the sidebar, never in a row
@@ -597,7 +606,7 @@ com.ios.safari.ui.screens.TopHomeSegmentPill(
                 // A site's own bottom bar is lifted over a Favorites Bar down there too
                 val lift = if (barCompact) 0.dp else barsBottom - smallBar +
                     (if (favoritesBar && favoritesBelow) com.ios.safari.ui.components.FAVORITES_BAR else 0.dp)
-                val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - sidebarWidth.value.toInt()
+                val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - webPad.value.toInt()
                 LaunchedEffect(activeTab.id, lift, screenWidth, appPage) {
                     controller.webViewManager.setBarLift(activeTab.id, lift.value, screenWidth)
                 }
@@ -626,7 +635,8 @@ com.ios.safari.ui.screens.TopHomeSegmentPill(
                                     } ?: Modifier
                             )
                             .statusBarsPadding()
-                            .padding(start = startPad)
+                            .offset { androidx.compose.ui.unit.IntOffset(if (isVerticalLayout) 0 else (sidebarWidth - webPad).roundToPx().coerceAtLeast(0), 0) }
+                            .padding(start = if (isVerticalLayout) railPad else webPad)
                             // On its side the page stays clear of the camera cut-out; its colour fills the gap
                             .let {
                                 if (!landscape) it else it.windowInsetsPadding(

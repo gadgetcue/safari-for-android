@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The clock keeps its colour when the phone switches between light and dark
+
+- In landscape, a web page slides with the sidebar instead of leaving a blank strip and redrawing
+
 - The clock stays white over a wallpaper that is dark at the top, in light mode too
 
 - A scrolled Start Page is frosted under the status bar too, so names no longer run into the clock

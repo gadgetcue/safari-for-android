@@ -1609,7 +1609,7 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
             var shownTarget by remember { mutableStateOf<ContextMenuTarget?>(null) }
             val openTarget = controller.contextMenuTarget
             if (openTarget != null) shownTarget = openTarget
-            val contextDrop = com.ios.safari.ui.components.rememberDrop(openTarget != null)
+            val contextDrop = com.ios.safari.ui.components.rememberDrop(openTarget != null, quickClose = true)
             val contextGone by remember { androidx.compose.runtime.derivedStateOf { contextDrop.value <= 0.004f } }
             val ctxTarget = openTarget ?: shownTarget?.takeUnless { contextGone }
             if (ctxTarget != null) {

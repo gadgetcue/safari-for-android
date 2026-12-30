@@ -148,7 +148,7 @@ object VideoScripts {
      * under ours. It does not ask the page for full screen (YouTube drops that as the window shrinks).
      * Safe to run again, and follows a video the page swaps in. Subtitles a site draws itself stay.
      * With [play] a video stopped on the way carries on; with [cover] it fills the screen, cropped.
-     * With [stay] the page is not told it was hidden, which makes some players pause for good: set for
+     * With [stay] the page is not told it was hidden, and its own calls to pause are ignored: set for
      * the small window only. False when the page has no video of its own.
      */
     fun float(play: Boolean, cover: Boolean = false, stay: Boolean = false) = "(function(){" +
@@ -169,6 +169,12 @@ object VideoScripts {
         "var on=function(){return document.documentElement.hasAttribute('data-safari-stay');};" +
         "['visibilitychange','webkitvisibilitychange'].forEach(function(n){" +
         "window.addEventListener(n,function(e){if(on())e.stopImmediatePropagation();},true);});" +
+        // Some pages pause their video as the window shrinks (YouTube in a web app does), and again after
+        // every press of play. In the small window only our own buttons may pause it
+        "var pause=HTMLMediaElement.prototype.pause;" +
+        "HTMLMediaElement.prototype.pause=function(){" +
+        "if(on()&&!this.__safariOurs&&this.hasAttribute('data-safari-float')){console.log('safari-pip kept playing: '+new Error().stack);return;}" +
+        "return pause.apply(this,arguments);};" +
         "[['hidden',false],['visibilityState','visible'],['webkitHidden',false],['webkitVisibilityState','visible']].forEach(function(d){" +
         "var g=Object.getOwnPropertyDescriptor(Document.prototype,d[0]);if(g&&g.get)Object.defineProperty(document,d[0]," +
         "{configurable:true,get:function(){return on()?d[1]:g.get.call(document);}});});}" +
@@ -236,7 +242,8 @@ object VideoScripts {
     /** The page's address and the video's own, for handing the video to a TV. */
     val SOURCE = "(function(){$FIND return JSON.stringify({page:location.href,src:v?(v.currentSrc||''):''});})()"
 
-    fun command(action: String) = "(function(){$FIND if(!v)return;$action})()"
+    // Marked as ours, so a pause asked for here gets past the small window's guard against the page's own
+    fun command(action: String) = "(function(){$FIND if(!v)return;v.__safariOurs=1;try{$action}finally{v.__safariOurs=0;}})()"
 
     fun parse(result: String?): VideoState? = runCatching {
         val text = org.json.JSONTokener(result ?: return null).nextValue() as? String ?: return null
@@ -636,7 +643,8 @@ fun VideoControls(
                             scrubTo = (scrubTo + fraction * total).coerceIn(0f, total)
                         },
                         onEnd = { seek ->
-                            if (seek) run("v.currentTime=$scrubTo;")
+                            // A live stream has no length to seek in: it would jump to the start
+                            if (seek && latest.duration > 0f) run("v.currentTime=$scrubTo;")
                             scrubbing = false
                         }
                     )

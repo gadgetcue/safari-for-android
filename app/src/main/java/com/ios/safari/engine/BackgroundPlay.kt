@@ -219,7 +219,7 @@ window.addEventListener('pagehide',function(){list.forEach(function(e){send(e,tr
 port.onmessage=function(ev){var m=JSON.parse(ev.data);
 list.forEach(function(e){if(e.__safariId!==m.id)return;
 if(m.cmd==='play'){var q=e.play();if(q&&q.catch)q.catch(function(){});}
-else if(m.cmd==='pause')e.pause();
+else if(m.cmd==='pause'){e.__safariOurs=1;e.pause();e.__safariOurs=0;}
 else if(m.cmd==='seek')e.currentTime=m.v;
 else if(m.cmd==='skip')e.currentTime=Math.max(0,e.currentTime+m.v);});};
 })()"""

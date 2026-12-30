@@ -3,6 +3,7 @@
 ## 0.21.0
 
 **Settings, matched to Safari on iPad**
+- In landscape, a sidebar of sections beside the page of the one chosen
 - Default Browser: make Safari the default from its own settings
 - Search: a separate engine for Private Browsing, Safari Suggestions, Quick Website Search and Preload Top Hit
 - AutoFill for contact details and cards, as well as passwords. Security codes are never saved

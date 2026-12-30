@@ -730,6 +730,9 @@ fun SafariOmniboxOverlay(
     onCountOnPage: (String, (Int) -> Unit) -> Unit = { _, done -> done(0) },
     onFindOnPage: (String) -> Unit = {},
     onVoiceSearch: () -> Unit,
+    safariSuggestions: Boolean = true,
+    quickSites: List<com.ios.safari.data.QuickSite> = emptyList(),
+    onTopHit: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -782,8 +785,8 @@ fun SafariOmniboxOverlay(
             val answer = remember(typed) { QuickAnswer.of(typed) }
             // The best match by address, offered as a row to tap. Go always loads what was typed,
             // so a new search never turns into a site visited before
-            val topHit = remember(qLower, history, bookmarks) {
-                if (qLower.length < 2 || ' ' in qLower) null
+            val topHit = remember(qLower, history, bookmarks, safariSuggestions) {
+                if (!safariSuggestions || qLower.length < 2 || ' ' in qLower) null
                 else (history.map { it.url } + bookmarks.map { it.url })
                     .filter { it.startsWith("http") }
                     .groupBy { BrowserUtils.extractHost(it).removePrefix("www.") }
@@ -791,12 +794,21 @@ fun SafariOmniboxOverlay(
                     .maxByOrNull { it.value.size }
                     ?.let { (host, urls) -> host to "https://" + BrowserUtils.extractHost(urls.first()) }
             }
+            // Named a site and then words: that site's own search
+            val quick = remember(typed, quickSites) { com.ios.safari.util.QuickSearch.match(typed, quickSites) }
+            // Once the typing settles on a top hit, it is fetched ahead
+            LaunchedEffect(topHit?.second) {
+                val url = topHit?.second ?: return@LaunchedEffect
+                kotlinx.coroutines.delay(600)
+                onTopHit(url)
+            }
             var onPage by remember { mutableIntStateOf(0) }
             LaunchedEffect(qLower, currentUrl) {
                 onPage = 0
                 if (qLower.length >= 2 && currentUrl.isNotEmpty()) onCountOnPage(qLower) { onPage = it }
             }
-            val favorites = remember(bookmarks) { bookmarks.filter { it.isFavorite } }
+            val favoritesFolder = LocalFavoritesFolder.current
+            val favorites = remember(bookmarks, favoritesFolder) { com.ios.safari.data.startFavorites(bookmarks, favoritesFolder) }
             val submitTyped = { onSubmit(query) }
             val matchingTabs = remember(query, openTabs) {
                 if (qLower.isEmpty()) emptyList()
@@ -821,7 +833,7 @@ fun SafariOmniboxOverlay(
                     val visited = android.text.format.DateUtils.getRelativeTimeSpanString(h.visitedAt).toString()
                     h.url to Place(SafariIcon.Clock, h.title, BrowserUtils.formatDisplayDomain(h.url) + " · Visited " + visited) { onSubmit(h.url) }
                 }
-            ).distinctBy { it.first }.take(5).map { it.second }
+            ).distinctBy { it.first }.take(5).map { it.second }.takeIf { safariSuggestions }.orEmpty()
 
             // Middle Scrollable List: Recent Searches (when empty) OR live results (when typing)
             LazyColumn(
@@ -924,6 +936,18 @@ fun SafariOmniboxOverlay(
                         item {
                             IosInsetGroup(header = "Calculator") {
                                 IosRow(title = "= $answer", subtitle = query, onClick = { onSubmit(query) })
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    }
+                    if (quick != null) {
+                        item {
+                            IosInsetGroup(header = "Website Search") {
+                                IosRow(
+                                    title = "Search ${quick.first.host}", subtitle = quick.second, leadingIcon = SafariIcon.Search,
+                                    leadingIconTint = colors.accent,
+                                    onClick = { onSubmit(com.ios.safari.util.QuickSearch.url(quick.first, quick.second)) }
+                                )
                             }
                             Spacer(Modifier.height(10.dp))
                         }

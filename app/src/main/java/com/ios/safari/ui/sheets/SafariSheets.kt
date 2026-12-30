@@ -907,7 +907,10 @@ fun TabGroupsSheetContent(
     onSelectGroup: (String) -> Unit,
     onCreateGroup: (String) -> Unit,
     onDeleteGroup: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    profiles: List<com.ios.safari.data.Profile> = emptyList(),
+    activeProfileId: String = "",
+    onSelectProfile: (String) -> Unit = {}
 ) {
     val colors = SafariTheme.colors
     var creating by remember { mutableStateOf(false) }
@@ -920,6 +923,22 @@ fun TabGroupsSheetContent(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (profiles.isNotEmpty()) item {
+                IosInsetGroup(header = "Profile") {
+                    profiles.forEachIndexed { i, profile ->
+                        if (i > 0) IosDivider(startIndent = 48.dp)
+                        IosRow(
+                            title = profile.name,
+                            leadingIcon = SafariIcon.Person,
+                            leadingIconTint = profileColor(profile.color),
+                            trailing = if (profile.id == activeProfileId) {
+                                { SafariGlyph(SafariIcon.Check, colors.accent, size = 18.dp, strokeWidth = 2.3f) }
+                            } else null,
+                            onClick = { onSelectProfile(profile.id); onDismiss() }
+                        )
+                    }
+                }
+            }
             item {
                 IosInsetGroup {
                     val privateCount = allTabs.count { it.isPrivate }

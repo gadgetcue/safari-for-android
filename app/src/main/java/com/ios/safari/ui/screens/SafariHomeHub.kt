@@ -211,7 +211,7 @@ fun SafariHomeHub(
                         tabGroups = tabGroups,
                         allTabs = allTabs,
                         // A tab group's own favorites follow the shared ones while it is open
-                        favorites = bookmarks.filter { it.isFavorite } + bookmarks.filter { mark ->
+                        favorites = com.ios.safari.data.startFavorites(bookmarks, com.ios.safari.ui.components.LocalFavoritesFolder.current) + bookmarks.filter { mark ->
                             !mark.isFavorite && tabGroups.any { it.name == groupName && mark.folderId == BookmarkItem.GROUP_PREFIX + it.id }
                         },
                         history = history,

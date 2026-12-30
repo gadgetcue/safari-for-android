@@ -158,6 +158,11 @@ object BackupFile {
     fun mergedPasswords(current: VaultContents, backup: VaultContents): VaultContents {
         var all = current.passwords
         backup.passwords.forEach { all = PasswordRules.save(all, it.host, it.username, it.password) }
-        return VaultContents(all, (current.neverHosts + backup.neverHosts).distinct())
+        return VaultContents(
+            all,
+            (current.neverHosts + backup.neverHosts).distinct(),
+            contact = if (current.contact.isEmpty) backup.contact else current.contact,
+            cards = (current.cards + backup.cards).distinctBy { it.number }
+        )
     }
 }

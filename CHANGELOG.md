@@ -1,5 +1,19 @@
 # Change log
 
+## 0.21.0
+
+**Settings, matched to Safari on iPad**
+- Default Browser: make Safari the default from its own settings
+- Search: a separate engine for Private Browsing, Safari Suggestions, Quick Website Search and Preload Top Hit
+- AutoFill for contact details and cards, as well as passwords. Security codes are never saved
+- Start Page Favorites folder, a Favorites Bar and links shown on hover
+- Choose a Downloads folder, open new tabs in the background
+- Profiles, each with its own tabs, favorites, history and website data (needs a current Android System WebView)
+- Hide IP Address from trackers, Fraudulent Website Warning, Not Secure Connection Warning and highlights in Reader
+- Import and export bookmarks, history and passwords
+- Settings for Websites: notifications, page zoom, desktop site, Reader, dark mode, camera, microphone and location
+- Reading List can save pages for offline reading
+
 ## 0.20.2
 
 **Landscape, matched to Safari on iPhone**

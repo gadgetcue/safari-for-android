@@ -56,7 +56,7 @@ object WidgetRules {
 
     fun readingRows(height: Int): Int = ((height - 48) / 40).coerceIn(1, 8)
 
-    fun favorites(state: PersistedSafariState): List<BookmarkItem> = state.bookmarks.filter { it.isFavorite }
+    fun favorites(state: PersistedSafariState): List<BookmarkItem> = com.ios.safari.data.startFavorites(state.bookmarks, state.settings.startFavoritesFolder)
 
     fun blockedSince(state: PersistedSafariState, now: Long): Int =
         state.privacyRecords.count { it.timestamp >= now - 7L * 24 * 60 * 60 * 1000 }

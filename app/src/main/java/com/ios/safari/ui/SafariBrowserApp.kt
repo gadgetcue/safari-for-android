@@ -234,7 +234,8 @@ fun SafariBrowserApp(
 
         // Live debounced search suggestions
         LaunchedEffect(controller.addressDraft, controller.isEditingAddress, settings.searchSuggestions) {
-            if (!controller.isEditingAddress || !settings.searchSuggestions) {
+            // Nothing typed in Private Browsing is sent for suggestions
+            if (!controller.isEditingAddress || !settings.searchSuggestions || controller.isPrivateMode) {
                 controller.suggestions.clear()
                 return@LaunchedEffect
             }
@@ -305,6 +306,13 @@ fun SafariBrowserApp(
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val startPad = if (isVerticalLayout) railPad else sidebarWidth
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val favorites = remember(state.bookmarks, settings.startFavoritesFolder) {
+            com.ios.safari.data.startFavorites(state.bookmarks, settings.startFavoritesFolder)
+        }
+        val favoritesBar = settings.showFavoritesBar && favorites.isNotEmpty() && !activeTab.isStartPage &&
+            !activeTab.isReaderMode
+        // Room the page leaves for what is above it
+        val pageTop = (if (isTopLayout) topBar else 0.dp) + (if (favoritesBar) com.ios.safari.ui.components.FAVORITES_BAR else 0.dp)
         val topChromePad = if (isTopLayout) topBar + 2.dp else 0.dp
         val bottomChromePad = when (layoutMode) {
             "bottom" -> 124.dp + navBarBottom
@@ -330,6 +338,7 @@ fun SafariBrowserApp(
         androidx.compose.runtime.CompositionLocalProvider(
             com.ios.safari.ui.components.LocalBackdrop provides backdrop,
             com.ios.safari.ui.components.LocalGlassSource provides glassSource,
+            com.ios.safari.ui.components.LocalFavoritesFolder provides settings.startFavoritesFolder,
             com.ios.safari.ui.components.LocalOverWebPage provides (!activeTab.isStartPage && !activeTab.isReaderMode),
             com.ios.safari.ui.components.LocalFrostedGlass provides (settings.glassStyle == "frosted"),
             com.ios.safari.ui.components.LocalGlasmioGlass provides (settings.glassStyle == "glasmio")
@@ -534,13 +543,13 @@ fun SafariBrowserApp(
                                 onDark = (pageColor ?: colors.background).luminance() < 0.5f,
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
-                                    .padding(top = if (isTopLayout) topBar else 0.dp)
+                                    .padding(top = pageTop)
                             )
                         }
                         AndroidView(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(top = if (isTopLayout) topBar else 0.dp),
+                                .padding(top = pageTop),
                             factory = { ctx ->
                                 val wv = controller.webViewManager.getOrCreateWebView(
                                     tabId = activeTab.id,
@@ -555,11 +564,13 @@ fun SafariBrowserApp(
                                         "<meta name='viewport' content='width=device-width'><p style='font:16px sans-serif;text-align:center;margin-top:40vh'>A problem repeatedly occurred with this page.</p>",
                                         "text/html", "utf-8", activeTab.url
                                     )
-                                } else if (wv.url.isNullOrBlank() && activeTab.url.isNotBlank() && activeTab.url != "about:blank") {
+                                } else if (wv.url.isNullOrBlank() && activeTab.url.isNotBlank() && activeTab.url != "about:blank" &&
+                                    !controller.webViewManager.isAsking(activeTab.id)
+                                ) {
                                     val restored = controller.webViewManager.restoreHistory(
                                         wv, activeTab.id, activeTab.url, activeTab.isDesktopMode
                                     )
-                                    if (restored != activeTab.url) wv.loadUrl(activeTab.url)
+                                    if (restored != activeTab.url) controller.webViewManager.load(activeTab.id, wv, activeTab.url)
                                 }
                                 android.widget.FrameLayout(ctx).also { holder ->
                                     holder.addView(wv, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -572,7 +583,7 @@ fun SafariBrowserApp(
                                 webView = web,
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
-                                    .padding(top = if (isTopLayout) topBar + 6.dp else 8.dp, bottom = 8.dp)
+                                    .padding(top = if (pageTop > 0.dp) pageTop + 6.dp else 8.dp, bottom = 8.dp)
                             )
                         }
                     }
@@ -609,6 +620,11 @@ fun SafariBrowserApp(
               lastArticle?.let { article ->
                 ReaderModeView(
                     article = article,
+                    highlights = if (!settings.readerHighlights) emptyList() else remember(article) {
+                        com.ios.safari.util.PageSummarizer.summarize(
+                            article.blocks.filter { it.type == "p" || it.type == "li" }.map { it.text }, 3
+                        ).takeIf { article.blocks.sumOf { block -> block.text.length } > 1500 }.orEmpty()
+                    },
                     themeId = settings.readerTheme,
                     fontId = settings.readerFont,
                     fontSizeSp = settings.readerFontSizeSp,
@@ -904,6 +920,27 @@ fun SafariBrowserApp(
             }
             }
 
+            if (favoritesBar && !controller.isEditingAddress && !controller.showTabOverview) {
+                com.ios.safari.ui.components.FavoritesBar(
+                    favorites = favorites,
+                    style = settings.favoritesBarStyle,
+                    faviconsByHost = controller.webViewManager.faviconsByHost,
+                    onOpen = { controller.openUrlInActiveTab(it) },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(start = startPad)
+                        .padding(start = 8.dp, end = 8.dp, top = (if (isTopLayout) topBar else 0.dp) + 2.dp)
+                )
+            }
+            controller.hoveredLink?.takeIf { !activeTab.isStartPage && !controller.isEditingAddress && !controller.showTabOverview }?.let {
+                com.ios.safari.ui.components.LinkHoverPill(
+                    it,
+                    Modifier.align(Alignment.BottomStart).padding(start = startPad + 12.dp, end = 12.dp, bottom = bottomChromePad + 6.dp)
+                )
+            }
+            LaunchedEffect(activeTab.id, activeTab.url) { controller.hoveredLink = null }
+
             // 5. Undo Close Tab & Toast Floating Pills
             AnimatedVisibility(
                 visible = controller.showUndoCloseBanner && controller.lastClosedTab != null,
@@ -958,7 +995,10 @@ fun SafariBrowserApp(
                     history = state.history,
                     // Private tabs stay out of normal browsing, and the other way round
                     openTabs = state.tabs.filter { it.isPrivate == controller.isPrivateMode },
-                    searchEngineName = settings.searchEngine.displayName,
+                    searchEngineName = controller.searchEngineFor(controller.isPrivateMode).displayName,
+                    safariSuggestions = settings.safariSuggestions,
+                    quickSites = if (settings.quickWebsiteSearch) state.quickSearchSites else emptyList(),
+                    onTopHit = { controller.preload(it) },
                     onQueryChange = { controller.addressDraft = it },
                     onSubmit = { controller.openUrlInActiveTab(it) },
                     onClearRecentSearches = { controller.clearRecentSearches() },
@@ -1116,7 +1156,19 @@ fun SafariBrowserApp(
             val offer = controller.passwordOffer
             if (offer != null && offer.tabId == activeTab.id && !activeTab.isStartPage && controller.activeSheet == SafariSheet.NONE) {
                 val dismiss: Pair<String, () -> Unit> = "Not Now" to { controller.passwordOffer = null }
-                com.ios.safari.ui.sheets.PasswordCard(
+                if (offer.contact != null || offer.cards.isNotEmpty()) com.ios.safari.ui.sheets.PasswordCard(
+                    title = if (offer.contact != null) "AutoFill Contact" else "AutoFill Card",
+                    detail = if (offer.contact != null) "Fill in your details on ${offer.host}." else "Choose a card for ${offer.host}.",
+                    actions = (offer.contact?.let { info ->
+                        listOf<Pair<String, () -> Unit>>("Fill My Info" to { controller.fillContact(info) })
+                    } ?: offer.cards.take(3).map<com.ios.safari.data.SavedCard, Pair<String, () -> Unit>> { card ->
+                        "Fill •••• ${card.lastFour}" to { controller.fillCard(card) }
+                    }) + dismiss,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 80.dp)
+                ) else com.ios.safari.ui.sheets.PasswordCard(
                     title = if (offer.password == null) "Sign in to ${offer.host}" else if (offer.isUpdate) "Update Password?" else "Save Password?",
                     detail = if (offer.password != null) "${offer.username?.ifBlank { null } ?: "No user name"} on ${offer.host}. Encrypted on this phone."
                     else "Choose what to fill in.",
@@ -1290,6 +1342,8 @@ fun SafariBrowserApp(
                         onOpenLink = { url -> controller.activeSheet = SafariSheet.NONE; controller.openNewTab(url, controller.isPrivateMode, true) },
                         onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
                         onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
+                        onOpenExtensions = { controller.activeSheet = SafariSheet.EXTENSIONS },
+                        controller = controller,
                         backupGroup = { com.ios.safari.ui.sheets.BackupSettingsGroup(controller, onAddToHomeScreen) },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }
                     )
@@ -1310,6 +1364,9 @@ fun SafariBrowserApp(
                         onSelectGroup = { controller.selectTabGroup(it) },
                         onCreateGroup = { controller.createTabGroup(it) },
                         onDeleteGroup = { controller.deleteTabGroup(it) },
+                        profiles = com.ios.safari.data.Profiles.all(state),
+                        activeProfileId = state.activeProfileId,
+                        onSelectProfile = { controller.switchProfile(it) },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }
                     )
 
@@ -1411,7 +1468,9 @@ fun SafariBrowserApp(
                     onOpen = { controller.contextMenuTarget = null; controller.openUrlInActiveTab(ctxTarget.url) },
                     onOpenNewTab = {
                         controller.contextMenuTarget = null
-                        controller.onOpenNewTab(ctxTarget.url, controller.isPrivateMode, true, activeTab.id)
+                        val background = settings.openTabsInBackground
+                        controller.onOpenNewTab(ctxTarget.url, controller.isPrivateMode, !background, activeTab.id)
+                        if (background) controller.showToast("Opened in Background")
                     },
                     onOpenBackground = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, controller.isPrivateMode, false) },
                     onOpenPrivate = { controller.contextMenuTarget = null; controller.openNewTab(ctxTarget.url, true, true) },

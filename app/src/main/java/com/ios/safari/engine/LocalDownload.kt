@@ -41,6 +41,7 @@ object LocalDownload {
 
     /** Returns where the file went: a content: address on Android 10 and later, a path before that. */
     fun save(context: Context, name: String, data: Data): String {
+        DownloadFolder.save(context, name, data.mimeType) { data.bytes.inputStream() }?.let { return it.first }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, name)

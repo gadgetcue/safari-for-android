@@ -65,6 +65,7 @@ internal fun SheetFrame(
     title: String,
     button: @Composable BoxScope.(Modifier) -> Unit,
     scrolled: Boolean,
+    leading: (@Composable BoxScope.(Modifier) -> Unit)? = null,
     list: @Composable (behind: Modifier, top: Dp) -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -80,6 +81,7 @@ internal fun SheetFrame(
             Box(Modifier.matchParentSize().padding(top = 8.dp)) {
                 Text(title, style = SafariTypography.headline, color = colors.label, modifier = Modifier.align(Alignment.Center))
                 button(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))
+                leading?.invoke(this, Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
             }
             if (scrolled) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = colors.separator)
         }

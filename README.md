@@ -54,6 +54,10 @@ SHA-256: `d4a65beb0822f593c7aa320cecc5269d887cfdbb9d20e84bd804dbfc2a28a701`
 - Reader, Listen to Page, Find on Page, page zoom and desktop website mode
 - Share sheet with Send As (PDF or Web Archive)
 - Add to Home Screen web apps and voice search
+- Settings laid out like Safari on iPad, including Default Browser, a separate search engine for Private Browsing, Quick Website Search and a Favorites Bar
+- Profiles, each with its own tabs, favorites, history and website data (needs a current Android System WebView)
+- Per-website settings for page zoom, desktop site, Reader, dark mode, camera, microphone and location
+- Import and export of bookmarks, history and passwords
 
 ### Privacy and security
 - Ad and tracker blocker using EasyList, EasyPrivacy, uBlock Origin and Brave lists, with a Shield switch for each website
@@ -61,6 +65,7 @@ SHA-256: `d4a65beb0822f593c7aa320cecc5269d887cfdbb9d20e84bd804dbfc2a28a701`
 - Adverts in the Spotify web player silenced and skipped
 - A VPN for the browser alone, using a WireGuard file, for example from a free Proton VPN account
 - Passwords saved, filled and generated, encrypted on the device with an Android Keystore key
+- AutoFill for contact details and cards (security codes are never saved)
 
 ### Media and files
 - Full screen video player styled after Safari, with Picture in Picture, Google Cast, playback speed and volume up to 200%
@@ -81,7 +86,8 @@ SHA-256: `d4a65beb0822f593c7aa320cecc5269d887cfdbb9d20e84bd804dbfc2a28a701`
 ## Known limits
 
 - Builds are not yet fully tested on real phones
-- Passwords stay on one device. There is no sync and no import
+- There is no sync: passwords, tabs and history stay on one device unless you export them
+- Hide IP Address from trackers works by blocking trackers. Hiding your address from websites needs the VPN
 - iCloud features need Apple's services and are not available
 
 ## Build

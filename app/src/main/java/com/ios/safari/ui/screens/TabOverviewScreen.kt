@@ -234,7 +234,10 @@ fun TabOverviewScreen(
         result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { searchQuery = it }
     }
     // What the Start Page shows, for its small previews
-    val startFavorites = remember(bookmarks) { bookmarks.filter { it.isFavorite }.take(if (wide) 16 else 8) }
+    val favoritesFolder = com.ios.safari.ui.components.LocalFavoritesFolder.current
+    val startFavorites = remember(bookmarks, favoritesFolder) {
+        com.ios.safari.data.startFavorites(bookmarks, favoritesFolder).take(if (wide) 16 else 8)
+    }
     val startRecents = remember(history) { history.sortedByDescending { it.visitedAt }.distinctBy { it.url }.take(2) }
     val favoritesTitle = if (groupName == "Tabs") "Favorites" else groupName
     var arrangeOpen by remember { mutableStateOf(false) }

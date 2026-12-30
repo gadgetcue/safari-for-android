@@ -218,7 +218,7 @@ object DownloadHub {
                 buildMap {
                     if (record.userAgent.isNotBlank()) put("User-Agent", record.userAgent)
                     val cookie = task.cookies?.invoke(address)
-                        ?: if (record.isPrivate) null else CookieManager.getInstance().getCookie(address)
+                        ?: if (record.isPrivate || record.profile.isNotEmpty()) null else CookieManager.getInstance().getCookie(address)
                     if (!cookie.isNullOrBlank()) put("Cookie", cookie)
                 }
             },
@@ -294,6 +294,8 @@ object DownloadHub {
 
     /** Moves a finished file into Downloads and returns where it went and the name it got. */
     private fun publish(context: Context, part: File, record: DownloadRecord): Pair<String, String> {
+        // A picked folder that has gone falls back to Downloads rather than losing the file
+        DownloadFolder.save(context, record.fileName, record.mimeType) { part.inputStream() }?.let { return it }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
             val values = ContentValues().apply {

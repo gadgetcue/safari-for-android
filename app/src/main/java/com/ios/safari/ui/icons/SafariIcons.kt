@@ -46,7 +46,7 @@ enum class SafariIcon {
     MenuBarsLeft, Grid3x3, ArrowDownLeftCircle, BookmarkRibbon, Bell, Puzzle,
     Assistant, PlusSquare, ShieldHalf, ReportBubble, FindDoc, HalfCircle, Shrink, PictureInPicture,
     CheckCircle, ArrowRight, Link, Camera, Expand, Person, Ellipsis,
-    FileVideo, FileImage, FileDoc, FileArchive, Wifi, CellBars
+    FileVideo, FileImage, FileDoc, FileArchive, Wifi, CellBars, Compass
 }
 
 @Composable
@@ -398,6 +398,11 @@ private fun DrawScope.drawGlyph(
             drawPath(body, c, style = stroke)
             drawLine(c, p(0.43f, 0.42f), p(0.43f, 0.70f), strokeWidth = sw * 0.8f, cap = StrokeCap.Round)
             drawLine(c, p(0.57f, 0.42f), p(0.57f, 0.70f), strokeWidth = sw * 0.8f, cap = StrokeCap.Round)
+        }
+        SafariIcon.Compass -> {
+            drawCircle(c, radius = x(0.36f), center = p(0.50f, 0.50f), style = stroke)
+            val needle = roundedPath(listOf(p(0.66f, 0.34f), p(0.56f, 0.56f), p(0.34f, 0.66f), p(0.44f, 0.44f)), radius = x(0.02f), closed = true)
+            drawPath(needle, c, style = stroke)
         }
         SafariIcon.Copy -> {
             drawRoundRect(c, p(0.30f, 0.30f), Size(x(0.52f), y(0.56f)), CornerRadius(x(0.08f)), style = stroke)

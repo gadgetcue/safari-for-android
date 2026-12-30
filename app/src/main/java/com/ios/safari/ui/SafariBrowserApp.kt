@@ -7,6 +7,7 @@ import com.ios.safari.ui.components.topBlur
 import com.ios.safari.ui.components.dropFrom
 import com.ios.safari.ui.components.dropRows
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.semantics.semantics
@@ -1697,7 +1698,14 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                         controller.webViewManager.enqueueDownload(imgUrl, name, "image/*", isPrivate = controller.isPrivateMode)
                         controller.contextMenuTarget = null
                     },
-                    onDismiss = { controller.contextMenuTarget = null }
+                    onDismiss = { controller.contextMenuTarget = null },
+                    preview = { onProgress -> controller.webViewManager.previewWebView(ctxTarget.url, controller.isPrivateMode, onProgress) },
+                    canUseGroups = !controller.isPrivateMode,
+                    onNewGroup = {
+                        controller.contextMenuTarget = null
+                        controller.createTabGroup("")
+                        controller.openUrlInActiveTab(ctxTarget.url)
+                    }
                 )
             }
 
@@ -1816,7 +1824,10 @@ private fun SafariContextMenuOverlay(
     groups: List<com.ios.safari.data.TabGroup>,
     onOpenInGroup: (String) -> Unit,
     onDownloadLink: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    preview: (onProgress: (Int) -> Unit) -> android.webkit.WebView?,
+    canUseGroups: Boolean,
+    onNewGroup: () -> Unit
 ) {
     val colors = SafariTheme.colors
     val density = androidx.compose.ui.platform.LocalDensity.current.density
@@ -1834,74 +1845,122 @@ private fun SafariContextMenuOverlay(
             ),
         contentAlignment = Alignment.Center
     ) {
+        // As on iPhone: a live look at the page above, the menu under its left edge
+        var showPreview by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+        val live = showPreview && (target.url.startsWith("https://") || target.url.startsWith("http://"))
         Column(
             modifier = Modifier
                 .dropFrom(source, progress)
                 .dropRows(progress) { closing }
                 .fillMaxWidth()
+                .then(if (live) Modifier.fillMaxHeight() else Modifier)
                 .systemBarsPadding()
-                // A long menu must still be reachable on a small or sideways screen
-                .verticalScroll(rememberScrollState())
                 // Room for the cards' shadows inside what the drop clips and fades
-                .padding(horizontal = 28.dp, vertical = 32.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Link Preview Header Card
+            val domain = BrowserUtils.formatDisplayDomain(target.url)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .popupGlass(colors, 18.dp)
-                    .padding(16.dp)
+                    .then(if (live) Modifier.weight(1f) else Modifier)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.cardBackground)
+                    .clickable(onClick = onOpen)
             ) {
-                Text(
-                    text = BrowserUtils.formatDisplayDomain(target.url),
-                    style = SafariTypography.headline,
-                    color = colors.label,
-                    maxLines = 1
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = target.url,
-                    style = SafariTypography.caption,
-                    color = colors.secondaryLabel,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                var loaded by remember(target) { mutableStateOf(0) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(domain, style = SafariTypography.footnote, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(
+                        if (showPreview) "Hide preview" else "Show preview",
+                        style = SafariTypography.footnote,
+                        color = colors.label,
+                        modifier = Modifier.clickable { showPreview = !showPreview }
+                    )
+                }
+                if (live) {
+                    Box(Modifier.fillMaxWidth().height(2.dp)) {
+                        if (loaded < 100) Box(Modifier.fillMaxWidth(loaded / 100f).fillMaxHeight().background(colors.accent))
+                    }
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        androidx.compose.runtime.key(target) {
+                            AndroidView(
+                                factory = { context -> preview { loaded = it } ?: android.view.View(context) },
+                                onRelease = { (it as? android.webkit.WebView)?.destroy() },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        // The preview is only looked at: a tap anywhere on it opens the link
+                        Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onOpen))
+                    }
+                } else {
+                    Text(target.url, style = SafariTypography.caption, color = colors.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+                }
             }
 
-            // Action List Card
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .popupGlass(colors, 16.dp)
-            ) {
-                IosRow("Open", leadingIcon = SafariIcon.ArrowUpRight, leadingIconTint = colors.label, onClick = onOpen)
-                IosDivider()
-                IosRow("Open in New Tab", leadingIcon = SafariIcon.Tabs, leadingIconTint = colors.label, onClick = onOpenNewTab)
-                IosDivider()
-                IosRow("Open in Background", leadingIcon = SafariIcon.Plus, leadingIconTint = colors.label, onClick = onOpenBackground)
-                IosDivider()
-                IosRow("Open in Private", leadingIcon = SafariIcon.PrivateMask, leadingIconTint = colors.label, onClick = onOpenPrivate)
-                IosDivider()
-                var choosingGroup by remember { mutableStateOf(false) }
-                if (groups.isNotEmpty()) {
-                    IosRow("Open in Tab Group", leadingIcon = SafariIcon.TabGroups, leadingIconTint = colors.label, onClick = { choosingGroup = !choosingGroup })
-                    AnimatedVisibility(choosingGroup) {
-                        Column { groups.take(5).forEach { group -> IosRow("      ${group.name}", onClick = { onOpenInGroup(group.id) }) } }
+            // The menu, and over it the tab groups while they are being picked, stacked as on iPhone
+            var choosingGroup by remember(target) { mutableStateOf(false) }
+            val assistantContext = androidx.compose.ui.platform.LocalContext.current
+            val menuMax = (com.ios.safari.ui.theme.screenConfiguration().screenHeightDp * 0.47f).dp
+            val dimmed by androidx.compose.animation.core.animateFloatAsState(if (choosingGroup) 0.45f else 1f, label = "menuBehind")
+            @Composable
+            fun row(label: String, icon: SafariIcon?, action: () -> Unit) =
+                IosRow(label, leadingIcon = icon, leadingIconTint = colors.label, onClick = action)
+            CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides com.ios.safari.ui.components.IosIndication.MenuRow) {
+                Box {
+                    Column(
+                        modifier = Modifier
+                            .graphicsLayer { alpha = dimmed }
+                            .width(264.dp)
+                            .heightIn(max = menuMax)
+                            .popupGlass(colors, 26.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 8.dp)
+                    ) {
+                        row("Open", SafariIcon.Compass, onOpen)
+                        row("Open in New Tab", SafariIcon.PlusSquare, onOpenNewTab)
+                        if (canUseGroups) {
+                            IosRow("Open in Tab Group", leadingIcon = SafariIcon.ExternalLink, leadingIconTint = colors.label, showChevron = true, onClick = { choosingGroup = true })
+                        }
+                        row("Download Linked File", SafariIcon.Download, onDownloadLink)
+                        row("Add to Reading List", SafariIcon.Glasses, onAddReadingList)
+                        row("Copy Link", SafariIcon.Copy, onCopy)
+                        row("Share\u2026", SafariIcon.Share, onShare)
+                        IosDivider()
+                        row("Ask Assistant", SafariIcon.Assistant) {
+                            onDismiss()
+                            runCatching {
+                                assistantContext.startActivity(android.content.Intent(android.content.Intent.ACTION_VOICE_COMMAND).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        }
+                        IosDivider()
+                        row("Open in Background", SafariIcon.Plus, onOpenBackground)
+                        row("Open in Private", SafariIcon.PrivateMask, onOpenPrivate)
+                        if (target.imageUrl != null) row("Save Image", SafariIcon.Download, onDownloadImage)
                     }
-                    IosDivider()
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = choosingGroup,
+                        enter = androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 420f), initialScale = 0.6f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)) + fadeIn(),
+                        exit = androidx.compose.animation.scaleOut(targetScale = 0.6f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)) + fadeOut()
+                    ) {
+                        // Starts where the row that opened it is
+                        Column(
+                            modifier = Modifier
+                                .padding(top = 98.dp)
+                                .width(264.dp)
+                                .heightIn(max = menuMax)
+                                .popupGlass(colors, 26.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = 8.dp)
+                        ) {
+                            IosRow("Open in Tab Group", leadingIcon = SafariIcon.ExternalLink, leadingIconTint = colors.label, trailing = { SafariGlyph(SafariIcon.ChevronDown, colors.secondaryLabel, size = 14.dp) }, onClick = { choosingGroup = false })
+                            IosDivider()
+                            row("New Tab Group", SafariIcon.PlusSquare, onNewGroup)
+                            if (groups.isNotEmpty()) IosDivider()
+                            groups.forEach { group -> row(group.name, SafariIcon.TabGroups) { onOpenInGroup(group.id) } }
+                        }
+                    }
                 }
-                IosRow("Download Linked File", leadingIcon = SafariIcon.Download, leadingIconTint = colors.label, onClick = onDownloadLink)
-                IosDivider()
-                IosRow("Share", leadingIcon = SafariIcon.Share, leadingIconTint = colors.label, onClick = onShare)
-                IosDivider()
-                IosRow("Add to Reading List", leadingIcon = SafariIcon.Glasses, leadingIconTint = colors.label, onClick = onAddReadingList)
-                if (target.imageUrl != null) {
-                    IosDivider()
-                    IosRow("Save Image", leadingIcon = SafariIcon.Download, leadingIconTint = colors.label, onClick = onDownloadImage)
-                }
-                IosDivider()
-                IosRow("Copy Link", leadingIcon = SafariIcon.Copy, leadingIconTint = colors.label, onClick = onCopy)
             }
         }
     }

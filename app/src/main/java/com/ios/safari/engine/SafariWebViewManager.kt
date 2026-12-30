@@ -593,6 +593,27 @@ class SafariWebViewManager(
         mainHandler.postDelayed(stopPreload, 10_000)
     }
 
+    /** A live look at a held link. It keeps the tab's profile and blockers, and the caller destroys it. */
+    fun previewWebView(url: String, isPrivate: Boolean, onProgress: (Int) -> Unit): WebView? {
+        val web = runCatching { WebView(context) }.getOrNull() ?: return null
+        if (isPrivate) usePrivateProfile(web)
+        else if (hasPrivateProfile) callbacks.webProfile()?.let { WebViewCompat.setProfile(web, it) }
+        applySettingsToWebView(web, isPrivate, callbacks.getSettings().defaultDesktopMode)
+        web.settings.mediaPlaybackRequiresUserGesture = true
+        web.isVerticalScrollBarEnabled = false
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
+                if (request != null && blocked(request, url)) {
+                    WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                } else null
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) = onProgress(newProgress)
+        }
+        web.loadUrl(url)
+        return web
+    }
+
     private fun isAllowlisted(host: String): Boolean = callbacks.getAllowlistedAdBlockDomains().any {
         ContentBlocker.extractRootDomain(it) == ContentBlocker.extractRootDomain(host)
     }

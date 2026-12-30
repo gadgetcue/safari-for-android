@@ -31,6 +31,14 @@ class SafariWebView(context: Context) : PlayingWebView(context) {
     private var lastRawY = 0f
 
     val history = HistorySwipe(this)
+
+    /** True while something is drawn over the page. */
+    var covered = false
+        set(value) {
+            if (field == value) return
+            field = value
+            claimEdges()
+        }
     /** -1 or 1 when this touch began at a side that has a page to turn to. */
     private var edge = 0
     private var swiping = false
@@ -171,6 +179,11 @@ class SafariWebView(context: Context) : PlayingWebView(context) {
      */
     fun claimEdges() {
         if (android.os.Build.VERSION.SDK_INT < 29) return
+        // Under Settings or anything else there is no page to turn, so the sides mean Back again
+        if (covered) {
+            systemGestureExclusionRects = emptyList()
+            return
+        }
         val band = (200 * resources.displayMetrics.density).toInt().coerceAtMost(height)
         val top = (height - band) / 2
         systemGestureExclusionRects = listOfNotNull(

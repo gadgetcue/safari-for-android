@@ -272,6 +272,12 @@ fun SafariBrowserApp(
             controller.suggestions.addAll(results)
         }
 
+        // A page opened out of Settings goes back to Settings, not all the way out
+        var withinSettings by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+        LaunchedEffect(controller.activeSheet) {
+            if (controller.activeSheet == SafariSheet.NONE || controller.activeSheet == SafariSheet.SETTINGS) withinSettings = false
+        }
+
         // Smart Android back navigation
         val activity = androidx.compose.ui.platform.LocalView.current.context as? android.app.Activity
         BackHandler(enabled = true) {
@@ -282,7 +288,8 @@ fun SafariBrowserApp(
                     controller.jsDialog?.onCancel?.invoke()
                     controller.jsDialog = null
                 }
-                controller.activeSheet != SafariSheet.NONE -> controller.activeSheet = SafariSheet.NONE
+                controller.activeSheet != SafariSheet.NONE ->
+                    controller.activeSheet = if (withinSettings && controller.activeSheet != SafariSheet.SETTINGS) SafariSheet.SETTINGS else SafariSheet.NONE
                 controller.isEditingAddress -> controller.isEditingAddress = false
                 controller.isFindingOnPage -> controller.closeFindOnPage()
                 controller.isDistractionMode -> controller.exitDistractionControl()
@@ -362,6 +369,9 @@ fun SafariBrowserApp(
         val popupOpen = controller.activeSheet != SafariSheet.NONE || controller.contextMenuTarget != null ||
             controller.jsDialog != null || com.ios.safari.ui.components.OpenMenus.count.intValue > 0
         val backdrop = com.ios.safari.ui.components.rememberBackdrop(settings.frostedPopups, popupOpen)
+        val pageCovered = popupOpen || controller.showTabOverview || controller.isEditingAddress ||
+            activeTab.isStartPage || activeTab.isReaderMode
+        androidx.compose.runtime.SideEffect { controller.webViewManager.pageCovered = pageCovered }
 
         // The start page is drawn by Compose, which is not the recorded web page, so bars blur it this way
         val chrome = com.ios.safari.ui.components.rememberBackdrop(settings.glassBlurEnabled && (activeTab.isStartPage || activeTab.isReaderMode), true)
@@ -1488,13 +1498,13 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                         onRemoveAllowlistedDomain = { controller.removeAllowlistedDomain(it) },
                         onAddCustomBlockedDomain = { controller.addCustomBlockedDomain(it) },
                         onRemoveCustomBlockedDomain = { controller.removeCustomBlockedDomain(it) },
-                        onOpenCustomizeStart = { customizeFromSettings = true; controller.activeSheet = SafariSheet.CUSTOMIZE_START },
-                        onOpenPasswords = { controller.openPasswords() },
+                        onOpenCustomizeStart = { withinSettings = true; customizeFromSettings = true; controller.activeSheet = SafariSheet.CUSTOMIZE_START },
+                        onOpenPasswords = { withinSettings = true; controller.openPasswords() },
                         onOpenLink = { url -> controller.activeSheet = SafariSheet.NONE; controller.openNewTab(url, controller.isPrivateMode, true) },
-                        onOpenClearHistory = { controller.activeSheet = SafariSheet.CLEAR_HISTORY },
-                        onOpenPrivacyReport = { controller.activeSheet = SafariSheet.PRIVACY_REPORT },
-                        onOpenExtensions = { controller.activeSheet = SafariSheet.EXTENSIONS },
-                        onOpenDownloads = { controller.activeSheet = SafariSheet.DOWNLOADS },
+                        onOpenClearHistory = { withinSettings = true; controller.activeSheet = SafariSheet.CLEAR_HISTORY },
+                        onOpenPrivacyReport = { withinSettings = true; controller.activeSheet = SafariSheet.PRIVACY_REPORT },
+                        onOpenExtensions = { withinSettings = true; controller.activeSheet = SafariSheet.EXTENSIONS },
+                        onOpenDownloads = { withinSettings = true; controller.activeSheet = SafariSheet.DOWNLOADS },
                         controller = controller,
                         backupGroup = { com.ios.safari.ui.sheets.BackupSettingsGroup(controller, onAddToHomeScreen) },
                         onDismiss = { controller.activeSheet = SafariSheet.NONE }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Start Page shows every favorite, with Add after the last one, and a touched favorite darkens its icon only
+
 **Tab overview on its side, as on iPad**
 - One tab shows large in the middle, two or three share the width, and four or more stay four to a row; cards resize and slide as tabs come and go
 - A new tab adds its card and the window grows out of it

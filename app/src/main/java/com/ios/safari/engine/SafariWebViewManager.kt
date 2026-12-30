@@ -124,6 +124,13 @@ class SafariWebViewManager(
 
     fun clearSavedIcons() = com.ios.safari.data.SiteIcons.clear(context)
     private val webViews = mutableMapOf<String, WebView>()
+
+    /** Something is drawn over the page, so it gives its edges back to the system's Back gesture. */
+    var pageCovered = false
+        set(value) {
+            field = value
+            webViews.values.forEach { (it as? SafariWebView)?.covered = value }
+        }
     private val youTubeShields = HashMap<String, androidx.webkit.ScriptHandler>()
     private val socialShields = HashMap<String, Pair<Set<String>, androidx.webkit.ScriptHandler>>()
     private val spotifyShields = HashMap<String, androidx.webkit.ScriptHandler>()
@@ -601,6 +608,7 @@ class SafariWebViewManager(
             if (at in 0 until list.size) pageShots[tabId]?.get(list.getItemAtIndex(at).url) else null
         }
         webView.history.turn = { steps -> onHistorySwipe(steps) }
+        (webView as? SafariWebView)?.covered = pageCovered
         // Opaque theme-matched background prevents Chromium buffer-swap flashing
         webView.setBackgroundColor(if (callbacks.isDarkModeEffective()) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
         webView.isVerticalScrollBarEnabled = false // drawn by WebScrollIndicator

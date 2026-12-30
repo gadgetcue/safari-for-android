@@ -339,6 +339,13 @@ fun SafariBrowserApp(
             com.ios.safari.ui.components.LocalBackdrop provides backdrop,
             com.ios.safari.ui.components.LocalGlassSource provides glassSource,
             com.ios.safari.ui.components.LocalFavoritesFolder provides settings.startFavoritesFolder,
+            com.ios.safari.ui.components.LocalBookmarkActions provides com.ios.safari.ui.components.BookmarkActions(
+                edit = { controller.editingBookmark = it; controller.activeSheet = SafariSheet.EDIT_FAVORITE },
+                move = controller::moveBookmark,
+                delete = controller::deleteBookmark,
+                renameFolder = { controller.renamingFolder = it },
+                moveFolder = controller::moveBookmarkFolder
+            ),
             com.ios.safari.ui.components.LocalOverWebPage provides (!activeTab.isStartPage && !activeTab.isReaderMode),
             com.ios.safari.ui.components.LocalFrostedGlass provides (settings.glassStyle == "frosted"),
             com.ios.safari.ui.components.LocalGlasmioGlass provides (settings.glassStyle == "glasmio")
@@ -1053,6 +1060,7 @@ fun SafariBrowserApp(
                     autoTopics = settings.autoTopics,
                     onAutoTopics = { on -> controller.updateSettings { it.copy(autoTopics = on) } },
                     onMoveTabToGroup = { id, group -> controller.moveTabToGroup(id, group) },
+                    onMoveTab = controller::moveTab,
                     onNewGroupWithTab = { name, id -> controller.createGroupWithTab(name, id) },
                     onCloseOtherTabs = { keep -> controller.visibleTabs.filter { it.id != keep && !it.isPinned }.forEach { controller.closeTab(it.id) } },
                     bookmarks = state.bookmarks,
@@ -1514,6 +1522,29 @@ fun SafariBrowserApp(
             }
 
             // 10. iOS JS Alert / Confirm / Prompt / SSL / Geolocation Dialog
+            controller.renamingFolder?.let { folder ->
+                var name by remember(folder.id) { mutableStateOf(folder.name) }
+                IosAlertDialog(
+                    title = "Rename Folder",
+                    confirmText = "Save",
+                    onConfirm = { controller.renameBookmarkFolder(folder.id, name); controller.renamingFolder = null },
+                    onDismiss = { controller.renamingFolder = null }
+                ) {
+                    BasicTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        singleLine = true,
+                        textStyle = SafariTypography.subheadline.copy(color = colors.label),
+                        cursorBrush = SolidColor(colors.accent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .background(colors.cardBackground)
+                            .border(0.7.dp, colors.separator, CircleShape)
+                            .padding(horizontal = 16.dp, vertical = 11.dp)
+                    )
+                }
+            }
             val dialog = controller.jsDialog
             if (dialog != null && dialog.type == "signin") {
                 com.ios.safari.ui.components.SignInDialog(

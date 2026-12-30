@@ -1248,6 +1248,33 @@ class SafariController(
         }
     }
 
+    /** Moves a bookmark one place up or down among those in its folder. */
+    fun moveBookmark(id: String, by: Int) {
+        updateState { state ->
+            val moved = state.bookmarks.firstOrNull { it.id == id } ?: return@updateState state
+            state.copy(bookmarks = com.ios.safari.util.swapWithin(state.bookmarks, id, by, { it.id }) { it.folderId == moved.folderId })
+        }
+    }
+
+    fun renameBookmarkFolder(id: String, name: String) {
+        if (name.isBlank()) return
+        updateState { state ->
+            state.copy(bookmarkFolders = state.bookmarkFolders.map { if (it.id == id && !it.isSystem) it.copy(name = name.trim()) else it })
+        }
+    }
+
+    /** The built-in folders stay first. */
+    fun moveBookmarkFolder(id: String, by: Int) {
+        updateState { state -> state.copy(bookmarkFolders = com.ios.safari.util.swapWithin(state.bookmarkFolders, id, by, { it.id }) { !it.isSystem }) }
+    }
+
+    var renamingFolder by mutableStateOf<com.ios.safari.data.BookmarkFolder?>(null)
+
+    /** Drag to rearrange: the tab takes the place of [targetId]. */
+    fun moveTab(id: String, targetId: String) {
+        updateState { state -> state.copy(tabs = com.ios.safari.util.moveTo(state.tabs, id, targetId) { it.id }) }
+    }
+
     /** "Add Bookmarks for N Tabs": everything open goes into one new folder. */
     fun bookmarkTabs(tabs: List<TabItem>) {
         val fresh = tabs.filter { !it.isStartPage }.distinctBy { it.url }

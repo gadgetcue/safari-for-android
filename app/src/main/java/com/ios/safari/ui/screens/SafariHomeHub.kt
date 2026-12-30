@@ -1012,8 +1012,9 @@ private fun BookmarksReferenceContent(
                                 Text("No bookmarks yet", style = SafariTypography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(start = 60.dp, bottom = 12.dp))
                             }
                             inside.forEach { bm ->
+                                com.ios.safari.ui.components.HeldBookmark(bm, { onOpenUrl(bm.url) }) { held ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().clickable { onOpenUrl(bm.url) }.padding(start = 60.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                                    modifier = Modifier.fillMaxWidth().then(held).padding(start = 60.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     SiteMonogramAvatar(bm.title, bm.url, size = 26.dp, cornerRadius = 7.dp, favicon = faviconsByHost[BrowserUtils.extractHost(bm.url)])
@@ -1021,7 +1022,9 @@ private fun BookmarksReferenceContent(
                                     Text(bm.title, style = SafariTypography.subheadline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     SafariGlyph(SafariIcon.Trash, colors.secondaryLabel, size = 15.dp, modifier = Modifier.clickable { onDeleteBookmark(bm.id) }.padding(6.dp))
                                 }
+                                }
                             }
+                            if (!f.isSystem) com.ios.safari.ui.components.EditFolderRow(f)
                             if (!f.isSystem) com.ios.safari.ui.components.DeleteFolderRow(inside.size) { openFolder = null; onDeleteFolder(f.id) }
                         }
                         if (idx < folders.lastIndex) IosDivider(startIndent = 60.dp)
@@ -1037,14 +1040,16 @@ private fun BookmarksReferenceContent(
                 Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.cardBackground)) {
                     bookmarks.forEachIndexed { idx, bm ->
                         val host = BrowserUtils.extractHost(bm.url)
+                        com.ios.safari.ui.components.HeldBookmark(bm, { onOpenUrl(bm.url) }) { held ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().clickable { onOpenUrl(bm.url) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth().then(held).padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             SiteMonogramAvatar(bm.title, bm.url, size = 30.dp, cornerRadius = 8.dp, favicon = faviconsByHost[host])
                             Spacer(Modifier.width(12.dp))
                             Text(bm.title, style = SafariTypography.body, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             SafariGlyph(SafariIcon.Trash, colors.secondaryLabel, size = 16.dp, modifier = Modifier.clickable { onDeleteBookmark(bm.id) }.padding(6.dp))
+                        }
                         }
                         if (idx < bookmarks.lastIndex) IosDivider(startIndent = 56.dp)
                     }

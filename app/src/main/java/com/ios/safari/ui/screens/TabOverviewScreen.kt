@@ -1,5 +1,11 @@
 package com.ios.safari.ui.screens
 
+import com.ios.safari.ui.components.holdToDrag
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.draw.drawWithContent
@@ -194,6 +200,7 @@ fun TabOverviewScreen(
     onSelectGroup: (String) -> Unit = {},
     onOpenTabGroups: () -> Unit,
     onTogglePin: (String) -> Unit,
+    onMoveTab: (id: String, targetId: String) -> Unit = { _, _ -> },
     onDuplicateTab: (String) -> Unit,
     onCloseAllTabs: () -> Unit,
     onSortTabs: (byWebsite: Boolean) -> Unit,
@@ -388,19 +395,38 @@ fun TabOverviewScreen(
                         PrivateLockedContent(onUnlock = onUnlockPrivate, onExitPrivate = onExitPrivate)
                     page == 0 && pageTabs.all { it.isStartPage } && pageTabs.size <= 1 -> PrivateIntro()
                     else -> {
+                    val gridState = rememberLazyGridState(
+                        initialFirstVisibleItemIndex = run {
+                            val at = shown.indexOfFirst { it.id == activeTabId }
+                            val title = if (pageGroup != null && !pageGroup.isBuiltIn) 1 else 0
+                            // Keep a row above the current one, as Safari does
+                            val across = if (!wide) 2 else if (configuration.screenWidthDp >= 800) 4 else 3
+                            if (at < across * 2) 0 else title + (at / across - 1) * across
+                        }
+                    )
+                    val drag = remember { com.ios.safari.ui.components.TabDrag() }
+                    var gridBounds by remember { mutableStateOf(Rect.Zero) }
+                    val density = LocalDensity.current.density
+                    // Dragged to the top or bottom, the grid scrolls on
+                    LaunchedEffect(drag.id) {
+                        val edge = gridBounds.height * 0.14f
+                        while (drag.id != null) {
+                            withFrameNanos { }
+                            val y = drag.point.y
+                            val step = when {
+                                y < gridBounds.top + edge -> -14f
+                                y > gridBounds.bottom - edge -> 14f
+                                else -> 0f
+                            }
+                            if (step != 0f) gridState.scrollBy(step * density)
+                        }
+                    }
                     val columns = if (!wide) 2 else if (configuration.screenWidthDp >= 800) 4 else 3
                     val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 14.dp else 12.dp
                     LazyVerticalGrid(
-                        state = rememberLazyGridState(
-                            initialFirstVisibleItemIndex = run {
-                                val at = shown.indexOfFirst { it.id == activeTabId }
-                                val title = if (pageGroup != null && !pageGroup.isBuiltIn) 1 else 0
-                                // Keep a row above the current one, as Safari does
-                                if (at < columns * 2) 0 else title + (at / columns - 1) * columns
-                            }
-                        ),
+                        state = gridState,
                         columns = GridCells.Fixed(columns),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().onGloballyPositioned { gridBounds = it.boundsInRoot() },
                         contentPadding = PaddingValues(
                             start = sides,
                             end = sides,
@@ -430,9 +456,50 @@ fun TabOverviewScreen(
                             val shape = if (!wide) 0.75f else 1.5f
                             val host = BrowserUtils.extractHost(tab.url)
                             // Cards slide into the gap a closed tab leaves
-                            Box(Modifier.animateItem(fadeOutSpec = tween(110), placementSpec = spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold)).then(
+                            val dragged = drag.id == tab.id
+                            var menuAsked by remember(tab.id) { mutableIntStateOf(0) }
+                            val slot = remember(tab.id) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+                            val canDrag = !selecting && q.isEmpty() && list.size > 1
+                            Box(Modifier.animateItem(
+                                fadeOutSpec = tween(110),
+                                placementSpec = if (dragged) null else spring(dampingRatio = 0.82f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold)
+                            ).zIndex(if (dragged) 1f else 0f).then(
                                 if (!alone) Modifier else if (wide) Modifier.wrapContentWidth().width(290.dp) else Modifier.padding(horizontal = 64.dp)
-                            )) {
+                            ).onGloballyPositioned { slot[0] = it; drag.slots[tab.id] = it.boundsInRoot() }
+                                .then(
+                                    if (selecting) Modifier else Modifier.holdToDrag(
+                                        key = tab.id to canDrag,
+                                        coordinates = { slot[0] },
+                                        onLift = { up -> if (up) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); holding = tab.id } else if (holding == tab.id) holding = null },
+                                        onDrag = { at ->
+                                            if (canDrag) {
+                                                // The raised copy and its dimming make way for the card itself
+                                                holding = null
+                                                liftedId = null
+                                                drag.start(tab.id, at)
+                                            }
+                                        },
+                                        onMoved = { at ->
+                                            drag.moveTo(at)
+                                            // Only among its own kind: pinned stay with pinned, a topic with its topic
+                                            drag.target(list.filter { it.isPinned == tab.isPinned }.map { it.id })?.let { other ->
+                                                // Moving the first card in view would otherwise scroll the grid after it
+                                                gridState.requestScrollToItem(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onMoveTab(tab.id, other)
+                                            }
+                                        },
+                                        onDrop = { drag.end() },
+                                        onMenu = { menuAsked++ }
+                                    )
+                                )
+                            ) {
+                            Box(Modifier.graphicsLayer {
+                                val shift = drag.shift(tab.id)
+                                translationX = shift.x
+                                translationY = shift.y
+                                if (dragged) { scaleX = 1.06f; scaleY = 1.06f }
+                            }) {
                                 TabOverviewCard(
                                     tab = tab,
                                     cardShape = shape,
@@ -445,7 +512,9 @@ fun TabOverviewScreen(
                                         if (selecting) picked = if (tab.id in picked) picked - tab.id else picked + tab.id
                                         else expand(tab.id) { onSelectTab(tab.id) }
                                     },
-                                    zooming = zoomTab == tab.id || liftedId == tab.id,
+                                    zooming = zoomTab == tab.id || (liftedId == tab.id && !dragged),
+                                    menuAsked = menuAsked,
+                                    dragged = dragged,
                                     onHeld = { held -> if (held) holding = tab.id else if (holding == tab.id) holding = null },
                                     onBounds = { cardBounds[tab.id] = it },
                                     onClose = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onCloseTab(tab.id) },
@@ -480,6 +549,7 @@ fun TabOverviewScreen(
                                         if (on) SafariGlyph(SafariIcon.Check, Color.White, size = 15.dp, strokeWidth = 2.6f)
                                     }
                                 }
+                            }
                             }
                         }
                         }
@@ -1304,6 +1374,8 @@ private fun TabOverviewCard(
     onAskAssistant: () -> Unit,
     onHeld: (Boolean) -> Unit,
     cardShape: Float,
+    menuAsked: Int,
+    dragged: Boolean,
     startPage: @Composable () -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -1313,6 +1385,8 @@ private fun TabOverviewCard(
     LaunchedEffect(showMenu) { onHeld(showMenu) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (showMenu) onHeld(false) } }
     var moving by remember { mutableStateOf(false) }
+    LaunchedEffect(menuAsked) { if (menuAsked > 0) { moving = false; showMenu = true } }
+    LaunchedEffect(dragged) { if (dragged) showMenu = false }
     val animX by animateFloatAsState(dragX, SafariMotion.snappySpring, label = "tabCardDrag")
     val cardAlpha = (1f - (abs(animX) / 480f)).coerceIn(0.2f, 1f)
 
@@ -1344,10 +1418,10 @@ private fun TabOverviewCard(
                     interactionSource = remember { MutableInteractionSource() },
                     // No grey wash while the finger is down: Safari's cards only lift and light up
                     indication = com.ios.safari.ui.components.IosIndication.Glow,
-                    onClick = onSelect,
-                    // The lift starts at once, with the menu, not after it
-                    onLongClick = { moving = false; onHeld(true); showMenu = true }
-                ),
+                    onClick = onSelect
+                )
+                // Holding is read by the card's slot, which also drags it; this is for screen readers
+                .semantics { onLongClick("Tab menu") { moving = false; showMenu = true; true } },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(

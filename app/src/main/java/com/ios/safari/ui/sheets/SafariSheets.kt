@@ -564,10 +564,11 @@ fun BookmarksSheetContent(
                                     }
                                     items.forEachIndexed { idx, bm ->
                                         val host = BrowserUtils.extractHost(bm.url)
+                                        com.ios.safari.ui.components.HeldBookmark(bm, { onDismiss(); onOpenUrl(bm.url) }) { held ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable { onDismiss(); onOpenUrl(bm.url) }
+                                                .then(held)
                                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
@@ -584,10 +585,14 @@ fun BookmarksSheetContent(
                                                 modifier = Modifier.clickable { onDeleteBookmark(bm.id) }.padding(6.dp)
                                             )
                                         }
+                                        }
                                         if (idx < items.lastIndex) IosDivider(startIndent = 58.dp)
                                     }
                                     if (!folder.isSystem && q.isEmpty()) {
                                         IosDivider()
+                                        com.ios.safari.ui.components.EditFolderRow(folder)
+                                        IosDivider()
+                                        // All of its bookmarks, not only those a search shows
                                         com.ios.safari.ui.components.DeleteFolderRow(items.size) { onDeleteFolder(folder.id) }
                                     }
                                 }

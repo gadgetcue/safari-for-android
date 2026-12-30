@@ -180,6 +180,16 @@ class SafariWebViewManager(
 
     val liveStates = mutableStateMapOf<String, TabLiveState>()
     val thumbnails = mutableStateMapOf<String, Bitmap>()
+    /** Tabs whose page has been drawn since its view was made; until then its picture stands in. */
+    val painted = mutableStateMapOf<String, Boolean>()
+    private var closingApp = false
+
+    /** Brings back the pictures of the tabs that were open last time. */
+    fun loadPictures(tabIds: List<String>) = com.ios.safari.data.TabPictures.load(context, tabIds) { id, picture ->
+        mainHandler.post { thumbnails.putIfAbsent(id, picture) }
+    }
+
+    fun clearSavedPictures() = com.ios.safari.data.TabPictures.clear(context)
     /** Pictures of pages a tab has been on, shown while swiping back or forward to them. */
     private val pageShots = HashMap<String, LinkedHashMap<String, Bitmap>>()
     /** The UI's way of going back and forward, which also closes what belongs to the page being left. */
@@ -211,6 +221,7 @@ class SafariWebViewManager(
         // Settings are not re-applied here: changing the browser name restarts a page that is still loading,
         // which brought the previous site back over a new search. applyAllSettings() handles real changes.
         webViews[tabId]?.let { return it }
+        painted.remove(tabId)
         val wv = createWebView(tabId, isPrivate, desktopMode)
         webViews[tabId] = wv
         return wv
@@ -919,6 +930,9 @@ class SafariWebViewManager(
                 view?.let {
                     applyAdaptiveDark(it, BrowserUtils.extractHost(url.orEmpty()))
                     sampleTopColor(tabId, it, 100L)
+                    it.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+                        override fun onComplete(requestId: Long) { painted[tabId] = true }
+                    })
                 }
             }
 
@@ -979,6 +993,7 @@ class SafariWebViewManager(
 
                 // Capture thumbnail + zero-flash overscanned Liquid Glass blur snapshot
                 mainHandler.postDelayed({
+                    painted[tabId] = true
                     captureThumbnail(tabId)
                 }, 120L)
             }
@@ -1600,6 +1615,8 @@ class SafariWebViewManager(
     fun captureThumbnail(tabId: String) {
         val wv = webViews[tabId] ?: return
         if (wv.width <= 0 || wv.height <= 0) return
+        // A page still loading is blank, which must not replace the picture kept from last time
+        if (painted[tabId] != true && thumbnails[tabId] != null) return
         try {
             // One scale both ways: a squashed picture jumps when the live page replaces it
             val scale = minOf(0.55f, 720f / wv.width, 1280f / wv.height)
@@ -1612,6 +1629,7 @@ class SafariWebViewManager(
             canvas.translate(-wv.scrollX.toFloat(), -wv.scrollY.toFloat())
             wv.draw(canvas)
             thumbnails[tabId] = bmp
+            if (tabId !in privateTabIds) com.ios.safari.data.TabPictures.save(context, tabId, bmp)
         } catch (_: Exception) {
             // Safe ignore if view not laid out
         }
@@ -1703,6 +1721,8 @@ class SafariWebViewManager(
         asking.remove(tabId)
         liveStates.remove(tabId)
         thumbnails.remove(tabId)
+        painted.remove(tabId)
+        if (!closingApp) com.ios.safari.data.TabPictures.remove(context, tabId)
         pageShots.remove(tabId)
         faviconsByTab.remove(tabId)
         scrollPositions.remove(tabId)
@@ -1726,6 +1746,8 @@ class SafariWebViewManager(
     }
 
     fun destroyAll() {
+        // The tabs stay open for next time, and so do their pictures
+        closingApp = true
         webViews.keys.toList().forEach { destroyTabWebView(it) }
     }
 

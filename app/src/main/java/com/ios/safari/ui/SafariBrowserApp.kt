@@ -16,6 +16,7 @@ import com.ios.safari.ui.components.liquidPopup
 import com.ios.safari.ui.components.backdropSource
 import com.ios.safari.ui.components.tabWindow
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.asImageBitmap
 import com.ios.safari.ui.components.popupGlass
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -347,9 +348,11 @@ fun SafariBrowserApp(
         val chrome = com.ios.safari.ui.components.rememberBackdrop(settings.glassBlurEnabled && (activeTab.isStartPage || activeTab.isReaderMode), true)
 
         val tabWindow = remember { com.ios.safari.ui.components.TabWindow() }
-        val flying = landscape && tabWindow.tab != null
+        // The live window flies on its side, and upright when the tab rail is part of it
+        val liveWindow = landscape || isVerticalLayout
+        val flying = tabWindow.tab != null
         // On its side the window's own bars stay until the overview has arrived, so they fly with it
-        val covered = controller.showTabOverview && (!landscape || tabWindow.settled)
+        val covered = controller.showTabOverview && (!liveWindow || tabWindow.settled)
 
         androidx.compose.runtime.CompositionLocalProvider(
             com.ios.safari.ui.components.LocalBackdrop provides backdrop,
@@ -616,6 +619,21 @@ fun SafariBrowserApp(
                             },
                             update = { _ -> }
                         )
+                        // The picture from last time, until the page has drawn itself again
+                        val standIn = controller.webViewManager.thumbnails[activeTab.id]
+                        if (standIn != null && controller.webViewManager.painted[activeTab.id] != true) {
+                            LaunchedEffect(activeTab.id) {
+                                kotlinx.coroutines.delay(10_000)
+                                controller.webViewManager.painted[activeTab.id] = true
+                            }
+                            androidx.compose.foundation.Image(
+                                standIn.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                alignment = Alignment.TopCenter,
+                                modifier = Modifier.fillMaxSize().padding(top = pageTop)
+                            )
+                        }
                         swipeWeb?.let {
                             com.ios.safari.ui.components.HistorySwipeLayer(it.history, over = true, pageColor ?: colors.background, Modifier.padding(top = pageTop))
                         }
@@ -633,7 +651,7 @@ fun SafariBrowserApp(
             }
 
             // 1b. iOS 27.3 Vertical Tabs Liquid Glass Rail
-            if (isVerticalLayout && !controller.showTabOverview && !controller.isEditingAddress) {
+            if (isVerticalLayout && !covered && !controller.isEditingAddress) {
                 VerticalTabsRail(
                     tabs = controller.visibleTabs,
                     activeTabId = activeTab.id,
@@ -1100,7 +1118,7 @@ fun SafariBrowserApp(
                     faviconsByTab = controller.webViewManager.faviconsByTab,
                     faviconsByHost = controller.webViewManager.faviconsByHost,
                     onSelectTab = { controller.selectTab(it) },
-                    window = tabWindow.takeIf { landscape },
+                    window = tabWindow.takeIf { liveWindow },
                     onShowTab = { controller.selectTab(it, keepOverview = true) },
                     glassBlur = settings.glassBlurEnabled,
                     autoTopics = settings.autoTopics,

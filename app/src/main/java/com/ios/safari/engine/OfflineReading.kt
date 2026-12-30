@@ -72,7 +72,7 @@ class OfflineReading(
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) WebViewCompat.setProfile(web, "safari_offline")
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
-        web.settings.userAgentString = SafariWebViewManager.MOBILE_USER_AGENT
+        BrowserIdentity.apply(context, web.settings, false)
         // Laid out at a phone's size, so pictures that load on sight do
         val metrics = context.resources.displayMetrics
         web.measure(

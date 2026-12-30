@@ -247,6 +247,7 @@ fun SafariBrowserApp(
             }
         }
         val darkStatusIcons = when {
+            !settings.onboardingDone -> !colors.isDark
             pageColorShown -> pageColor!!.luminance() >= 0.45f
             // A light-labelled picture leaves the page light, but the clock goes by the picture itself
             activeTab.isStartPage && clockOnDark && !controller.isPrivateMode && controller.homeSegment == 0 &&
@@ -1887,6 +1888,8 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
             }
         }
         }
+        // Over everything, and composed last so that Back reaches it first
+        if (!settings.onboardingDone) com.ios.safari.ui.screens.OnboardingScreen(controller)
     }
     }
     }

@@ -68,6 +68,8 @@ internal fun SheetFrame(
     leading: (@Composable BoxScope.(Modifier) -> Unit)? = null,
     /** A switcher that belongs to the bar, under the title. */
     below: (@Composable () -> Unit)? = null,
+    /** A control floating at the foot of the sheet. The modifier it is handed blurs what is under it. */
+    floating: (@Composable BoxScope.(glass: Modifier) -> Unit)? = null,
     list: @Composable (behind: Modifier, top: Dp) -> Unit
 ) {
     val colors = SafariTheme.colors
@@ -89,6 +91,11 @@ internal fun SheetFrame(
             if (below != null) Box(Modifier.align(Alignment.BottomCenter)) { below() }
             if (scrolled) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = colors.separator)
         }
+        floating?.invoke(
+            this,
+            Modifier.clip(CircleShape).backdropBlur(behind)
+                .background(colors.cardBackground.copy(alpha = if (behind != null) 0.82f else 1f))
+        )
     }
 }
 

@@ -353,9 +353,9 @@ fun SafariBrowserApp(
         val webPad = if (sidebarMoving) minOf(settledPad, sidebarTarget) else sidebarTarget
         if (!sidebarMoving) androidx.compose.runtime.SideEffect { settledPad = sidebarTarget }
         // With Compact chosen the tabs sit in the toolbar itself, as iPad's Compact Tab Bar
-        val compactBar = layoutMode == "ipad" && settings.tabBarPosition == "compact" && !sidebarShown && controller.visibleTabs.size > 1
+        val compactBar = layoutMode == "ipad" && (!landscape || settings.landscapeTabBar) && settings.tabBarPosition == "compact" && !sidebarShown && controller.visibleTabs.size > 1
         // With Vertical the tabs are in the sidebar, never in a row
-        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1 && !compactBar && !sideTabs &&
+        val tabStrip = layoutMode == "ipad" && (!landscape || settings.landscapeTabBar) && controller.visibleTabs.size > 1 && !compactBar && !sideTabs &&
             // With the separate tab bar chosen, it stays when the sidebar is out, as on iPad
             (!sidebarShown || settings.tabBarPosition == "top" || settings.tabBarPosition == "ipad")
         fun setSidebar(value: String) = controller.updateSettings { it.copy(landscapeSidebar = value) }
@@ -1169,7 +1169,7 @@ com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
                     visible = controller.isEditingAddress,
                     query = controller.addressDraft,
                     clipboardUrl = clipUrl,
-                    recentSearches = state.recentSearches,
+                    recentSearches = if (settings.showRecentSearches) state.recentSearches else emptyList(),
                     suggestions = controller.suggestions,
                     bookmarks = state.bookmarks,
                     history = state.history,

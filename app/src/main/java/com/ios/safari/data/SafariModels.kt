@@ -259,7 +259,14 @@ data class SafariSettings(
     // Downloads
     val downloadWifiOnly: Boolean = false,
     /** Uses mobile data beside Wi-Fi, so it starts off. */
-    val downloadCombine: Boolean = false
+    val downloadCombine: Boolean = false,
+    val showRecentSearches: Boolean = true,
+    /** The row of tabs with the phone on its side. */
+    val landscapeTabBar: Boolean = true,
+    /** Advanced Tracking and Fingerprinting Protection: "off", "private" or "all". */
+    val fingerprintProtection: String = "private",
+    val globalPrivacyControl: Boolean = false,
+    val webInspector: Boolean = false
 )
 
 @Serializable

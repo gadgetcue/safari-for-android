@@ -272,7 +272,9 @@ data class SafariSettings(
     /** Advanced Tracking and Fingerprinting Protection: "off", "private" or "all". */
     val fingerprintProtection: String = "private",
     val globalPrivacyControl: Boolean = false,
-    val webInspector: Boolean = false
+    val webInspector: Boolean = false,
+    /** Shaking the phone offers to bring back the tab just closed. */
+    val shakeToUndo: Boolean = true
 )
 
 @Serializable

@@ -677,6 +677,12 @@ fun SafariSettingsSheetContent(
                     IosRow(title = "Open Links", value = if (settings.openTabsInBackground) "In Background" else "In New Tab", showChevron = true, onClick = { page = "links" })
                     IosDivider()
                     IosRow(title = "Close Tabs", value = CLOSE_TABS.firstOrNull { it.first == settings.closeTabsPolicy }?.second ?: "Manually", showChevron = true, onClick = { page = "closetabs" })
+                    IosDivider()
+                    IosRow(
+                        title = "Shake to Undo",
+                        subtitle = "Reopens a closed tab",
+                        trailing = { IosToggleSwitch(settings.shakeToUndo, { v -> onUpdateSettings { it.copy(shakeToUndo = v) } }) }
+                    )
                 }
             }
 

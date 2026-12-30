@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The landscape sidebar no longer trails the page as it opens
+
 - The clock keeps its colour when the phone switches between light and dark
 
 - In landscape, a web page slides with the sidebar instead of leaving a blank strip and redrawing

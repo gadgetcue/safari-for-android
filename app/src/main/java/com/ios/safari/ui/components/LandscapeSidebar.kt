@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
@@ -119,7 +120,10 @@ fun LandscapeSidebar(
     // The open web page's colour, which the sidebar's glass picks up a little of
     page: Color? = null,
     // Held upright it only opens and closes
-    resizable: Boolean = true
+    resizable: Boolean = true,
+    // The width the page beside it is making room for. Following that very value keeps the two edges
+    // together; a second animation of the same shape can start frames behind and leave a gap
+    follow: Dp? = null
 ) {
     // Narrow, a touch on the open tab floats the titles over the page without moving it
     var peek by remember { mutableStateOf(false) }
@@ -145,7 +149,9 @@ fun LandscapeSidebar(
     // It slides out rather than vanishing, keeping the shape it had
     var shape by remember { mutableStateOf("open") }
     if (state != "hidden") shape = state
-    val width by animateDpAsState(target, sidebarSpring(), label = "sidebar")
+    val own by animateDpAsState(target, sidebarSpring(), label = "sidebar")
+    // Narrow, its titles float out without the page moving, so it goes by itself
+    val width = if (follow != null && state != "narrow") follow else own
     if (!visible || width < 1.dp) return  // also keeps an overshooting spring from going below nothing
 
     val colors = SafariTheme.colors
@@ -168,10 +174,11 @@ fun LandscapeSidebar(
 
     // Floating titles cover the toolbar's buttons rather than sit under them
     Box(modifier.then(if (floating) Modifier.zIndex(1f) else Modifier).width(width).fillMaxHeight().clipToBounds()) {
-        // Laid out at its full width and moved, so nothing reflows while it slides
+        // Laid out at its full width and held by its right edge, so nothing reflows while it slides.
+        // It has to be let past the narrower box, or it is squeezed and its edge trails the page's
         Box(
             Modifier
-                .offset(x = width - full)
+                .wrapContentWidth(Alignment.End, unbounded = true)
                 .width(full)
                 .fillMaxHeight()
                 .background(fill)

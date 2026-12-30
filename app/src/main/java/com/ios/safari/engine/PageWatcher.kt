@@ -62,11 +62,11 @@ object PageWatcher {
     }
 
     /** Returns null when the page could not be read, so a failed check is never reported as a change. */
-    fun download(url: String): String? = try {
+    fun download(context: Context, url: String): String? = try {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 15_000
         connection.readTimeout = 15_000
-        connection.setRequestProperty("User-Agent", SafariWebViewManager.MOBILE_USER_AGENT)
+        connection.setRequestProperty("User-Agent", BrowserIdentity.userAgent(context))
         try {
             if (connection.responseCode !in 200..299) null
             else connection.inputStream.bufferedReader().use { reader ->
@@ -115,7 +115,7 @@ class PageWatchWorker(context: Context, params: WorkerParameters) : Worker(conte
         val url = inputData.getString("url") ?: return Result.failure()
         // With the VPN switched on, a check never goes out around it
         if (Vpn.holdsBackgroundTraffic(applicationContext)) return Result.success()
-        val html = PageWatcher.download(url) ?: return Result.success()
+        val html = PageWatcher.download(applicationContext, url) ?: return Result.success()
         val now = PageWatcher.fingerprint(html)
         val prefs = PageWatcher.prefs(applicationContext)
         val before = prefs.getString(url, null)

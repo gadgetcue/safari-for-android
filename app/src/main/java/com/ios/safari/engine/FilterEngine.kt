@@ -80,6 +80,26 @@ class FilterEngine {
         "cap_html_filtering", "ext_devbuild", "ext_ubol"
     )
 
+    private val withdrawn = HashSet<String>()
+
+    /**
+     * A $badfilter line takes back another rule, usually one that broke a site. They can come after
+     * the rule they cancel, so every list is read for them before any is loaded.
+     */
+    fun withdraw(lines: Sequence<String>) = lines.forEach { raw ->
+        val line = raw.trim()
+        if (line.contains("badfilter")) withoutBadFilter(line)?.let { withdrawn.add(it) }
+    }
+
+    private fun withoutBadFilter(line: String): String? {
+        val dollar = line.lastIndexOf('$')
+        if (dollar < 0) return null
+        val options = line.substring(dollar + 1).split(',')
+        if ("badfilter" !in options) return null
+        val kept = options.filterNot { it == "badfilter" }
+        return line.substring(0, dollar) + if (kept.isEmpty()) "" else "$" + kept.joinToString(",")
+    }
+
     fun load(lines: Sequence<String>, tag: String) {
         // uBlock's lists fence off rules for other browsers with !#if blocks
         val skipping = ArrayList<Boolean>()
@@ -100,7 +120,7 @@ class FilterEngine {
             }
             if (true in skipping) continue
             if (line.isEmpty() || line[0] == '!' || line[0] == '[') continue
-            if (parseCosmetic(line)) continue
+            if (line in withdrawn || parseCosmetic(line)) continue
             parseNetwork(line, tag)
         }
     }
@@ -299,8 +319,16 @@ class FilterEngine {
     private fun chain(host: String): List<String> =
         generateSequence(host.lowercase()) { it.substringAfter('.', "").ifEmpty { null } }.toList()
 
-    private fun isSubdomain(host: String, domain: String) =
-        host == domain || (host.length > domain.length && host.endsWith(domain) && host[host.length - domain.length - 1] == '.')
+    private fun isSubdomain(host: String, domain: String): Boolean {
+        // "google.*" is that name under any country's ending
+        if (domain.endsWith(".*")) {
+            val name = domain.dropLast(1)
+            val at = if (host.startsWith(name)) 0 else host.indexOf(".$name").let { if (it < 0) return false else it + 1 }
+            val ending = host.substring(at + name.length)
+            return ending.length in 2..3 || (ending.length in 5..6 && ending[ending.length - 3] == '.')
+        }
+        return host == domain || (host.length > domain.length && host.endsWith(domain) && host[host.length - domain.length - 1] == '.')
+    }
 
     companion object {
         private fun bit(t: Type) = 1 shl t.ordinal

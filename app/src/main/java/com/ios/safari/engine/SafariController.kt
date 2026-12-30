@@ -1437,7 +1437,7 @@ class SafariController(
             url = item.url,
             fileName = item.fileName,
             mimeType = item.mimeType,
-            userAgent = SafariWebViewManager.MOBILE_USER_AGENT,
+            userAgent = BrowserIdentity.userAgent(context),
             contentLength = item.sizeBytes,
             isPrivate = isPrivateMode
         )

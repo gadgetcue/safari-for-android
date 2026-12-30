@@ -1170,7 +1170,6 @@ fun IosDropdownMenu(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     @Suppress("UNUSED_PARAMETER") growFrom: Float = 0.7f,
-    dims: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = com.ios.safari.ui.theme.LocalAppColors.current ?: SafariTheme.colors
@@ -1181,7 +1180,7 @@ fun IosDropdownMenu(
             button = androidx.compose.ui.geometry.Rect(parent.positionOnScreen(), parent.size.toSize())
         }
     })
-    GlassMenuPopup(expanded, onDismissRequest, colors, button, modifier, dims) {
+    GlassMenuPopup(expanded, onDismissRequest, colors, button, modifier) {
         androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.theme.LocalSafariColors provides colors) {
             // Material's menu rows would otherwise use its own smaller label size
             val material = androidx.compose.material3.MaterialTheme.typography

@@ -183,11 +183,6 @@ fun SafariAddressChrome(
     val isCompactLayout = layoutMode == "compact" || layoutMode == "vertical"
 
     var showAddressMenu by remember { mutableStateOf(false) }
-    val lifted by androidx.compose.animation.core.animateFloatAsState(
-        if (showAddressMenu) 1f else 0f,
-        androidx.compose.animation.core.spring(dampingRatio = 0.65f, stiffness = 380f),
-        label = "address-lift"
-    )
     val latestTabDrag by androidx.compose.runtime.rememberUpdatedState(onTabDrag)
     val latestTabDragEnd by androidx.compose.runtime.rememberUpdatedState(onTabDragEnd)
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -323,12 +318,6 @@ fun SafariAddressChrome(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(pillHeight)
-                            // Under its own menu the bar stays lifted, as on iOS
-                            .graphicsLayer {
-                                val up = lifted
-                                scaleX = 1f + 0.12f * up
-                                scaleY = 1f + 0.12f * up
-                            }
                             .liquidPress()
                             .combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() },

@@ -128,7 +128,8 @@ private val PrivateSafariColors = SafariColors(
     tertiaryLabel = Color(0x5CEBEBF5),
     separator = Color(0x5263636A),
     opaqueSeparator = Color(0xFF424248),
-    accent = Color(0xFFFFFFFF),
+    // Blue as in Safari: controls draw white glyphs on the accent, which a white one hides
+    accent = Color(0xFF0A84FF),
     destructive = Color(0xFFFF453A),
     green = Color(0xFF30D158),
     orange = Color(0xFFFF9F0A),
@@ -143,7 +144,7 @@ private val PrivateSafariColors = SafariColors(
     toolbarIcon = Color(0xFFFFFFFF),
     toolbarIconDisabled = Color(0x47FFFFFF),
     scrim = Color(0x94000000),
-    selectionTint = Color(0x2BFFFFFF),
+    selectionTint = Color(0x290A84FF),
     liquidGlassTint = 0.48f
 )
 

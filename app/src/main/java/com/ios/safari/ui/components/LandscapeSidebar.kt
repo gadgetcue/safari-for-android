@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -86,7 +85,7 @@ internal fun leftInset(): Dp {
 /** The room the sidebar takes: none while hidden. */
 @Composable
 fun sidebarWidth(state: String): Dp {
-    val screen = LocalConfiguration.current.screenWidthDp
+    val screen = com.ios.safari.ui.theme.screenConfiguration().screenWidthDp
     val open = (screen * 0.28f).dp.coerceIn(200.dp, 260.dp)
     return when (state) {
         "open" -> open + leftInset()

@@ -141,7 +141,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.animation.animateBounds
@@ -233,7 +232,7 @@ fun TabOverviewScreen(
 ) {
     val colors = SafariTheme.colors
     val haptic = LocalHapticFeedback.current
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val configuration = com.ios.safari.ui.theme.screenConfiguration()
     // A phone or tablet on its side has one bar on top and wide cards, as Safari does
     val wide = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val phone = configuration.smallestScreenWidthDp < 600
@@ -1165,7 +1164,7 @@ private fun MiniStartPageContent(
     val colors = SafariTheme.colors
     val ink = if (isPrivate) Color.White else colors.label
     // Same sizes and places as the real Start Page, so a growing tab turns into it without a jump
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val configuration = com.ios.safari.ui.theme.screenConfiguration()
     val screenDp = configuration.screenWidthDp.dp
     val wide = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val sides = if (wide) com.ios.safari.ui.components.landscapeSideInset() + 24.dp else 16.dp
@@ -1508,7 +1507,7 @@ private fun TabOverviewCard(
     val pressed by press.collectIsPressedAsState()
     val swell by animateFloatAsState(if (wide && pressed) 1.03f else 1f, spring(dampingRatio = 1f, stiffness = 600f), label = "tabCardPress")
     val flight = rememberCoroutineScope()
-    val gone = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+    val gone = with(LocalDensity.current) { com.ios.safari.ui.theme.screenConfiguration().screenWidthDp.dp.toPx() }
 
     Box(
         modifier = Modifier

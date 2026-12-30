@@ -55,7 +55,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
@@ -132,7 +131,7 @@ fun PadToolbar(
     modifier: Modifier = Modifier
 ) {
     var showTabsMenu by remember { mutableStateOf(false) }
-    val phone = LocalConfiguration.current.smallestScreenWidthDp < 600
+    val phone = com.ios.safari.ui.theme.screenConfiguration().smallestScreenWidthDp < 600
     val side = landscapeSideInset()
     BoxWithConstraints(
         modifier

@@ -217,7 +217,7 @@ fun SafariAddressChrome(
     val compactStyle = SafariTypography.caption.copy(fontWeight = FontWeight.Medium, fontSize = 12.sp)
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - widthTaken
+    val screenWidth = com.ios.safari.ui.theme.screenConfiguration().screenWidthDp.dp - widthTaken
     val compactWidth = remember(domainText, isSecure, density) {
         val text = with(density) { measurer.measure(domainText, compactStyle, maxLines = 1).size.width.toDp() }
         (text + if (isSecure) 38.dp else 52.dp).coerceIn(94.dp, 230.dp)
@@ -397,18 +397,23 @@ fun SafariAddressChrome(
                                             )
                                         }
                                     }
+                                    val domainStyle = if (isCompacted) {
+                                        compactStyle
+                                    } else if (tab.isStartPage) {
+                                        SafariTypography.subheadline.copy(fontWeight = FontWeight.Medium)
+                                    } else {
+                                        SafariTypography.callout.copy(fontWeight = FontWeight.Medium)
+                                    }
+                                    // The placeholder shrinks to fit rather than being cut off on a narrow screen
+                                    val fitting = tab.isStartPage && !isCompacted
+                                    var fit by remember(screenWidth, density) { mutableFloatStateOf(1f) }
                                     Text(
                                         text = domainText,
-                                        style = if (isCompacted) {
-                                            compactStyle
-                                        } else if (tab.isStartPage) {
-                                            SafariTypography.subheadline.copy(fontWeight = FontWeight.Medium)
-                                        } else {
-                                            SafariTypography.callout.copy(fontWeight = FontWeight.Medium)
-                                        },
+                                        style = if (fitting) domainStyle.copy(fontSize = domainStyle.fontSize * fit) else domainStyle,
                                         color = if (tab.isStartPage) colors.secondaryLabel else colors.label,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        onTextLayout = { if (fitting && it.hasVisualOverflow && fit > 0.75f) fit -= 0.05f }
                                     )
                                     if ((downloadBadgeCount > 0 || downloadProgress != null) && !isCompacted) {
                                         Spacer(Modifier.width(5.dp))
@@ -870,7 +875,7 @@ fun SafariOmniboxOverlay(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = if (colors.isDark) 0.5f else 0.06f))
             .pointerInput(Unit) { detectTapGestures { onDismiss() } }
-        val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        val screen = com.ios.safari.ui.theme.screenConfiguration().screenWidthDp
         Box(behind) {
         Column(
             modifier = if (!fieldOnTop) Modifier
@@ -1003,7 +1008,7 @@ fun SafariOmniboxOverlay(
                                     }
                                 }
                                 else Text("Favorites", style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold), color = colors.secondaryLabel)
-                                val across = if (fieldOnTop && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 6 else 4
+                                val across = if (fieldOnTop && com.ios.safari.ui.theme.screenConfiguration().screenWidthDp >= 600) 6 else 4
                                 favorites.take(if (!fieldOnTop) 8 else if (showAll) 18 else across).chunked(across).forEach { row ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         row.forEach { fav ->

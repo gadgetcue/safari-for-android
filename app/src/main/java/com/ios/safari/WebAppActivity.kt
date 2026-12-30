@@ -88,6 +88,11 @@ class WebAppActivity : ComponentActivity() {
         toast = { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
     )
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(newBase)
+        com.ios.safari.ui.theme.DisplaySize.apply(this, newBase)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)

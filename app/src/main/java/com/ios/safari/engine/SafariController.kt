@@ -164,6 +164,7 @@ class SafariController(
         scheduleDownloadPoll(0L)
         webViewManager.pruneHistory(Profiles.allTabIds(persistedState))
         DownloadFolder.tree = settings.downloadFolder
+        webViewManager.onHistorySwipe = { steps -> if (steps < 0) goBack() else goForward() }
         syncOfflineReading()
         if (BackupManager.afterRestore(context, persistedState)) {
             com.ios.safari.widget.SafariWidgets.refresh(context)

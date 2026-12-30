@@ -177,6 +177,10 @@ class SafariWebViewManager(
 
     val liveStates = mutableStateMapOf<String, TabLiveState>()
     val thumbnails = mutableStateMapOf<String, Bitmap>()
+    /** Pictures of pages a tab has been on, shown while swiping back or forward to them. */
+    private val pageShots = HashMap<String, LinkedHashMap<String, Bitmap>>()
+    /** The UI's way of going back and forward, which also closes what belongs to the page being left. */
+    var onHistorySwipe: (steps: Int) -> Unit = {}
     val faviconsByTab = mutableStateMapOf<String, Bitmap>()
     val faviconsByHost = mutableStateMapOf<String, Bitmap>()
 
@@ -579,6 +583,14 @@ class SafariWebViewManager(
             callbacks.webProfile()?.let { WebViewCompat.setProfile(webView, it) }
         }
         webView.listen()
+        webView.history.picture = { steps ->
+            // The page being left is pictured too, for the way back to it
+            keepPageShot(tabId, webView, webView.url)
+            val list = webView.copyBackForwardList()
+            val at = list.currentIndex + steps
+            if (at in 0 until list.size) pageShots[tabId]?.get(list.getItemAtIndex(at).url) else null
+        }
+        webView.history.turn = { steps -> onHistorySwipe(steps) }
         // Opaque theme-matched background prevents Chromium buffer-swap flashing
         webView.setBackgroundColor(if (callbacks.isDarkModeEffective()) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
         webView.isVerticalScrollBarEnabled = false // drawn by WebScrollIndicator
@@ -818,6 +830,8 @@ class SafariWebViewManager(
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 val safeUrl = shownAddress(url.orEmpty())
+                // The old page is still on screen at this point
+                tabUrls[tabId]?.takeIf { it != safeUrl }?.let { if (view != null) keepPageShot(tabId, view, it) }
                 tabUrls[tabId] = safeUrl
                 mainFrameUrls[tabId] = safeUrl
                 forgetBottomBarOnNewSite(tabId, safeUrl)
@@ -918,6 +932,22 @@ class SafariWebViewManager(
                 mainHandler.postDelayed({
                     captureThumbnail(tabId)
                 }, 120L)
+            }
+
+            override fun onReceivedHttpAuthRequest(view: WebView?, handler: android.webkit.HttpAuthHandler, host: String, realm: String?) {
+                val page = android.net.Uri.parse(tabUrls[tabId].orEmpty())
+                callbacks.onShowJsDialog(
+                    JsDialogRequest(
+                        type = "signin",
+                        // Only the page's own https address vouches for the connection
+                        message = com.ios.safari.ui.components.signInMessage(host, page.scheme == "https" && page.host == host),
+                        onConfirm = { value ->
+                            val parts = value.orEmpty().split("\n", limit = 2)
+                            handler.proceed(parts[0], parts.getOrElse(1) { "" })
+                        },
+                        onCancel = { handler.cancel() }
+                    )
+                )
             }
 
             override fun onReceivedSslError(
@@ -1496,6 +1526,24 @@ class SafariWebViewManager(
         applyAdaptiveDark(wv, host)
     }
 
+    private fun keepPageShot(tabId: String, wv: WebView, url: String?) {
+        if (url == null || !url.startsWith("http") || wv.width <= 0 || wv.height <= 0) return
+        try {
+            val bmp = Bitmap.createBitmap(wv.width / 2, wv.height / 2, Bitmap.Config.RGB_565)
+            val canvas = Canvas(bmp)
+            canvas.scale(0.5f, 0.5f)
+            canvas.translate(-wv.scrollX.toFloat(), -wv.scrollY.toFloat())
+            wv.draw(canvas)
+            val shots = pageShots.getOrPut(tabId) { LinkedHashMap() }
+            shots.remove(url)
+            shots[url] = bmp
+            while (shots.size > 6) shots.remove(shots.keys.first())
+        } catch (_: Exception) {
+        } catch (_: OutOfMemoryError) {
+            pageShots.clear()
+        }
+    }
+
     fun captureThumbnail(tabId: String) {
         val wv = webViews[tabId] ?: return
         if (wv.width <= 0 || wv.height <= 0) return
@@ -1602,6 +1650,7 @@ class SafariWebViewManager(
         asking.remove(tabId)
         liveStates.remove(tabId)
         thumbnails.remove(tabId)
+        pageShots.remove(tabId)
         faviconsByTab.remove(tabId)
         scrollPositions.remove(tabId)
         if (privateTabIds.remove(tabId) && privateTabIds.isEmpty()) wipePrivateProfile()
@@ -1641,6 +1690,7 @@ class SafariWebViewManager(
             fwd.add(item.title.orEmpty().ifBlank { BrowserUtils.formatDisplayDomain(item.url) } to item.url)
         }
         updateLiveState(tabId) { it.copy(backHistory = back, forwardHistory = fwd) }
+        (view as? SafariWebView)?.claimEdges()
     }
 
     private fun updateLiveState(tabId: String, transform: (TabLiveState) -> TabLiveState) {

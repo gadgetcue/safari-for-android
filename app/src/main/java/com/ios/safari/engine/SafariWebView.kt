@@ -30,6 +30,13 @@ class SafariWebView(context: Context) : PlayingWebView(context) {
     private var pullStartY = 0f
     private var lastRawY = 0f
 
+    val history = HistorySwipe(this)
+    /** -1 or 1 when this touch began at a side that has a page to turn to. */
+    private var edge = 0
+    private var swiping = false
+    private var velocity: android.view.VelocityTracker? = null
+    private val edgeWidth = (48 * context.resources.displayMetrics.density).toInt()
+
     val scrollRangeY: Int get() = computeVerticalScrollRange()
     val scrollExtentY: Int get() = computeVerticalScrollExtent()
 
@@ -48,6 +55,8 @@ class SafariWebView(context: Context) : PlayingWebView(context) {
     override fun onDetachedFromWindow() {
         endPull()
         pull.reset()
+        endSwipe()
+        history.reset()
         super.onDetachedFromWindow()
     }
 
@@ -61,18 +70,46 @@ class SafariWebView(context: Context) : PlayingWebView(context) {
                 lastRawY = event.rawY
                 overScrolledTop = false
                 multiTouch = false
+                endSwipe()
+                edge = when {
+                    history.busy -> 0
+                    event.x <= edgeWidth && canGoBack() -> -1
+                    event.x >= width - edgeWidth && canGoForward() -> 1
+                    else -> 0
+                }
+                if (edge != 0) velocity = android.view.VelocityTracker.obtain()
+                track(event)
             }
-            MotionEvent.ACTION_POINTER_DOWN -> multiTouch = true
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                multiTouch = true
+                if (swiping) {
+                    history.release(-1e9f)
+                    swiping = false
+                }
+            }
             MotionEvent.ACTION_MOVE -> {
                 val dy = event.rawY - downY
+                track(event)
+                // How far towards the middle: rightwards to go back, leftwards to go forward
+                val inward = (downX - event.rawX) * edge
+                if (!swiping && !pulling && !multiTouch && edge != 0 && inward > touchSlop &&
+                    inward > 1.5f * kotlin.math.abs(dy) && !canScrollHorizontally(edge)
+                ) {
+                    cancelPage(event)
+                    swiping = true
+                    history.start(edge)
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                if (swiping) {
+                    history.drag(inward)
+                    return true
+                }
                 // A page still springing back or reloading can be caught and pulled again
                 if (!pulling && !multiTouch && (overScrolledTop || pull.offset > 0f) && scrollY == 0 && event.rawY > lastRawY &&
                     dy > touchSlop && dy > 2 * kotlin.math.abs(event.rawX - downX)
                 ) {
                     // The page gives up the gesture, so it neither scrolls nor takes it as a tap
-                    val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
-                    super.onTouchEvent(cancel)
-                    cancel.recycle()
+                    cancelPage(event)
                     startPull(lastRawY)
                 } else if (!pulling && !multiTouch && dy < -touchSlop && pull.refreshing) {
                     // Scrolling on while it reloads puts the spinner away; taps meanwhile reach the page
@@ -84,13 +121,62 @@ class SafariWebView(context: Context) : PlayingWebView(context) {
                     return true
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (pulling) {
-                endPull()
-                return true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (swiping) {
+                    track(event)
+                    val speed = velocity?.run { computeCurrentVelocity(1000); -xVelocity * edge } ?: 0f
+                    history.release(if (event.actionMasked == MotionEvent.ACTION_CANCEL) -1e9f else speed)
+                    endSwipe()
+                    return true
+                }
+                endSwipe()
+                if (pulling) {
+                    endPull()
+                    return true
+                }
             }
         }
-        if (pulling) return true
+        if (pulling || swiping) return true
         return super.onTouchEvent(event)
+    }
+
+    /** The page gives up the gesture, so it neither scrolls nor takes it as a tap. */
+    private fun cancelPage(event: MotionEvent) {
+        val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+        super.onTouchEvent(cancel)
+        cancel.recycle()
+    }
+
+    // Raw movement, because the view moves under the finger
+    private fun track(event: MotionEvent) {
+        val raw = MotionEvent.obtain(event).apply { setLocation(event.rawX, event.rawY) }
+        velocity?.addMovement(raw)
+        raw.recycle()
+    }
+
+    private fun endSwipe() {
+        swiping = false
+        velocity?.recycle()
+        velocity = null
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        claimEdges()
+    }
+
+    /**
+     * With Android's gesture navigation the sides of the screen mean Back. A band in the middle of each
+     * side that has a page to turn to is taken for the page instead; Android allows 200dp of it.
+     */
+    fun claimEdges() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return
+        val band = (200 * resources.displayMetrics.density).toInt().coerceAtMost(height)
+        val top = (height - band) / 2
+        systemGestureExclusionRects = listOfNotNull(
+            android.graphics.Rect(0, top, edgeWidth, top + band).takeIf { canGoBack() },
+            android.graphics.Rect(width - edgeWidth, top, width, top + band).takeIf { canGoForward() }
+        )
     }
 
     private fun startPull(fromRawY: Float) {

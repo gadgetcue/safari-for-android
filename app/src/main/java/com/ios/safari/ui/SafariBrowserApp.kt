@@ -540,6 +540,10 @@ fun SafariBrowserApp(
                                     .padding(top = pageTop)
                             )
                         }
+                        val swipeWeb = controller.webViewManager.getExistingWebView(activeTab.id) as? com.ios.safari.engine.SafariWebView
+                        swipeWeb?.let {
+                            com.ios.safari.ui.components.HistorySwipeLayer(it.history, over = false, pageColor ?: colors.background, Modifier.padding(top = pageTop))
+                        }
                         AndroidView(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -572,6 +576,9 @@ fun SafariBrowserApp(
                             },
                             update = { _ -> }
                         )
+                        swipeWeb?.let {
+                            com.ios.safari.ui.components.HistorySwipeLayer(it.history, over = true, pageColor ?: colors.background, Modifier.padding(top = pageTop))
+                        }
                         (controller.webViewManager.getExistingWebView(activeTab.id) as? com.ios.safari.engine.SafariWebView)?.let { web ->
                             com.ios.safari.ui.components.WebScrollIndicator(
                                 webView = web,
@@ -1497,7 +1504,19 @@ fun SafariBrowserApp(
 
             // 10. iOS JS Alert / Confirm / Prompt / SSL / Geolocation Dialog
             val dialog = controller.jsDialog
-            if (dialog != null) {
+            if (dialog != null && dialog.type == "signin") {
+                com.ios.safari.ui.components.SignInDialog(
+                    message = dialog.message,
+                    onSignIn = { name, password ->
+                        dialog.onConfirm("$name\n$password")
+                        controller.jsDialog = null
+                    },
+                    onCancel = {
+                        dialog.onCancel()
+                        controller.jsDialog = null
+                    }
+                )
+            } else if (dialog != null) {
                 var promptInput by remember(dialog) { mutableStateOf(dialog.defaultValue) }
                 IosAlertDialog(
                     title = when (dialog.type) {

@@ -179,6 +179,10 @@ class WebAppActivity : ComponentActivity() {
 
             private var failed: String? = null
 
+            override fun onReceivedHttpAuthRequest(view: WebView?, handler: android.webkit.HttpAuthHandler, host: String, realm: String?) {
+                signIn(host, handler)
+            }
+
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
                 if (request?.isForMainFrame == true) failed = request.url.toString()
             }
@@ -374,6 +378,32 @@ class WebAppActivity : ComponentActivity() {
                     dismissText = "Don\u2019t Allow",
                     onConfirm = { answer(allow) },
                     onDismiss = { answer(deny) }
+                )
+            }
+        }
+        host.addView(view)
+    }
+
+    private fun signIn(site: String, handler: android.webkit.HttpAuthHandler) {
+        val host = web.parent as? FrameLayout ?: return handler.cancel()
+        val view = ComposeView(this)
+        var answered = false
+        lateinit var back: OnBackPressedCallback
+        fun answer(then: () -> Unit) {
+            if (answered) return
+            answered = true
+            back.remove()
+            host.removeView(view)
+            then()
+        }
+        back = onBackPressedDispatcher.addCallback(this) { answer { handler.cancel() } }
+        val page = android.net.Uri.parse(web.url.orEmpty())
+        view.setContent {
+            ProvideSafariTheme(appearanceMode = settings.appearanceMode, isPrivate = false, liquidGlassTint = settings.liquidGlassTint) {
+                com.ios.safari.ui.components.SignInDialog(
+                    message = com.ios.safari.ui.components.signInMessage(site, page.scheme == "https" && page.host == site),
+                    onSignIn = { name, password -> answer { handler.proceed(name, password) } },
+                    onCancel = { answer { handler.cancel() } }
                 )
             }
         }

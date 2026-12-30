@@ -42,12 +42,14 @@ object LastTouch {
 
 /** The search bar menu's springs, for every other pop-up: 0 is what was pressed, 1 the open menu. */
 @Composable
-fun rememberDrop(visible: Boolean): Animatable<Float, *> {
+fun rememberDrop(visible: Boolean, quickClose: Boolean = false): Animatable<Float, *> {
     val progress = remember { Animatable(0f) }
     LaunchedEffect(visible) {
         progress.animateTo(
             if (visible) 1f else 0f,
             if (visible) spring(MenuMorph.OPEN_DAMPING, MenuMorph.OPEN_STIFFNESS, 0.001f)
+            // A dismissed long-press menu gets out of the way quicker than the search bar's menu folds up
+            else if (quickClose) spring(1f, 900f, 0.001f)
             else spring(MenuMorph.CLOSE_DAMPING, MenuMorph.CLOSE_STIFFNESS, 0.001f)
         )
     }

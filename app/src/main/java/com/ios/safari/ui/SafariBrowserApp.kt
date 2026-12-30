@@ -200,10 +200,11 @@ fun SafariBrowserApp(
         }
     }
     val downloadClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-        // With the bar at the bottom the page runs under it, so it takes the page's own colour or the
-        // text turns white over a white page
         val besideSidebar = settings.landscapeSidebarEnabled && settings.landscapeSidebar != "hidden" &&
+            // A bottom bar has the page under it, so it takes the page's own colour; so does the strip
+            // left above a page that is scrolled down
             settings.tabBarPosition != "bottom" &&
+            !controller.isBarCompacted &&
             androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
             android.content.res.Configuration.ORIENTATION_LANDSCAPE
         // The page's own colour, which the status bar and toolbar take on
@@ -688,58 +689,61 @@ fun SafariBrowserApp(
                     controller.bookmarksInitialSegment = segment
                     controller.activeSheet = SafariSheet.BOOKMARKS
                 }
-                com.ios.safari.ui.components.LandscapeSidebar(
-                    state = sidebar,
-                    visible = !covered && !controller.isEditingAddress,
-                    groupName = controller.activeGroupName,
-                    tabs = controller.visibleTabs,
-                    activeId = activeTab.id,
-                    faviconsByTab = controller.webViewManager.faviconsByTab,
-                    faviconsByHost = controller.webViewManager.faviconsByHost,
-                    onSelect = { controller.selectTab(it) },
-                    onClose = { controller.closeTab(it) },
-                    onHide = { setSidebar("hidden") },
-                    onResize = { setSidebar(if (sidebar == "open") "narrow" else "open") },
-                    onGroupName = { controller.activeSheet = SafariSheet.TAB_GROUPS },
-                    onBookmarks = {
-                        controller.bookmarksInitialSegment = 0
-                        controller.activeSheet = SafariSheet.BOOKMARKS
-                    },
-                    onSettings = { controller.activeSheet = SafariSheet.SETTINGS },
-                    library = com.ios.safari.ui.components.SidebarLibrary(
-                        tabCount = state.tabs.count { !it.isPrivate && it.groupId == TabItem.DEFAULT_GROUP_ID },
-                        groups = state.tabGroups,
-                        activeGroupId = state.activeGroupId,
-                        isPrivate = controller.isPrivateMode,
-                        onTabs = { controller.selectTabGroup(TabItem.DEFAULT_GROUP_ID) },
-                        onPrivate = { controller.switchToPrivateMode(true) },
-                        onGroup = { controller.selectTabGroup(it) },
-                        onNewGroup = { controller.activeSheet = SafariSheet.TAB_GROUPS },
-                        onBookmarks = { saved(0) },
-                        onReadingList = { saved(1) },
-                        onHistory = { saved(2) }
-                    ),
-                    page = controller.activeTab
-                        .takeIf { settings.websiteTinting && !it.isStartPage && !controller.isPrivateMode }
-                        ?.let { BrowserUtils.parseHexColor(it.themeColorHex) },
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
-            }
-
-            // 3. Loading Reader pill
-            AnimatedVisibility(
-                visible = controller.isLoadingReader,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.align(Alignment.Center)
-            ) {
-                LiquidGlassSurface(shape = CircleShape, elevation = 12.dp) {
-                    Text(
-                        "Opening Reader…",
-                        style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.label,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                // Its glass sits on the sidebar, not the page: sampling the page turns it white on a white one
+                CompositionLocalProvider(com.ios.safari.ui.components.LocalGlassSource provides null) {
+                    com.ios.safari.ui.components.LandscapeSidebar(
+                        state = sidebar,
+                        visible = !covered && !controller.isEditingAddress,
+                        groupName = controller.activeGroupName,
+                        tabs = controller.visibleTabs,
+                        activeId = activeTab.id,
+                        faviconsByTab = controller.webViewManager.faviconsByTab,
+                        faviconsByHost = controller.webViewManager.faviconsByHost,
+                        onSelect = { controller.selectTab(it) },
+                        onClose = { controller.closeTab(it) },
+                        onHide = { setSidebar("hidden") },
+                        onResize = { setSidebar(if (sidebar == "open") "narrow" else "open") },
+                        onGroupName = { controller.activeSheet = SafariSheet.TAB_GROUPS },
+                        onBookmarks = {
+                            controller.bookmarksInitialSegment = 0
+                            controller.activeSheet = SafariSheet.BOOKMARKS
+                        },
+                        onSettings = { controller.activeSheet = SafariSheet.SETTINGS },
+                        library = com.ios.safari.ui.components.SidebarLibrary(
+                            tabCount = state.tabs.count { !it.isPrivate && it.groupId == TabItem.DEFAULT_GROUP_ID },
+                            groups = state.tabGroups,
+                            activeGroupId = state.activeGroupId,
+                            isPrivate = controller.isPrivateMode,
+                            onTabs = { controller.selectTabGroup(TabItem.DEFAULT_GROUP_ID) },
+                            onPrivate = { controller.switchToPrivateMode(true) },
+                            onGroup = { controller.selectTabGroup(it) },
+                            onNewGroup = { controller.activeSheet = SafariSheet.TAB_GROUPS },
+                            onBookmarks = { saved(0) },
+                            onReadingList = { saved(1) },
+                            onHistory = { saved(2) }
+                        ),
+                        page = controller.activeTab
+                            .takeIf { settings.websiteTinting && !it.isStartPage && !controller.isPrivateMode }
+                            ?.let { BrowserUtils.parseHexColor(it.themeColorHex) },
+                        modifier = Modifier.align(Alignment.CenterStart)
                     )
+                }
+
+                // 3. Loading Reader pill
+                AnimatedVisibility(
+                    visible = controller.isLoadingReader,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.Center)
+                ) {
+                    LiquidGlassSurface(shape = CircleShape, elevation = 12.dp) {
+                        Text(
+                            "Opening Reader…",
+                            style = SafariTypography.subheadline.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.label,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                        )
+                }
                 }
             }
 

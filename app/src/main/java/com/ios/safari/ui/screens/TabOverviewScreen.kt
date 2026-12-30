@@ -219,6 +219,10 @@ fun TabOverviewScreen(
     history: List<HistoryItem> = emptyList(),
     /** Opens the landscape sidebar; null where it is turned off. */
     onSidebar: (() -> Unit)? = null,
+    /** The live browser window, which flies to and from the cards in place of a picture. */
+    window: com.ios.safari.ui.components.TabWindow? = null,
+    /** Puts a tab in the window behind the overview, before it grows out of its card. */
+    onShowTab: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
@@ -257,8 +261,15 @@ fun TabOverviewScreen(
     // The page shrinks into its card when the overview opens and grows back out when a tab is picked
     val cardBounds = remember { mutableStateMapOf<String, Rect>() }
     var screen by remember { mutableStateOf(Rect.Zero) }
-    val zoom = remember { Animatable(0f) } // 0 is the card, 1 is the whole screen
+    val zoom = window?.zoom ?: remember { Animatable(0f) } // 0 is the card, 1 is the whole screen
     var zoomTab by remember { mutableStateOf<String?>(null) }
+    fun fly(id: String?) {
+        zoomTab = id
+        window?.tab = id?.takeIf { it != NEW_TAB }
+    }
+    androidx.compose.runtime.SideEffect {
+        window?.card = { id -> cardBounds[id]?.translate(-screen.left, -screen.top) }
+    }
     val scope = rememberCoroutineScope()
     // The card being held: it lifts over a dimmed overview while its menu is open
     var holding by remember { mutableStateOf<String?>(null) }
@@ -273,17 +284,18 @@ fun TabOverviewScreen(
             liftedId = null
         }
     }
-    val zoomSpring = spring<Float>(dampingRatio = 1f, stiffness = 480f)
+    // Timed from Safari on iPad
+    val zoomSpring = spring<Float>(dampingRatio = 1f, stiffness = 400f)
 
     fun isStart(id: String?) = allTabs.firstOrNull { it.id == id }?.isStartPage == true
-    fun canZoom(id: String) = thumbnails[id] != null || isStart(id)
+    fun canZoom(id: String) = window != null || thumbnails[id] != null || isStart(id)
 
     // A new tab grows out of the + button
     fun newTab() {
         if (plusBounds == null) { onNewTab(); return }
         scope.launch {
             zoom.snapTo(0f)
-            zoomTab = NEW_TAB
+            fly(NEW_TAB)
             zoom.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 380f))
             onNewTab()
         }
@@ -291,25 +303,37 @@ fun TabOverviewScreen(
 
     LaunchedEffect(visible) {
         if (!visible) {
+            window?.settled = false
+            window?.tab = null
             showSearchBar = false
             searchQuery = ""
             delay(350)
-            zoomTab = null
+            fly(null)
             cardBounds.clear()
         } else if (canZoom(activeTabId)) {
             zoom.snapTo(1f)
-            zoomTab = activeTabId
+            fly(activeTabId)
             withTimeoutOrNull(500) { snapshotFlow { cardBounds[activeTabId] }.filterNotNull().first() }
             zoom.animateTo(0f, zoomSpring)
-            zoomTab = null
-        }
+            window?.settled = true
+            fly(null)
+        } else window?.settled = true
     }
 
     fun expand(tabId: String, then: () -> Unit) {
         if (!canZoom(tabId) || cardBounds[tabId] == null) { then(); return }
         scope.launch {
             zoom.snapTo(0f)
-            zoomTab = tabId
+            fly(tabId)
+            if (window != null) {
+                window.settled = false
+                if (tabId != activeTabId) {
+                    onShowTab(tabId)
+                    // Its page takes a frame or two to be on screen
+                    withFrameNanos { }
+                    withFrameNanos { }
+                }
+            }
             zoom.animateTo(1f, zoomSpring)
             then()
         }
@@ -512,7 +536,7 @@ fun TabOverviewScreen(
                                         if (selecting) picked = if (tab.id in picked) picked - tab.id else picked + tab.id
                                         else expand(tab.id) { onSelectTab(tab.id) }
                                     },
-                                    zooming = zoomTab == tab.id || (liftedId == tab.id && !dragged),
+                                    zooming = (window == null && zoomTab == tab.id) || (liftedId == tab.id && !dragged),
                                     menuAsked = menuAsked,
                                     dragged = dragged,
                                     onHeld = { held -> if (held) holding = tab.id else if (holding == tab.id) holding = null },
@@ -968,7 +992,8 @@ fun TabOverviewScreen(
                 }
             }
 
-            val zooming = zoomTab
+            // With the live window flying, only a brand new tab still needs drawing
+            val zooming = zoomTab?.takeIf { window == null || it == NEW_TAB }
             val picture = zooming?.let { thumbnails[it] }
             val card = zooming?.let { if (it == NEW_TAB) nextSlot(cardBounds.values, screen) ?: plusBounds else cardBounds[it] }
             val drawStart = zooming != null && picture == null && (zooming == NEW_TAB || isStart(zooming))

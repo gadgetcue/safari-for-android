@@ -14,6 +14,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.ios.safari.ui.components.backdropBlur
 import com.ios.safari.ui.components.liquidPopup
 import com.ios.safari.ui.components.backdropSource
+import com.ios.safari.ui.components.tabWindow
+import androidx.compose.ui.zIndex
 import com.ios.safari.ui.components.popupGlass
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -335,6 +337,11 @@ fun SafariBrowserApp(
         // The start page is drawn by Compose, which is not the recorded web page, so bars blur it this way
         val chrome = com.ios.safari.ui.components.rememberBackdrop(settings.glassBlurEnabled && (activeTab.isStartPage || activeTab.isReaderMode), true)
 
+        val tabWindow = remember { com.ios.safari.ui.components.TabWindow() }
+        val flying = landscape && controller.showTabOverview && tabWindow.tab != null
+        // On its side the window's own bars stay until the overview has arrived, so they fly with it
+        val covered = controller.showTabOverview && (!landscape || tabWindow.settled)
+
         androidx.compose.runtime.CompositionLocalProvider(
             com.ios.safari.ui.components.LocalBackdrop provides backdrop,
             com.ios.safari.ui.components.LocalGlassSource provides glassSource,
@@ -389,6 +396,13 @@ fun SafariBrowserApp(
                 }
             }
             val swipeSide by remember { androidx.compose.runtime.derivedStateOf { kotlin.math.sign(tabSwipe.value) } }
+            // The page, its bar and the sidebar are one window, which flies to its card and back
+            Box(
+                Modifier.fillMaxSize()
+                    .zIndex(if (flying) 1f else 0f)
+                    .tabWindow(tabWindow, flying)
+                    .then(if (flying) Modifier.background(colors.background) else Modifier)
+            ) {
             if (swipeSide != 0f) {
                 val other = neighbour(swipeSide < 0)
                 com.ios.safari.ui.components.NeighbourTabPage(
@@ -479,7 +493,7 @@ fun SafariBrowserApp(
                                         )
                 }
                 // Hoisted sibling Top 4-icon Liquid Glass pill so it gets REAL live scroll-reactive GPU blur!
-                if (!controller.showTabOverview && !controller.isEditingAddress) {
+                if (!covered && !controller.isEditingAddress) {
                     CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
                     com.ios.safari.ui.screens.TopHomeSegmentPill(
                         selectedIndex = controller.homeSegment,
@@ -666,7 +680,7 @@ fun SafariBrowserApp(
                 }
                 com.ios.safari.ui.components.LandscapeSidebar(
                     state = sidebar,
-                    visible = !controller.showTabOverview && !controller.isEditingAddress,
+                    visible = !covered && !controller.isEditingAddress,
                     groupName = controller.activeGroupName,
                     tabs = controller.visibleTabs,
                     activeId = activeTab.id,
@@ -725,7 +739,7 @@ fun SafariBrowserApp(
             // 4. Floating Safari iOS 27.3 Liquid Glass Address Chrome
             com.ios.safari.ui.theme.PageTint(barColor.takeIf { pageColorShown }) {
             CompositionLocalProvider(com.ios.safari.ui.components.LocalChromeBackdrop provides chrome) {
-            if (!controller.isEditingAddress && !controller.showTabOverview) {
+            if (!controller.isEditingAddress && !covered) {
                 val chromeBar = @Composable {
                     SafariAddressChrome(
                         tab = controller.asShown(activeTab),
@@ -935,7 +949,7 @@ fun SafariBrowserApp(
             }
             }
 
-            if (favoritesBar && !controller.isEditingAddress && !controller.showTabOverview) {
+            if (favoritesBar && !controller.isEditingAddress && !covered) {
                 com.ios.safari.ui.components.FavoritesBar(
                     favorites = favorites,
                     style = settings.favoritesBarStyle,
@@ -1040,6 +1054,10 @@ fun SafariBrowserApp(
                 )
             }
 
+            }
+            }
+            }
+
             // 7. Tab Overview Grid Screen (exact photo-1.png)
             // Covers the page, so there is nothing safe for its glass to sample
             androidx.compose.runtime.CompositionLocalProvider(com.ios.safari.ui.components.LocalGlassSource provides null) {
@@ -1059,6 +1077,8 @@ fun SafariBrowserApp(
                     faviconsByTab = controller.webViewManager.faviconsByTab,
                     faviconsByHost = controller.webViewManager.faviconsByHost,
                     onSelectTab = { controller.selectTab(it) },
+                    window = tabWindow.takeIf { landscape },
+                    onShowTab = { controller.selectTab(it, keepOverview = true) },
                     glassBlur = settings.glassBlurEnabled,
                     autoTopics = settings.autoTopics,
                     onAutoTopics = { on -> controller.updateSettings { it.copy(autoTopics = on) } },
@@ -1086,8 +1106,6 @@ fun SafariBrowserApp(
                     onExitPrivate = { controller.switchToPrivateMode(false) },
                     onSidebar = if (settings.landscapeSidebarEnabled) ({ controller.updateSettings { it.copy(landscapeSidebar = "open") } }) else null
                 )
-            }
-            }
             }
 
             // 7b. Exact photo-2.png Floating Translucent Liquid Glass Page Menu Popover

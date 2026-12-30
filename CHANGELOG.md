@@ -52,6 +52,7 @@
 
 **Sidebars, as on iPad**
 
+- In landscape the whole live window shrinks into its card and grows back out, as on iPad, instead of a picture of the page.
 - The press and focus highlight in both sidebars is a capsule or circle, the same shape as the row under it.
 - The floating sidebar's buttons no longer turn dark over a video or a dark page.
 - A Settings button sits at the bottom of the landscape sidebar.

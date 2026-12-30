@@ -366,7 +366,7 @@ class SafariController(
         return newTab
     }
 
-    fun selectTab(tabId: String) {
+    fun selectTab(tabId: String, keepOverview: Boolean = false) {
         val target = persistedState.tabs.firstOrNull { it.id == tabId } ?: return
         if (!activeTab.isStartPage) {
             webViewManager.captureThumbnail(activeTab.id)
@@ -383,7 +383,7 @@ class SafariController(
             )
         }
         currentSiteThemeColor = BrowserUtils.parseHexColor(target.themeColorHex)
-        showTabOverview = false
+        if (!keepOverview) showTabOverview = false
     }
 
     fun switchAdjacentTab(next: Boolean) {

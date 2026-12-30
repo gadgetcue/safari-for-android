@@ -304,7 +304,9 @@ fun TabOverviewScreen(
     LaunchedEffect(visible) {
         if (!visible) {
             window?.settled = false
-            window?.tab = null
+            // A window that has arrived stays on top until the overview under it has faded away,
+            // or the grid shows again for a moment; one still on its way goes back at once
+            if (zoom.value < 1f) window?.tab = null
             showSearchBar = false
             searchQuery = ""
             delay(350)

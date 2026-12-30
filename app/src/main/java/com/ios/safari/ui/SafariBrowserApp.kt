@@ -347,7 +347,7 @@ fun SafariBrowserApp(
         val chrome = com.ios.safari.ui.components.rememberBackdrop(settings.glassBlurEnabled && (activeTab.isStartPage || activeTab.isReaderMode), true)
 
         val tabWindow = remember { com.ios.safari.ui.components.TabWindow() }
-        val flying = landscape && controller.showTabOverview && tabWindow.tab != null
+        val flying = landscape && tabWindow.tab != null
         // On its side the window's own bars stay until the overview has arrived, so they fly with it
         val covered = controller.showTabOverview && (!landscape || tabWindow.settled)
 

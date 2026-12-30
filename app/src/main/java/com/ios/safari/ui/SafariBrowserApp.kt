@@ -230,7 +230,7 @@ fun SafariBrowserApp(
             .takeIf { activeTab.isStartPage && !controller.isPrivateMode && controller.homeSegment == 0 }
         // A downloaded picture can be dark just where the clock is, whatever it was labelled
         val context = androidx.compose.ui.platform.LocalContext.current
-        val screen = androidx.compose.ui.platform.LocalConfiguration.current
+        val screen = com.ios.safari.ui.theme.screenConfiguration()
         val wallpaper = settings.startPage.wallpaperId
         val clockOnDark by androidx.compose.runtime.produceState(false, wallpaper, screen.orientation) {
             value = withContext(Dispatchers.IO) {
@@ -324,7 +324,7 @@ fun SafariBrowserApp(
         }
 
         // Landscape is laid out as Safari on iPad, whatever the toolbar setting says
-        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+        val configuration = com.ios.safari.ui.theme.screenConfiguration()
         val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val layoutMode = if (landscape) "ipad" else settings.tabBarPosition
         // On its side the Tab Bar setting still counts: Bottom keeps the toolbar at the bottom
@@ -365,7 +365,7 @@ fun SafariBrowserApp(
         val topBar = if (tabStrip) com.ios.safari.ui.components.PAD_BAR + com.ios.safari.ui.components.PAD_TABS
             else com.ios.safari.ui.components.PAD_BAR
         val isVerticalLayout = layoutMode == "vertical"
-        val railPad = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 206.dp else 66.dp
+        val railPad = if (com.ios.safari.ui.theme.screenConfiguration().screenWidthDp >= 600) 206.dp else 66.dp
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val startPad = if (isVerticalLayout) railPad else sidebarWidth
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -606,12 +606,12 @@ com.ios.safari.ui.screens.TopHomeSegmentPill(
                 // A site's own bottom bar is lifted over a Favorites Bar down there too
                 val lift = if (barCompact) 0.dp else barsBottom - smallBar +
                     (if (favoritesBar && favoritesBelow) com.ios.safari.ui.components.FAVORITES_BAR else 0.dp)
-                val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - webPad.value.toInt()
+                val screenWidth = com.ios.safari.ui.theme.screenConfiguration().screenWidthDp - webPad.value.toInt()
                 LaunchedEffect(activeTab.id, lift, screenWidth, appPage) {
                     controller.webViewManager.setBarLift(activeTab.id, lift.value, screenWidth)
                 }
                 val webBottom = if (imeBottom > ownBar) imeBottom else ownBar
-                val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+                val screenHeight = com.ios.safari.ui.theme.screenConfiguration().screenHeightDp.dp
                 androidx.compose.runtime.SideEffect { controller.webViewManager.barsShare = barsBottom / screenHeight }
                 androidx.compose.runtime.key(activeTab.id, controller.webViewManager.rendererRestarts[activeTab.id] ?: 0) {
                     Box(

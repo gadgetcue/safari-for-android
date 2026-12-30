@@ -242,10 +242,10 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = buildList {
         "dark" to "Adaptive Dark Mode", "camera" to "Camera", "microphone" to "Microphone", "location" to "Location"
     ).forEach { (id, title) -> page("websites", id, "Settings for Websites", title) }
     group("reading", "Reading List", "Automatically Save Offline")
-    page("advanced", "advanced/websitedata", "Advanced", "Website Data", "Cookies")
+    add(SettingsEntry("Website Data", "Advanced", "advanced", "advanced/websitedata", "cookies storage"))
     page("advanced", "advanced/fingerprint", "Advanced", "Advanced Tracking and Fingerprinting Protection")
     page("advanced", "advanced", "Advanced", "Block All Cookies", "Use Global Privacy Control", "JavaScript", "Web Inspector")
-    page("appearance", "appearance", "Appearance & Liquid Glass", "Appearance", "Dark Mode", "Light Mode", "Liquid Glass", "Glass Style", "Blur Inside Pop-ups", "Real-Time Glass Blur")
+    page("appearance", "appearance", "Appearance & Liquid Glass", "Appearance", "Display Size", "Dark Mode", "Light Mode", "Liquid Glass", "Glass Style", "Blur Inside Pop-ups", "Real-Time Glass Blur")
     page("icon", "icon", "App Icon", "App Icon")
     page("layout", "layout", "Tabs & Layout", "iPad Tab Bar", "Vertical Tabs", "Sidebar in Landscape", "Hide Tab Bar While Scrolling")
     page("startpage", "startpage", "Start Page", "New Tab Opens With", "Homepage", "Customize Start Page", "Show Favorites Bar", "Favorites Bar Appearance", "Favorites Bar Position", "Show Links on Hover", "Start PiP Automatically")

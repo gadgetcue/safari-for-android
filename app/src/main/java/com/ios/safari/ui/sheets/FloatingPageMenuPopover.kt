@@ -323,7 +323,7 @@ fun FloatingPageMenuPopover(
     }
 
     // A tablet shows the menu as a card beside its button, not as the phone's drop from the bar
-    val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val tablet = com.ios.safari.ui.theme.screenConfiguration().smallestScreenWidthDp >= 600
 
     AnimatedVisibility(
         visible = visible,

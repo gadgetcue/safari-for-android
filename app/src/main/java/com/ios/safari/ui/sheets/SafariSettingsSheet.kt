@@ -56,8 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -81,6 +81,7 @@ import com.ios.safari.ui.components.iosBounceClick
 import com.ios.safari.ui.icons.SafariCompassLogo
 import com.ios.safari.ui.icons.SafariGlyph
 import com.ios.safari.ui.icons.SafariIcon
+import com.ios.safari.ui.theme.DisplaySize
 import com.ios.safari.ui.theme.SafariTheme
 import com.ios.safari.ui.theme.SafariTypography
 
@@ -128,7 +129,7 @@ fun SafariSettingsSheetContent(
     val pageList = rememberLazyListState()
     LaunchedEffect(page) { pageList.scrollToItem(0) }
     // On its side Settings has two panes, as on iPad: the sections, and the one that is chosen
-    val wide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val wide = com.ios.safari.ui.theme.screenConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE
     var section by rememberSaveable { mutableStateOf("general") }
     LaunchedEffect(section) { if (wide) list.scrollToItem(0) }
     LaunchedEffect(jumpTo, query) {
@@ -272,6 +273,8 @@ fun SafariSettingsSheetContent(
                     onSelected = { idx -> onUpdateSettings { it.copy(appearanceMode = modes[idx]) } }
                 )
             }
+            IosDivider()
+            DisplaySizeRow(settings.displaySize) { size -> onUpdateSettings { it.copy(displaySize = size) } }
             IosDivider()
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Row(
@@ -513,7 +516,8 @@ fun SafariSettingsSheetContent(
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 val extra = extras[shown]
-                if (extra != null) item { extra() }
+                // The bar already names the page, so its group needs no heading of the same words
+                if (extra != null) item { CompositionLocalProvider(LocalPageTitle provides settingsPageTitle(shown)) { extra() } }
                 else {
                     if (shown == "downloads") item { downloadOptions() }
                     settingsPage(shown, controller, { page = it }, onOpenPasswords)
@@ -803,6 +807,37 @@ fun SafariSettingsSheetContent(
     }
 }
 
+/** Resizes the whole app, so only once the slider is let go. */
+@Composable
+private fun DisplaySizeRow(current: Int, onChange: (Int) -> Unit) {
+    val colors = SafariTheme.colors
+    var chosen by remember(current) { mutableStateOf(DisplaySize.clean(current)) }
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Display Size", style = SafariTypography.body, color = colors.label)
+            Text(
+                if (chosen == DisplaySize.DEFAULT) "Default" else "$chosen%",
+                style = SafariTypography.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accent
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Smaller", style = SafariTypography.caption, color = colors.secondaryLabel)
+            IosGlassSlider(
+                value = DisplaySize.toSlider(chosen),
+                onValueChange = { chosen = DisplaySize.fromSlider(it) },
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                onValueChangeFinished = { if (chosen != current) onChange(chosen) }
+            )
+            Text("Larger", style = SafariTypography.caption, color = colors.secondaryLabel)
+        }
+    }
+}
+
 private val SIDEBAR = 270.dp
 
 /** The sections of Settings, in the order of the list. */
@@ -882,70 +917,68 @@ private fun TabLayoutOption(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
+        // A phone drawn in outline with its bars, and the choice marked under the name, as on iPhone
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(104.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(colors.pillBackground)
-                .border(
-                    width = if (selected) 2.5.dp else 1.dp,
-                    color = if (selected) colors.accent else colors.glassBorder,
-                    shape = RoundedCornerShape(14.dp)
-                )
-                .padding(6.dp)
+                .width(42.dp)
+                .height(78.dp)
+                .border(2.dp, if (selected) colors.accent else colors.secondaryLabel.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                .padding(5.dp)
         ) {
-            val activeTint = if (selected) colors.accent else colors.tertiaryLabel
+            val activeTint = if (selected) colors.accent else colors.secondaryLabel.copy(alpha = 0.55f)
             when (mode) {
                 "compact" -> {
                     Row(
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(Modifier.size(11.dp).clip(CircleShape).background(activeTint))
-                        Box(Modifier.weight(1f).height(11.dp).clip(CircleShape).background(activeTint))
-                        Box(Modifier.size(11.dp).clip(CircleShape).background(activeTint))
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(activeTint))
+                        Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(activeTint))
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(activeTint))
                     }
                 }
                 // The address on top with the open tabs in a row under it
                 "ipad" -> {
                     Column(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Box(Modifier.fillMaxWidth().height(11.dp).clip(CircleShape).background(activeTint))
-                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.65f)))
-                            Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.35f)))
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(activeTint))
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.65f)))
+                            Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.35f)))
                         }
                     }
                 }
                 "bottom" -> {
                     Column(
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Box(Modifier.fillMaxWidth().height(11.dp).clip(CircleShape).background(activeTint))
-                        Box(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.65f)))
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(activeTint))
+                        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.65f)))
                     }
                 }
                 "top" -> {
-                    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(11.dp).clip(CircleShape).background(activeTint))
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(9.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.65f)))
+                    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(6.dp).clip(CircleShape).background(activeTint))
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(5.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.65f)))
                 }
                 "vertical" -> {
-                    Box(Modifier.align(Alignment.CenterStart).width(12.dp).height(76.dp).clip(RoundedCornerShape(6.dp)).background(activeTint))
-                    Box(Modifier.align(Alignment.BottomEnd).width(34.dp).height(9.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.65f)))
+                    Box(Modifier.align(Alignment.CenterStart).width(9.dp).height(46.dp).clip(RoundedCornerShape(6.dp)).background(activeTint))
+                    Box(Modifier.align(Alignment.BottomEnd).width(22.dp).height(5.dp).clip(CircleShape).background(activeTint.copy(alpha = 0.65f)))
                 }
             }
         }
-        Text(
-            text = label,
-            style = SafariTypography.caption.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
-            color = if (selected) colors.accent else colors.label,
-            maxLines = 1
-        )
+        Text(label, style = SafariTypography.subheadline, color = colors.label, maxLines = 1)
+        Box(
+            Modifier.size(20.dp).clip(CircleShape)
+                .background(if (selected) colors.accent else Color.Transparent)
+                .border(1.5.dp, if (selected) colors.accent else colors.secondaryLabel.copy(alpha = 0.55f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) SafariGlyph(SafariIcon.Check, Color.White, size = 13.dp, strokeWidth = 2.8f)
+        }
     }
 }
 

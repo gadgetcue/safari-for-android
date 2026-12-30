@@ -459,10 +459,13 @@ fun IosToggleSwitch(
 fun IosGlassSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // The finger has let go, for a change too heavy to make while it is still moving
+    onValueChangeFinished: () -> Unit = {}
 ) {
     val colors = SafariTheme.colors
     val latestChange by rememberUpdatedState(onValueChange)
+    val latestFinished by rememberUpdatedState(onValueChangeFinished)
     var pressed by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
@@ -479,7 +482,7 @@ fun IosGlassSlider(
             .height(36.dp)
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
-                setProgress { target -> latestChange(target.coerceIn(0f, 1f)); true }
+                setProgress { target -> latestChange(target.coerceIn(0f, 1f)); latestFinished(); true }
             }
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -504,6 +507,7 @@ fun IosGlassSlider(
                         }
                     }
                     pressed = false
+                    latestFinished()
                 }
             }
     ) {
@@ -907,7 +911,7 @@ fun IosRow(
                 text = title,
                 style = SafariTypography.body,
                 color = titleColor,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {

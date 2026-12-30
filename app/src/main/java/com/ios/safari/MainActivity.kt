@@ -24,6 +24,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -33,17 +34,25 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.fragment.app.FragmentActivity
 import com.ios.safari.data.DownloadItem
 import com.ios.safari.engine.SafariController
+import com.ios.safari.engine.SafariSheet
 import com.ios.safari.ui.SafariBrowserApp
+import com.ios.safari.ui.theme.DisplaySize
 import com.ios.safari.widget.SafariWidgets
 import java.io.File
 
 
 class MainActivity : FragmentActivity() {
 
+    private companion object {
+        const val REOPEN_SETTINGS = "reopenSettings"
+    }
+
     private lateinit var controller: SafariController
     private val toastMessage = mutableStateOf<String?>(null)
 
     private lateinit var input: com.ios.safari.input.BrowserInput
+
+    private var reopenSettings = false
 
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val video = VideoHost(
@@ -112,6 +121,11 @@ class MainActivity : FragmentActivity() {
         permissionLauncher.launch(permissions.toTypedArray())
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        DisplaySize.apply(this, newBase)
+    }
+
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
         input.onKey(event) || super.dispatchKeyEvent(event)
 
@@ -157,6 +171,8 @@ class MainActivity : FragmentActivity() {
 
         input = com.ios.safari.input.BrowserInput(this, controller, video)
 
+        if (savedInstanceState?.getBoolean(REOPEN_SETTINGS) == true) controller.activeSheet = SafariSheet.SETTINGS
+
         // The same intent is handed back when Android rebuilds the app, which opened the link again
         val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!replayed) handleIncomingIntent(intent)
@@ -167,6 +183,16 @@ class MainActivity : FragmentActivity() {
         held = false
 
         setContent {
+            // Display Size only takes hold in a new activity
+            val size = DisplaySize.clean(controller.settings.displaySize)
+            LaunchedEffect(size) {
+                DisplaySize.save(this@MainActivity, size)
+                if (size != DisplaySize.applied) {
+                    reopenSettings = controller.activeSheet == SafariSheet.SETTINGS
+                    controller.carryOver()
+                    recreate()
+                }
+            }
             SafariBrowserApp(
                 controller = controller,
                 toastMessage = toastMessage.value,
@@ -194,6 +220,11 @@ class MainActivity : FragmentActivity() {
                 }
             )
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(REOPEN_SETTINGS, reopenSettings)
     }
 
     override fun onNewIntent(intent: Intent) {

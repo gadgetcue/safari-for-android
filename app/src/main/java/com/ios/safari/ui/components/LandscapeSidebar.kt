@@ -119,7 +119,10 @@ fun LandscapeSidebar(
     // The open web page's colour, which the sidebar's glass picks up a little of
     page: Color? = null,
     // Held upright it only opens and closes
-    resizable: Boolean = true
+    resizable: Boolean = true,
+    // The width the page beside it is making room for. Following that very value keeps the two edges
+    // together; a second animation of the same shape can start frames behind and leave a gap
+    follow: Dp? = null
 ) {
     // Narrow, a touch on the open tab floats the titles over the page without moving it
     var peek by remember { mutableStateOf(false) }
@@ -145,7 +148,9 @@ fun LandscapeSidebar(
     // It slides out rather than vanishing, keeping the shape it had
     var shape by remember { mutableStateOf("open") }
     if (state != "hidden") shape = state
-    val width by animateDpAsState(target, sidebarSpring(), label = "sidebar")
+    val own by animateDpAsState(target, sidebarSpring(), label = "sidebar")
+    // Narrow, its titles float out without the page moving, so it goes by itself
+    val width = if (follow != null && state != "narrow") follow else own
     if (!visible || width < 1.dp) return  // also keeps an overshooting spring from going below nothing
 
     val colors = SafariTheme.colors

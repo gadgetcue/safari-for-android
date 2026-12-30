@@ -487,6 +487,7 @@ SafariHomeHub(
                                             trackersBlocked = controller.trackersBlockedLast7Days.size,
                                             downloads = state.downloads,
                                             onOpenDownloads = { controller.activeSheet = SafariSheet.DOWNLOADS },
+                                            onHideDownloads = { controller.updateStartPage { it.copy(showDownloads = false) } },
                                             faviconsByHost = controller.webViewManager.faviconsByHost,
                                             // No segment pill on the iPad's Start Page, so Favorites starts right under the bars
                                             topContentPadding = if (layoutMode == "ipad" && controller.homeSegment == 0) topChromePad - 44.dp else topChromePad,

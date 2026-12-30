@@ -1,5 +1,7 @@
 package com.ios.safari.ui.icons
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import com.ios.safari.R
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
@@ -55,11 +57,16 @@ fun SafariGlyph(
     size: Dp = 22.dp,
     strokeWidth: Float = 1.85f
 ) {
-    Canvas(modifier = modifier.size(size)) {
+    // A see-through tint is applied to the finished glyph. Stroke by stroke it would show darker
+    // or lighter patches wherever two strokes of a symbol cross.
+    val through = if (tint.alpha < 1f) {
+        Modifier.graphicsLayer { alpha = tint.alpha; compositingStrategy = CompositingStrategy.Offscreen }
+    } else Modifier
+    Canvas(modifier = modifier.size(size).then(through)) {
         val s = this.size.minDimension
         val sw = (strokeWidth / 24f) * s
         val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawGlyph(icon, tint, s, sw, stroke)
+        drawGlyph(icon, tint.copy(alpha = 1f), s, sw, stroke)
     }
 }
 

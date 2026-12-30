@@ -60,10 +60,12 @@ data class IosIndication(
     // Only the light, with no shading: for what already lifts when pressed
     private val lightOnly: Boolean = false,
     // For controls over video, which are dark whatever the theme is
-    private val onDark: Boolean = false
+    private val onDark: Boolean = false,
+    // For rows that are capsules from end to end, as in a sidebar
+    private val pill: Boolean = false
 ) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
-        IosIndicationNode(interactionSource, capsule, menu, lightOnly, onDark)
+        IosIndicationNode(interactionSource, capsule, menu, lightOnly, onDark, pill)
 
     companion object {
         /** For wide pills, such as the address bar, that would otherwise read as rows. */
@@ -71,6 +73,7 @@ data class IosIndication(
         val MenuRow = IosIndication(menu = true)
         val Glow = IosIndication(lightOnly = true)
         val OnVideo = IosIndication(onDark = true)
+        val SidebarRow = IosIndication(pill = true)
     }
 }
 
@@ -79,7 +82,8 @@ private class IosIndicationNode(
     private val capsule: Boolean,
     private val menu: Boolean,
     private val lightOnly: Boolean,
-    private val onDark: Boolean
+    private val onDark: Boolean,
+    private val pill: Boolean
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode, PointerInputModifierNode {
 
     private val press = Animatable(0f)
@@ -139,6 +143,7 @@ private class IosIndicationNode(
         val colors = currentValueOf(LocalSafariColors)
         val dark = onDark || colors.isDark
         val shape = if (menu) menuHighlight(size.width / density, size.height / density)
+            else if (pill) HighlightShape(Rect(0f, 0f, size.width / density, size.height / density), minOf(size.width, size.height) / density / 2f)
             else highlightShape(size.width / density, size.height / density, capsule)
         val topLeft = Offset(shape.bounds.left, shape.bounds.top) * density
         val area = Size(shape.bounds.width, shape.bounds.height) * density
@@ -149,7 +154,7 @@ private class IosIndicationNode(
         }
         if (pressed > 0f) {
             val amount = pressed.coerceAtMost(1f)
-            val control = !menu && !lightOnly && (capsule || (size.height / density <= 64f && size.width / density <= 200f))
+            val control = !menu && !lightOnly && !pill && (capsule || (size.height / density <= 64f && size.width / density <= 200f))
             val centre = if (touch != Offset.Unspecified) touch else Offset(size.width / 2f, size.height / 2f)
             if (control) {
                 // Glass lights up from the finger. Measured on iOS: a round button turns white all over,

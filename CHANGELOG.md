@@ -50,6 +50,7 @@
 
 **Sidebars, as on iPad**
 
+- The press and focus highlight in both sidebars is a capsule or circle, the same shape as the row under it.
 - The floating sidebar's buttons no longer turn dark over a video or a dark page.
 - A Settings button sits at the bottom of the landscape sidebar.
 - The open tab's capsule stays one even shade in the floating sidebar, so its title can be read.

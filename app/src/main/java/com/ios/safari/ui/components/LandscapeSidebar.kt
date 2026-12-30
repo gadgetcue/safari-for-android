@@ -183,6 +183,8 @@ fun LandscapeSidebar(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SidebarButton(SafariIcon.VerticalTabs, "Hide Sidebar", flat = floating, onLongClick = onBookmarks, onClick = onHide)
                 }
+                // The rows are capsules, so what lights up under a finger or a focus is one too
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides IosIndication.SidebarRow) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)) {
                     val scroll = rememberScrollState()
                     val at = SidebarTabs.highlighted(entries, activeId)
@@ -214,7 +216,7 @@ fun LandscapeSidebar(
                                 if (floating) Box(pill.clip(CircleShape).background(colors.label.copy(alpha = 0.16f)))
                                 else LiquidGlassSurface(shape = CircleShape, elevation = 6.dp, modifier = pill) {}
                             }
-                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(GAP)) {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(GAP), horizontalAlignment = Alignment.CenterHorizontally) {
                                 entries.forEach { entry ->
                                     when (entry) {
                                         is SidebarTabs.Site -> SiteRow(entry, narrow) { chosen[entry.site] = !entry.expanded }
@@ -239,6 +241,7 @@ fun LandscapeSidebar(
                         }
                         if (!narrow && library != null) LibrarySections(library)
                     }
+                }
                 }
                 // Settings sits at the very bottom: under the resize button on the rail, across from it when wide
                 val resize = @Composable {
@@ -308,7 +311,7 @@ private fun GroupBackings(entries: List<SidebarTabs.Entry>, narrow: Boolean) {
 private fun SiteRow(entry: SidebarTabs.Site, narrow: Boolean, onToggle: () -> Unit) {
     val colors = SafariTheme.colors
     Row(
-        Modifier.fillMaxWidth().height(ROW).clip(CircleShape)
+        (if (narrow) Modifier.size(ROW) else Modifier.fillMaxWidth().height(ROW)).clip(CircleShape)
             .semantics { contentDescription = "${entry.site}, ${entry.tabs.size} tabs" }
             .iosBounceClick { onToggle() }
             .padding(horizontal = if (narrow) 0.dp else 12.dp),
@@ -334,7 +337,8 @@ private fun PageRow(
     val colors = SafariTheme.colors
     val title = if (tab.isStartPage) "Start Page" else tab.title.ifBlank { tab.url }
     Row(
-        Modifier.fillMaxWidth().height(ROW).clip(CircleShape)
+        // On the rail a row is a circle, the same as the glass under the open tab
+        (if (narrow) Modifier.size(ROW) else Modifier.fillMaxWidth().height(ROW)).clip(CircleShape)
             .semantics {
                 role = Role.Tab
                 selected = active

@@ -866,6 +866,7 @@ private fun SettingsSidebar(selected: String, onSelect: (String) -> Unit) {
     val colors = SafariTheme.colors
     val list = rememberLazyListState()
     SheetFrame(title = "Settings", button = {}, scrolled = list.canScrollBackward) { behind, top ->
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides com.ios.safari.ui.components.IosIndication.SidebarRow) {
         LazyColumn(
             state = list,
             modifier = behind,
@@ -895,6 +896,7 @@ private fun SettingsSidebar(selected: String, onSelect: (String) -> Unit) {
                     Text(entry.title, style = SafariTypography.body, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
         }
     }
 }

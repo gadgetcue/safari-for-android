@@ -291,7 +291,7 @@ private fun CompactTabRow(model: CompactTabs, activeId: String, address: @Compos
                             if (item.isStartPage) "Start Page" else item.title.ifBlank { item.url },
                             modifier = Modifier.weight(1f, fill = false),
                             style = SafariTypography.caption.copy(fontWeight = FontWeight.Medium, fontSize = 13.sp),
-                            color = colors.secondaryLabel,
+                            color = colors.label,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -384,7 +384,8 @@ fun PadTabStrip(
                                         if (tab.isStartPage) "Start Page" else tab.title.ifBlank { tab.url },
                                         modifier = Modifier.weight(1f, fill = false),
                                         style = SafariTypography.caption.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, fontSize = 13.sp),
-                                        color = if (active) colors.label else colors.secondaryLabel,
+                                        // As on iPad every title is in full ink; the open tab is marked by its pill and weight
+                                        color = colors.label,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

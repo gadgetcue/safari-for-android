@@ -159,6 +159,7 @@ fun SafariAddressChrome(
     onSelectGroup: (String) -> Unit = {},
     sidebarShown: Boolean = false,
     onSidebar: (() -> Unit)? = null,
+    compactTabs: CompactTabs? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = SafariTheme.colors
@@ -318,6 +319,8 @@ fun SafariAddressChrome(
                                     .padding(horizontal = if (isCompacted) 10.dp else 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                // iPad's Compact Tab Bar keeps the open tab's close button inside the field
+                                LocalAddressLeading.current?.invoke()
                                 if (!isCompacted) {
                                     if (tab.isStartPage) {
                                         Box(
@@ -486,6 +489,7 @@ fun SafariAddressChrome(
             onBookmarks = onBookmarks, onBookmarksLongPress = onBookmarksLongPress,
             onShare = onShare, onNewTab = onNewTab, onTabs = onTabs, tabsMenu = tabsMenu,
             sidebarShown = sidebarShown, onSidebar = onSidebar,
+            compact = compactTabs,
             modifier = modifier
         )
         return

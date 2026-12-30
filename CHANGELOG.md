@@ -3,6 +3,7 @@
 ## 0.21.0
 
 **Downloads and browsing**
+- In landscape, the Compact tab bar is one row, as on iPad: tabs side by side, and the open one is the address bar
 - New download manager: total speed, filters for videos, images, documents and others, and files grouped by day
 - A Downloads section in Settings
 - A Downloads tile on the Start Page, with its own switch and place in Customize Start Page

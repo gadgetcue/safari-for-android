@@ -296,7 +296,9 @@ fun SafariBrowserApp(
         // The Start Page slides with the sidebar. A web page lays out again at every width, which
         // stutters, so it takes its new width at once.
         val sidebarWidth = if (controller.activeTab.isStartPage) beside.coerceAtLeast(0.dp) else sidebarTarget
-        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1 && !sidebarShown
+        // With Compact chosen the tabs sit in the toolbar itself, as iPad's Compact Tab Bar
+        val compactBar = layoutMode == "ipad" && settings.tabBarPosition == "compact" && !sidebarShown && controller.visibleTabs.size > 1
+        val tabStrip = layoutMode == "ipad" && controller.visibleTabs.size > 1 && !sidebarShown && !compactBar
         fun setSidebar(value: String) = controller.updateSettings { it.copy(landscapeSidebar = value) }
         // A phone on its side gives the clock's strip to the page, as iPhone does
         com.ios.safari.ui.components.HideStatusBar(landscape && configuration.smallestScreenWidthDp < 600)
@@ -823,6 +825,13 @@ fun SafariBrowserApp(
                         activeGroupId = state.activeGroupId,
                         onSelectGroup = { controller.selectTabGroup(it) },
                         sidebarShown = sidebarShown,
+                        compactTabs = if (compactBar) com.ios.safari.ui.components.CompactTabs(
+                            controller.visibleTabs,
+                            controller.webViewManager.faviconsByTab,
+                            controller.webViewManager.faviconsByHost,
+                            onSelect = { controller.selectTab(it) },
+                            onClose = { controller.closeTab(it) }
+                        ) else null,
                         onSidebar = if (settings.landscapeSidebarEnabled) ({ setSidebar("open") }) else null,
                         onTabDrag = { dragTabs(it) },
                         onTabDragEnd = { releaseTabs(it) },

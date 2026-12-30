@@ -32,3 +32,9 @@
 
 # Glasmio's icon pack (Apple's SF Symbols) is left out; only screens the app never shows ask for it
 -dontwarn io.github.neoruaa.glasmio.icons.**
+
+# The media downloader maps yt-dlp's answers by reflection
+-keep class com.yausername.** { *; }
+-keep class org.apache.commons.compress.archivers.zip.** { *; }
+-dontwarn com.fasterxml.jackson.**
+-dontwarn org.apache.commons.compress.**

@@ -68,6 +68,13 @@ android {
             excludes += listOf("**/x86/libwg-go.so", "**/x86_64/libwg-go.so")
             excludes += "**/libwg-quick.so"
             excludes += "**/libglasmio_liquid_menu_sdf.so"
+            // The media downloader (Python, FFmpeg, QuickJS) is over 45 MB a processor, so only 64-bit ARM has it
+            for (abi in listOf("armeabi-v7a", "x86", "x86_64")) {
+                for (library in listOf("libpython", "libffmpeg", "libffprobe", "libqjs")) {
+                    excludes += "**/$abi/$library.so"
+                    excludes += "**/$abi/$library.zip.so"
+                }
+            }
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -111,6 +118,10 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     // The official WireGuard tunnel (Apache 2.0), for the VPN switch
     implementation("com.wireguard.android:tunnel:1.0.20260102")
+
+    // yt-dlp and FFmpeg for downloading from websites (GPL-3.0)
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")

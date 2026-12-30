@@ -105,6 +105,8 @@ gradle assembleDebug
 
 [YouTube](https://www.youtube.com/@gadgetcue) · [Instagram](https://www.instagram.com/gadgetcue/)
 
+Builds with the media downloader are distributed under the GPL-3.0 (see LICENSE).
+
 Open-source components keep their own licences, listed in [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Feedback

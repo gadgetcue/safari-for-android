@@ -57,7 +57,7 @@ class SpeedMeter(private val windowMs: Long = 4_000L) {
 object DownloadHub {
 
     private class Task(val record: DownloadRecord) {
-        var run: RangeDownload? = null
+        var run: Transfer? = null
         val meter = SpeedMeter()
         var speed = 0L
         val mobileMeter = SpeedMeter()
@@ -226,6 +226,7 @@ object DownloadHub {
         synchronized(this) {
             val task = tasks.remove(id) ?: return
             task.run?.stop()
+            MediaDownload.folder(context, id).deleteRecursively()
             recordFile(context, id).delete()
             if (task.run == null) partFile(context, id).delete()
         }
@@ -240,6 +241,7 @@ object DownloadHub {
         synchronized(this) {
             if (tasks[id]?.run != null) return
             tasks.remove(id) ?: return
+            MediaDownload.folder(context, id).deleteRecursively()
             recordFile(context, id).delete()
             partFile(context, id).delete()
         }
@@ -250,7 +252,14 @@ object DownloadHub {
         val record = task.record
         val part = partFile(context, record.id)
         val both = DownloadNetwork.combining()
-        val run = RangeDownload(
+        val run: Transfer = if (record.media.isNotEmpty()) MediaDownload(context, record, part) { fileName ->
+            synchronized(this) {
+                record.fileName = fileName
+                record.mimeType = DownloadNames.mimeFor(fileName, record.mimeType)
+                save(record)
+            }
+            changed()
+        } else RangeDownload(
             url = record.url,
             part = part,
             state = record.state,
@@ -295,7 +304,7 @@ object DownloadHub {
         }
     }
 
-    private fun finish(task: Task, run: RangeDownload, part: File, result: RangeDownload.Result) {
+    private fun finish(task: Task, run: Transfer, part: File, result: RangeDownload.Result) {
         val context = app ?: return
         val record = task.record
         // Copying a large file takes a while, so it happens outside the lock

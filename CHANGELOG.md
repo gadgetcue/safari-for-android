@@ -3,6 +3,8 @@
 ## 0.21.0
 
 **Downloads and browsing**
+- In landscape, the Compact tab bar is one row, as on iPad: tabs side by side, and the open one is the address bar
+- The Tab Bar setting now works in landscape too: Bottom keeps the toolbar at the bottom, Vertical opens the sidebar of tabs, and Hide Tab Bar While Scrolling shrinks the bar as it does upright
 - New download manager: total speed, filters for videos, images, documents and others, and files grouped by day
 - A Downloads section in Settings
 - A Downloads tile on the Start Page, with its own switch and place in Customize Start Page

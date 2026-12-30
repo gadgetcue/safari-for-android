@@ -11,7 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
-import com.ios.safari.engine.OnlineWallpapers
+import com.ios.safari.engine.WebWallpapers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
@@ -90,26 +90,24 @@ fun PhotoWallpaperBackground(id: String, modifier: Modifier = Modifier) {
 }
 
 /** The last gallery picture drawn, so going back to the Start Page does not decode it again. */
-private var lastOnline: Pair<String, ImageBitmap>? = null
+private var lastWeb: Pair<String, ImageBitmap>? = null
 
-/** A wallpaper from the online gallery. One that is missing, as after a restore, is fetched again. */
+/** The picture chosen in the online gallery, with a light scrim so the titles stand out. */
 @Composable
-fun OnlineWallpaperBackground(id: String, modifier: Modifier = Modifier) {
+fun WebWallpaperBackground(id: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val name = OnlineWallpapers.name(id) ?: return
-    val image by produceState(lastOnline?.takeIf { it.first == name }?.second, name) {
-        value = lastOnline?.takeIf { it.first == name }?.second ?: withContext(Dispatchers.IO) {
-            if (!OnlineWallpapers.download(context, name)) return@withContext null
-            // Half size is plenty for a small screen, and a quarter of the memory
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = if (context.resources.displayMetrics.widthPixels <= 720) 2 else 1
-            }
-            BitmapFactory.decodeFile(OnlineWallpapers.file(context, name).path, options)?.asImageBitmap()
-                ?.also { lastOnline = name to it }
+    val image by produceState(lastWeb?.takeIf { it.first == id }?.second, id) {
+        value = lastWeb?.takeIf { it.first == id }?.second ?: withContext(Dispatchers.IO) {
+            WebWallpapers.file(context, id)?.let { BitmapFactory.decodeFile(it.path) }?.asImageBitmap()
+                ?.also { lastWeb = id to it }
         }
     }
-    Box(modifier.fillMaxSize().background(Color(if (OnlineWallpapers.isDark(id)) 0xFF1C1C1E else 0xFFD1D1D6))) {
-        image?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    val dark = WebWallpapers.isDark(id)
+    Box(modifier.fillMaxSize().background(Color(if (dark) 0xFF1C1C1E else 0xFFF2F2F7))) {
+        image?.let {
+            Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Color(if (dark) 0x40000000 else 0x33FFFFFF)))
+        }
     }
 }
 
@@ -130,12 +128,24 @@ object ColorWallpaper {
             val c = (channel and 0xFF) / 255.0
             return if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
         }
-        return 0.2126 * linear(rgb shr 16) + 0.7152 * linear(rgb shr 8) + 0.0722 * linear(rgb) < 0.28
+        return 0.2126 * linear(rgb shr 16) + 0.7152 * linear(rgb shr 8) + 0.0722 * linear(rgb) < 0.2
     }
 }
 
 /** Wallpapers that need white titles. */
-fun isDarkWallpaper(id: String) = ColorWallpaper.rgb(id)?.let { ColorWallpaper.isDark(it) } == true || PhotoWallpaper.isPhoto(id) || OnlineWallpapers.isDark(id) || id in setOf("obsidian", "peaks", "starlight", "tide", "ember")
+fun isDarkWallpaper(id: String) = ColorWallpaper.rgb(id)?.let { ColorWallpaper.isDark(it) } == true || PhotoWallpaper.isPhoto(id) || WebWallpapers.isDark(id) || id in setOf("obsidian", "peaks", "starlight", "tide", "ember")
+
+/**
+ * Whether the Start Page should dress itself dark or light to suit this background, or null to
+ * follow the appearance setting. A colour or picture decides for itself, so titles stay readable.
+ */
+fun wallpaperTone(id: String, appDark: Boolean): Boolean? = when {
+    ColorWallpaper.isColor(id) -> isDarkWallpaper(id)
+    // A light picture is dimmed in dark mode
+    WebWallpapers.isWeb(id) -> appDark || WebWallpapers.isDark(id)
+    isDarkWallpaper(id) -> true
+    else -> null
+}
 
 private fun DrawScope.ridge(base: Float, height: Float, waves: Float, phase: Float, color: Color) {
     val w = size.width

@@ -1078,8 +1078,27 @@ private fun MiniStartPage(
     recents: List<HistoryItem>,
     favicons: Map<String, Bitmap>
 ) {
+    val tone = com.ios.safari.ui.components.wallpaperTone(wallpaperId, SafariTheme.colors.isDark).takeUnless { isPrivate }
+    if (tone == null) {
+        MiniStartPageContent(wallpaperId, isPrivate, title, favorites, recents, favicons)
+    } else {
+        com.ios.safari.ui.theme.ProvideSafariTheme(appearanceMode = if (tone) "dark" else "light", isPrivate = false) {
+            MiniStartPageContent(wallpaperId, isPrivate, title, favorites, recents, favicons)
+        }
+    }
+}
+
+@Composable
+private fun MiniStartPageContent(
+    wallpaperId: String,
+    isPrivate: Boolean,
+    title: String,
+    favorites: List<BookmarkItem>,
+    recents: List<HistoryItem>,
+    favicons: Map<String, Bitmap>
+) {
     val colors = SafariTheme.colors
-    val ink = if (isPrivate || wallpaperId == "obsidian") Color.White else colors.label
+    val ink = if (isPrivate) Color.White else colors.label
     // Same sizes and places as the real Start Page, so a growing tab turns into it without a jump
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val screenDp = configuration.screenWidthDp.dp

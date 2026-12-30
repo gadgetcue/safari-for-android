@@ -222,7 +222,14 @@ fun SafariBrowserApp(
             androidx.compose.animation.core.tween(350),
             label = "pageColor"
         )
-        val darkStatusIcons = if (pageColorShown) pageColor!!.luminance() >= 0.45f else !colors.isDark
+        // A colour or picture on the Start Page decides whether it is dressed dark or light
+        val startTone = com.ios.safari.ui.components.wallpaperTone(settings.startPage.wallpaperId, colors.isDark)
+            .takeIf { activeTab.isStartPage && !controller.isPrivateMode && controller.homeSegment == 0 }
+        val darkStatusIcons = when {
+            pageColorShown -> pageColor!!.luminance() >= 0.45f
+            startTone != null && !controller.showTabOverview && !controller.isEditingAddress -> !startTone
+            else -> !colors.isDark
+        }
         LaunchedEffect(colors.isDark) { controller.webViewManager.applyColorScheme() }
         LaunchedEffect(darkStatusIcons) {
             onStatusBarDarkIcons(darkStatusIcons)
@@ -448,6 +455,9 @@ fun SafariBrowserApp(
                             alpha = 1f - 0.6f * tabRise.value
                         }
                 ) {
+                    StartPageTheme(
+                        startTone, settings.appearanceMode, controller.isPrivateMode, settings.liquidGlassTint
+                    ) {
                     SafariHomeHub(
                                             sidebarToGo = if (isVerticalLayout) 0.dp else sidebarWidth - sidebarTarget,
                                             selectedSegment = controller.homeSegment,
@@ -504,6 +514,7 @@ fun SafariBrowserApp(
                                             onOpenSettings = { controller.activeSheet = SafariSheet.SETTINGS },
                                             onOpenTabGroups = { controller.activeSheet = SafariSheet.TAB_GROUPS }
                                         )
+                    }
                 }
                 // Hoisted sibling Top 4-icon Liquid Glass pill so it gets REAL live scroll-reactive GPU blur!
                 if (!covered && !controller.isEditingAddress) {
@@ -1799,3 +1810,18 @@ private fun SafariContextMenuOverlay(
 /** The colour an iPad's bar is made of before the page shows through it. */
 private fun padGlass(dark: Boolean) =
     if (dark) androidx.compose.ui.graphics.Color(0xFF202022) else androidx.compose.ui.graphics.Color(0xFFF7F7F9)
+
+/** The appearance for what sits on the Start Page's background. */
+@Composable
+private fun StartPageTheme(tone: Boolean?, appearance: String, isPrivate: Boolean, glassTint: Float, content: @Composable () -> Unit) {
+    ProvideSafariTheme(
+        appearanceMode = when (tone) {
+            true -> "dark"
+            false -> "light"
+            null -> appearance
+        },
+        isPrivate = isPrivate,
+        liquidGlassTint = glassTint,
+        content = content
+    )
+}

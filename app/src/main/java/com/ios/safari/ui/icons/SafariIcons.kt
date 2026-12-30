@@ -524,16 +524,15 @@ private fun DrawScope.drawGlyph(
             }
         }
         SafariIcon.Gear -> {
-            drawCircle(c, radius = x(0.16f), center = p(0.50f, 0.50f), style = stroke)
-            drawCircle(c, radius = x(0.32f), center = p(0.50f, 0.50f), style = Stroke(sw * 1.15f))
-            for (i in 0 until 8) {
-                val angle = i * PI / 4.0
-                val x1 = 0.50f + (cos(angle) * 0.33f).toFloat()
-                val y1 = 0.50f + (sin(angle) * 0.33f).toFloat()
-                val x2 = 0.50f + (cos(angle) * 0.44f).toFloat()
-                val y2 = 0.50f + (sin(angle) * 0.44f).toFloat()
-                drawLine(c, p(x1, y1), p(x2, y2), strokeWidth = sw * 1.35f, cap = StrokeCap.Round)
+            // As iOS's gearshape: one outline with eight soft teeth, round a small hub
+            val points = (0 until 8).flatMap { tooth ->
+                listOf(-15.5 to 0.33f, -9.0 to 0.43f, 9.0 to 0.43f, 15.5 to 0.33f).map { (turn, reach) ->
+                    val angle = (tooth * 45.0 - 90.0 + turn) * PI / 180.0
+                    p(0.5f + (cos(angle) * reach).toFloat(), 0.5f + (sin(angle) * reach).toFloat())
+                }
             }
+            drawPath(roundedPath(points, radius = x(0.045f), closed = true), c, style = stroke)
+            drawCircle(c, radius = x(0.13f), center = p(0.50f, 0.50f), style = stroke)
         }
         SafariIcon.Eraser, SafariIcon.Sparkles -> {
             val star = Path().apply {

@@ -8,7 +8,6 @@
 - Tab overview: a scroll that drifts sideways is no longer taken as a swipe on a card.
 
 - Opening the tab overview, the page stays solid all the way into its card instead of fading into a picture.
-- Menus: slide a finger over one to light rows and choose; the glass stretches after it and springs back. The address bar stays lifted and the page dims behind its menu.
 
 - Tab overview: cards no longer wobble when the list scrolls, bounces or changes group.
 - Tab overview: a slow scroll is no longer taken as a long press on a card.

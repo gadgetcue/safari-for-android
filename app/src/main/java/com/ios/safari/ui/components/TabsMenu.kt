@@ -84,7 +84,7 @@ fun AddressMenu(
     var naming by remember { mutableStateOf(false) }
     fun act(action: () -> Unit) = { onDismiss(); action() }
 
-    IosDropdownMenu(expanded = expanded, onDismissRequest = onDismiss, dims = true) {
+    IosDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         Column(Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 420f))) {
             val custom = model?.groups?.filter { it.id != TabItem.DEFAULT_GROUP_ID }.orEmpty()
             val onDefault = model != null && !model.isPrivate && model.activeGroupId == TabItem.DEFAULT_GROUP_ID
@@ -178,7 +178,7 @@ fun TabsMenu(expanded: Boolean, onDismiss: () -> Unit, model: TabsMenuModel) {
     val onDefault = !model.isPrivate && model.activeGroupId == TabItem.DEFAULT_GROUP_ID
     val tabsLabel = "${model.defaultTabCount} ${if (model.defaultTabCount == 1) "Tab" else "Tabs"}"
 
-    IosDropdownMenu(expanded = expanded, onDismissRequest = onDismiss, dims = true) {
+    IosDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         Column(Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 420f))) {
             if (moving) {
                 MenuRow("Move to Tab Group", SafariIcon.ExternalLink, trailing = SafariIcon.ChevronDown) { moving = false }

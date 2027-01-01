@@ -238,6 +238,16 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Apps look for this before they open a sign-in page -->
+        <service
+            android:name=".engine.SignInTabsService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="android.support.customtabs.action.CustomTabsService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".widget.SearchWidget"
             android:exported="false"

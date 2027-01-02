@@ -78,7 +78,8 @@ fun ReaderModeView(
     onCycleRate: () -> Unit,
     onOpenOptions: () -> Unit,
     onCloseReader: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    highlights: List<String> = emptyList()
 ) {
     val bgColor = when (themeId) {
         "sepia" -> Color(0xFFF6EFE2)
@@ -167,6 +168,20 @@ fun ReaderModeView(
                             .height(1.dp)
                             .background(textColor.copy(alpha = 0.14f))
                     )
+                }
+            }
+
+            // Highlights: the page's main points, picked on the phone
+            if (highlights.isNotEmpty()) item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(textColor.copy(alpha = 0.06f)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Highlights", fontWeight = FontWeight.SemiBold, fontSize = (fontSizeSp - 2).sp, color = textColor)
+                    highlights.forEach {
+                        Text(it, fontFamily = fontFamily, fontSize = (fontSizeSp - 3).sp, lineHeight = (fontSizeSp + 4).sp, color = subColor)
+                    }
                 }
             }
 

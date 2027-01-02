@@ -108,6 +108,12 @@ interface SafariWebViewCallbacks {
     fun onDistractionSelectorPicked(selector: String)
     /** A message from the sign-in watcher. [origin] comes from WebView itself, not from the page. */
     fun onPasswordMessage(tabId: String, origin: Uri, message: String, isPrivate: Boolean) {}
+    /** WebView's store for the Safari profile in use, or null for Personal's. */
+    fun webProfile(): String? = null
+    /** "ask", "allow" or "deny" for "camera", "microphone" or "location" on [host]; records that it asked. */
+    fun sitePermission(kind: String, host: String, isPrivate: Boolean): String = "ask"
+    /** The pointer is over a link, or has left it. */
+    fun onLinkHover(tabId: String, url: String?) {}
 }
 
 class SafariWebViewManager(
@@ -362,10 +368,148 @@ class SafariWebViewManager(
     }
 
     private fun cookieManagerFor(isPrivate: Boolean): CookieManager {
-        val profile = if (isPrivate && hasPrivateProfile) {
-            ProfileStore.getInstance().getProfile(PRIVATE_PROFILE)
-        } else null
+        val profile = when {
+            !hasPrivateProfile -> null
+            isPrivate -> ProfileStore.getInstance().getProfile(PRIVATE_PROFILE)
+            else -> callbacks.webProfile()?.let { ProfileStore.getInstance().getOrCreateProfile(it) }
+        }
         return profile?.cookieManager ?: CookieManager.getInstance()
+    }
+
+    /** Whether this phone's WebView can keep profiles' cookies and website data apart. */
+    val supportsProfiles: Boolean get() = hasPrivateProfile
+
+    /** Closes the pages of the profile being left; each loads again when its tab is next shown. */
+    fun leaveProfile() {
+        saveAllHistory()
+        webViews.keys.toList().filterNot { it in privateTabIds }.forEach { destroyTabWebView(it) }
+        preloader?.destroy()
+        preloader = null
+        preloaded = ""
+    }
+
+    fun deleteWebProfile(name: String) {
+        if (!hasPrivateProfile) return
+        try {
+            ProfileStore.getInstance().deleteProfile(name)
+        } catch (_: IllegalStateException) {
+            // Still loaded in this run, so it is emptied instead
+            ProfileStore.getInstance().getProfile(name)?.let(::wipe)
+        }
+    }
+
+    private fun wipe(profile: androidx.webkit.Profile) {
+        profile.cookieManager.removeAllCookies(null)
+        profile.webStorage.deleteAllData()
+        profile.geolocationPermissions.clearAll()
+    }
+
+    // --- Offline Reading List ---
+
+    val offline = OfflineReading(context) { request, page -> blocked(request, page) }
+    /** The saved copies that have been shown, and the address each was saved from. */
+    private val savedCopies = ConcurrentHashMap<String, String>()
+
+    private fun isOnline(): Boolean {
+        val network = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return true
+        val capabilities = network.getNetworkCapabilities(network.activeNetwork) ?: return false
+        return capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    /** The address a page stands for: a saved copy answers to the page it was taken from. */
+    private fun shownAddress(url: String): String = savedCopies[url] ?: url
+
+    private fun showSavedCopy(tabId: String, webView: WebView, url: String): Boolean {
+        if (tabId in privateTabIds || isOnline() || !offline.has(url)) return false
+        val copy = Uri.fromFile(offline.file(url)).toString()
+        savedCopies[copy] = url
+        // Web pages can never move to a file: address themselves, so this opens nothing to them
+        webView.settings.allowFileAccess = true
+        webView.loadUrl(copy)
+        return true
+    }
+
+    /** Loads [url] the way every address is loaded: from its saved copy offline, after asking if not secure. */
+    fun load(tabId: String, webView: WebView, url: String) {
+        if (showSavedCopy(tabId, webView, url)) return
+        if (warnsAbout(url)) askBeforeInsecure(tabId, webView, url) else webView.loadUrl(url)
+    }
+
+    /** True while the person has not yet said whether to open a page that is not secure. */
+    fun isAsking(tabId: String) = tabId in asking
+
+    /** Whether the blocker stops this part of the page at [pageUrl]; for pages loaded out of sight. */
+    private fun blocked(request: WebResourceRequest, pageUrl: String): Boolean {
+        val settings = callbacks.getSettings()
+        return !request.isForMainFrame && ContentBlocker.inspectRequest(
+            requestUrl = request.url.toString(),
+            pageHost = BrowserUtils.extractHost(pageUrl),
+            blockAds = settings.contentBlockerEnabled,
+            preventCrossSite = settings.preventCrossSiteTracking || settings.hideIpFromTrackers,
+            blockCookieBanners = settings.blockCookieBanners,
+            allowlistedDomains = callbacks.getAllowlistedAdBlockDomains(),
+            customBlockedDomains = callbacks.getCustomBlockedDomains(),
+            accept = request.requestHeaders?.get("Accept").orEmpty()
+        ) != null
+    }
+
+    // --- Not Secure Connection Warning ---
+
+    private val allowedInsecure = HashSet<String>()
+
+    private fun warnsAbout(url: String): Boolean = callbacks.getSettings().insecureWarning &&
+        url.startsWith("http://", ignoreCase = true) && !BrowserUtils.isLocalAddress(url.substring(7)) &&
+        BrowserUtils.extractHost(url) !in allowedInsecure
+
+    private val asking = HashSet<String>()
+
+    private fun askBeforeInsecure(tabId: String, webView: WebView, url: String) {
+        if (!asking.add(tabId)) return
+        val host = BrowserUtils.extractHost(url)
+        callbacks.onShowJsDialog(
+            JsDialogRequest(
+                type = "confirm",
+                confirmLabel = "Continue",
+                message = "Not Secure\n\"$host\" does not use an encrypted connection. What you send it can be read by others.",
+                onConfirm = {
+                    asking.remove(tabId)
+                    allowedInsecure.add(host)
+                    if (webViews[tabId] === webView) webView.loadUrl(url)
+                },
+                onCancel = { asking.remove(tabId) }
+            )
+        )
+    }
+
+    // --- Preload Top Hit ---
+
+    private var preloader: WebView? = null
+    private var preloaded = ""
+    private val stopPreload = Runnable {
+        preloader?.destroy()
+        preloader = null
+    }
+
+    /** Fetches the likely next page into the cache, without running anything on it. */
+    fun preload(url: String) {
+        if (url == preloaded || !url.startsWith("https://")) return
+        preloaded = url
+        mainHandler.removeCallbacks(stopPreload)
+        stopPreload.run()
+        val web = runCatching { WebView(context) }.getOrNull() ?: return
+        callbacks.webProfile()?.takeIf { hasPrivateProfile }?.let { WebViewCompat.setProfile(web, it) }
+        web.settings.javaScriptEnabled = false
+        web.settings.blockNetworkImage = true
+        web.settings.userAgentString = userAgentFor(url, callbacks.getSettings().defaultDesktopMode)
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
+                if (request != null && blocked(request, url)) {
+                    WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                } else null
+        }
+        preloader = web
+        web.loadUrl(url)
+        mainHandler.postDelayed(stopPreload, 10_000)
     }
 
     private fun isAllowlisted(host: String): Boolean = callbacks.getAllowlistedAdBlockDomains().any {
@@ -431,6 +575,8 @@ class SafariWebViewManager(
         if (isPrivate) {
             privateTabIds += tabId
             usePrivateProfile(webView)
+        } else if (hasPrivateProfile) {
+            callbacks.webProfile()?.let { WebViewCompat.setProfile(webView, it) }
         }
         webView.listen()
         // Opaque theme-matched background prevents Chromium buffer-swap flashing
@@ -491,6 +637,22 @@ class SafariWebViewManager(
             callbacks.onScrollChanged(tabId, scrollY, scrollY - oldScrollY)
             // A header can stick, hide or change as the page moves
             if (topColorPending.add(tabId)) sampleTopColor(tabId, webView, 150L)
+        }
+
+        // A mouse or trackpad resting on a link says where it goes
+        var hovered: String? = null
+        webView.setOnHoverListener { view, event ->
+            val hit = if (event.actionMasked == android.view.MotionEvent.ACTION_HOVER_EXIT ||
+                !callbacks.getSettings().showLinksOnHover
+            ) null else (view as WebView).hitTestResult
+            val link = hit?.takeIf {
+                it.type == WebView.HitTestResult.SRC_ANCHOR_TYPE || it.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+            }?.extra
+            if (link != hovered) {
+                hovered = link
+                callbacks.onLinkHover(tabId, link)
+            }
+            false
         }
 
         webView.setFindListener { activeOrdinal, count, isDone ->
@@ -560,14 +722,15 @@ class SafariWebViewManager(
                 if (request.isForMainFrame) mainFrameUrls[tabId] = reqUrl
                 val settings = callbacks.getSettings()
                 val customBlocks = callbacks.getCustomBlockedDomains()
-                if (!request.isForMainFrame && (settings.contentBlockerEnabled || settings.preventCrossSiteTracking || settings.blockCookieBanners || customBlocks.isNotEmpty())) {
+                if (!request.isForMainFrame && (settings.contentBlockerEnabled || settings.preventCrossSiteTracking || settings.hideIpFromTrackers || settings.blockCookieBanners || customBlocks.isNotEmpty())) {
                     val currentPageUrl = tabUrls[tabId].orEmpty()
                     val pageHost = BrowserUtils.extractHost(currentPageUrl)
                     val decision = ContentBlocker.inspectRequest(
                         requestUrl = reqUrl,
                         pageHost = pageHost,
                         blockAds = settings.contentBlockerEnabled,
-                        preventCrossSite = settings.preventCrossSiteTracking,
+                        // Known trackers are never asked for anything, so never see this phone's address
+                        preventCrossSite = settings.preventCrossSiteTracking || settings.hideIpFromTrackers,
                         blockCookieBanners = settings.blockCookieBanners,
                         allowlistedDomains = callbacks.getAllowlistedAdBlockDomains(),
                         customBlockedDomains = customBlocks,
@@ -603,6 +766,12 @@ class SafariWebViewManager(
                             view.loadUrl(clean)
                             return true
                         }
+                    }
+                    if (scheme == "http" && request.isForMainFrame && view != null && request.method == "GET" &&
+                        warnsAbout(uri.toString())
+                    ) {
+                        askBeforeInsecure(tabId, view, uri.toString())
+                        return true
                     }
                     if (tabId !in popupOpeners && scheme.startsWith("http") && request.isForMainFrame && view != null) {
                         val host = BrowserUtils.extractHost(uri.toString())
@@ -648,7 +817,7 @@ class SafariWebViewManager(
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                val safeUrl = url.orEmpty()
+                val safeUrl = shownAddress(url.orEmpty())
                 tabUrls[tabId] = safeUrl
                 mainFrameUrls[tabId] = safeUrl
                 forgetBottomBarOnNewSite(tabId, safeUrl)
@@ -668,8 +837,9 @@ class SafariWebViewManager(
             }
 
             // Sites that change page without loading one only report it here
-            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+            override fun doUpdateVisitedHistory(view: WebView?, address: String?, isReload: Boolean) {
                 view ?: return
+                val url = address?.let { shownAddress(it) }
                 syncHistoryStacks(tabId, view)
                 updateLiveState(tabId) { it.copy(canGoBack = view.canGoBack(), canGoForward = view.canGoForward()) }
                 if (!url.isNullOrBlank() && url != "about:blank") {
@@ -690,7 +860,7 @@ class SafariWebViewManager(
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
-                val safeUrl = url ?: view?.url.orEmpty()
+                val safeUrl = shownAddress(url ?: view?.url.orEmpty())
                 if (safeUrl == failed) {
                     view?.evaluateJavascript(SafariScripts.buildErrorPageJs(safeUrl), null)
                     failed = null
@@ -895,19 +1065,19 @@ class SafariWebViewManager(
                 callback: GeolocationPermissions.Callback?
             ) {
                 val host = BrowserUtils.extractHost(origin.orEmpty()).ifBlank { origin.orEmpty() }
+                fun allow() = callbacks.onRequestSystemPermissions(
+                    listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                ) { granted -> callback?.invoke(origin, granted.isNotEmpty(), false) }
+                when (callbacks.sitePermission("location", host, isPrivate)) {
+                    "deny" -> { callback?.invoke(origin, false, false); return }
+                    "allow" -> return allow()
+                }
                 callbacks.onShowJsDialog(
                     JsDialogRequest(
                         type = "confirm",
                         confirmLabel = "Allow",
                         message = "\"$host\" would like to use your current location.",
-                        onConfirm = {
-                            callbacks.onRequestSystemPermissions(
-                                listOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                )
-                            ) { granted -> callback?.invoke(origin, granted.isNotEmpty(), false) }
-                        },
+                        onConfirm = { allow() },
                         onCancel = { callback?.invoke(origin, false, false) }
                     )
                 )
@@ -931,22 +1101,28 @@ class SafariWebViewManager(
                     )
                     return
                 }
-                val wanted = SitePermissions.supported(request.resources)
+                val asked = SitePermissions.supported(request.resources)
+                val answers = asked.mapValues { (_, permission) ->
+                    callbacks.sitePermission(
+                        if (permission == Manifest.permission.CAMERA) "camera" else "microphone", host, isPrivate
+                    )
+                }
+                val wanted = asked.filterKeys { answers[it] != "deny" }
                 if (wanted.isEmpty()) {
                     request.deny()
                     return
                 }
+                fun allow() = callbacks.onRequestSystemPermissions(wanted.values.toList()) { granted ->
+                    val allowed = SitePermissions.grantable(wanted, granted)
+                    if (allowed.isEmpty()) request.deny() else request.grant(allowed)
+                }
+                if (wanted.keys.all { answers[it] == "allow" }) return allow()
                 callbacks.onShowJsDialog(
                     JsDialogRequest(
                         type = "confirm",
                         confirmLabel = "Allow",
                         message = "\"$host\" would like to use your ${SitePermissions.describe(wanted)}.",
-                        onConfirm = {
-                            callbacks.onRequestSystemPermissions(wanted.values.toList()) { granted ->
-                                val allowed = SitePermissions.grantable(wanted, granted)
-                                if (allowed.isEmpty()) request.deny() else request.grant(allowed)
-                            }
-                        },
+                        onConfirm = { allow() },
                         onCancel = { request.deny() }
                     )
                 )
@@ -997,6 +1173,9 @@ class SafariWebViewManager(
         ws.setSupportZoom(true)
         ws.setSupportMultipleWindows(true)
         ws.javaScriptCanOpenWindowsAutomatically = !settings.blockPopups
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
+            WebSettingsCompat.setSafeBrowsingEnabled(ws, settings.fraudWarning)
+        }
         ws.allowFileAccess = false
         ws.allowContentAccess = true
         ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -1121,10 +1300,15 @@ class SafariWebViewManager(
         wv.stopLoading()
         tabUrls[tabId] = url
         applyHostOverrides(wv, url, desktopMode)
-        wv.loadUrl(url)
+        load(tabId, wv, url)
     }
 
     fun reload(tabId: String) {
+        val saved = webViews[tabId]?.url?.let { savedCopies[it] }
+        if (saved != null && isOnline()) {
+            webViews[tabId]?.loadUrl(saved)
+            return
+        }
         webViews[tabId]?.reload()
     }
 
@@ -1371,9 +1555,10 @@ class SafariWebViewManager(
                 mimeType = item.mimeType,
                 contentDisposition = contentDisposition,
                 userAgent = userAgent ?: MOBILE_USER_AGENT,
-                isPrivate = isPrivate
+                isPrivate = isPrivate,
+                profile = if (isPrivate) "" else callbacks.webProfile().orEmpty()
             )
-        ) { address -> cookies.getCookie(address) }
+        ) { address -> cookies.getCookie(address).orEmpty() }
     }
 
     private val pendingBlobs = HashMap<String, Pair<String, String>>()
@@ -1414,6 +1599,7 @@ class SafariWebViewManager(
         rendererRestarts.remove(tabId)
         lastRendererLoss.remove(tabId)
         crashLooping.remove(tabId)
+        asking.remove(tabId)
         liveStates.remove(tabId)
         thumbnails.remove(tabId)
         faviconsByTab.remove(tabId)
@@ -1426,6 +1612,10 @@ class SafariWebViewManager(
         CookieManager.getInstance().flush()
         WebStorage.getInstance().deleteAllData()
         wipePrivateProfile()
+        if (hasPrivateProfile) {
+            val store = ProfileStore.getInstance()
+            store.allProfileNames.filter { it.startsWith("safari_p_") }.forEach { store.getProfile(it)?.let(::wipe) }
+        }
         webViews.values.forEach { wv ->
             wv.clearCache(true)
             wv.clearHistory()

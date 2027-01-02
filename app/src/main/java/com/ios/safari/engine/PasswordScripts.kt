@@ -16,10 +16,19 @@ object PasswordScripts {
                 }
                 return null;
             }
+            function fieldKind(e) {
+                var a = (e.getAttribute('autocomplete') || '').toLowerCase().split(' ').pop();
+                if (a.indexOf('cc-') === 0) return 'card';
+                if (/^(name|given-name|family-name|email|tel|tel-national|street-address|address-line1|address-line2|address-level1|address-level2|postal-code|country|country-name)${'$'}/.test(a)) return 'contact';
+                return null;
+            }
             function send(m) { window.safariPasswords.postMessage(JSON.stringify(m)); }
             document.addEventListener('focusin', function(e) {
                 var t = e.target;
-                if (!t || t.tagName !== 'INPUT') return;
+                if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'SELECT')) return;
+                var kind = fieldKind(t);
+                if (kind && !passwords(t.form || document).length) { send({ type: kind }); return; }
+                if (t.tagName !== 'INPUT') return;
                 var list = passwords(t.form || document);
                 if (!list.length) return;
                 var pw = t.type === 'password' ? t : list[0];
@@ -43,6 +52,56 @@ object PasswordScripts {
             }, true);
         })();
     """.trimIndent()
+
+    private val setter = """
+            var proto = { INPUT: HTMLInputElement.prototype, SELECT: HTMLSelectElement.prototype, TEXTAREA: HTMLTextAreaElement.prototype };
+            function put(e, v) {
+                if (e.tagName === 'SELECT') {
+                    var hit = Array.prototype.filter.call(e.options, function(o) {
+                        return o.value == v || o.text.trim() == v || (+o.value === +v && !isNaN(+v));
+                    })[0];
+                    if (!hit) return;
+                    v = hit.value;
+                }
+                Object.getOwnPropertyDescriptor(proto[e.tagName], 'value').set.call(e, v);
+                e.dispatchEvent(new Event('input', { bubbles: true }));
+                e.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+    """.trimIndent()
+
+    /** Fills each field that says what it wants with the answer in [values], keyed by autocomplete name. */
+    fun fillFields(values: Map<String, String>): String = """
+        (function(values) {
+            $setter
+            var focused = document.activeElement;
+            var scope = (focused && focused.form) || document;
+            Array.prototype.forEach.call(scope.querySelectorAll('input, select, textarea'), function(e) {
+                var a = (e.getAttribute('autocomplete') || '').toLowerCase().split(' ').pop();
+                if (values.hasOwnProperty(a) && values[a] && e.offsetParent !== null) put(e, values[a]);
+            });
+        })(${JSONObject(values)});
+    """.trimIndent()
+
+    fun contactValues(c: com.ios.safari.data.ContactInfo): Map<String, String> {
+        val name = c.name.trim()
+        val street = c.address.trim()
+        return mapOf(
+            "name" to name, "given-name" to name.substringBefore(' '), "family-name" to name.substringAfter(' ', ""),
+            "email" to c.email, "tel" to c.phone, "tel-national" to c.phone,
+            "street-address" to street, "address-line1" to street, "address-level2" to c.city,
+            "address-level1" to c.region, "postal-code" to c.postalCode, "country" to c.country, "country-name" to c.country
+        )
+    }
+
+    fun cardValues(card: com.ios.safari.data.SavedCard): Map<String, String> {
+        val month = "%02d".format(java.util.Locale.ROOT, card.expiryMonth)
+        return mapOf(
+            "cc-number" to card.number, "cc-name" to card.name,
+            "cc-given-name" to card.name.substringBefore(' '), "cc-family-name" to card.name.substringAfter(' ', ""),
+            "cc-exp-month" to month, "cc-exp-year" to card.expiryYear.toString(),
+            "cc-exp" to month + "/" + (card.expiryYear % 100).toString().padStart(2, '0')
+        )
+    }
 
     /** Types into the sign-in boxes the way a keyboard would, so the page's own code notices. */
     fun fill(username: String?, password: String): String = """

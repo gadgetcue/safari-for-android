@@ -1,11 +1,18 @@
 package com.ios.safari.engine
 
+import com.ios.safari.data.Profile
+import com.ios.safari.data.Profiles
+import com.ios.safari.data.SafariExchange
+import com.ios.safari.util.QuickSearch
+import com.ios.safari.data.SearchEngine
 import com.ios.safari.data.Backup
 import com.ios.safari.data.BackupFile
 import android.Manifest
 import android.content.Context
 import com.ios.safari.widget.WidgetAction
 import com.ios.safari.data.VaultContents
+import com.ios.safari.data.ContactInfo
+import com.ios.safari.data.SavedCard
 import com.ios.safari.data.SavedPassword
 import com.ios.safari.data.PasswordVault
 import com.ios.safari.data.PasswordRules
@@ -155,7 +162,9 @@ class SafariController(
         syncDownloads()
         tidyDownloads(appStarting = true)
         scheduleDownloadPoll(0L)
-        webViewManager.pruneHistory(persistedState.tabs.map { it.id }.toSet())
+        webViewManager.pruneHistory(Profiles.allTabIds(persistedState))
+        DownloadFolder.tree = settings.downloadFolder
+        syncOfflineReading()
         if (BackupManager.afterRestore(context, persistedState)) {
             com.ios.safari.widget.SafariWidgets.refresh(context)
             onToast("Backup restored")
@@ -275,7 +284,7 @@ class SafariController(
         val trimmed = rawInput.trim()
         val resolved = BrowserUtils.resolveInputToUrl(
             rawInput,
-            settings.searchEngine,
+            searchEngineFor(isPrivateMode),
             settings.httpsUpgrade
         )
         // Save non-URL search queries to Recent Searches (matching photo-4)
@@ -539,7 +548,9 @@ class SafariController(
         // Set when the offer is to keep what was just typed
         val username: String? = null,
         val password: String? = null,
-        val isUpdate: Boolean = false
+        val isUpdate: Boolean = false,
+        val contact: ContactInfo? = null,
+        val cards: List<SavedCard> = emptyList()
     )
 
     private val vault = PasswordVault(context)
@@ -553,12 +564,18 @@ class SafariController(
         val contents = vault.read() ?: return
         val known = PasswordRules.forHost(contents.passwords, host)
         when (data.optString("type")) {
-            "focus" -> {
+            "contact" -> if (settings.autofillContact && !isPrivate && !contents.contact.isEmpty) {
+                passwordOffer = PasswordOffer(tabId, host, contact = contents.contact)
+            }
+            "card" -> if (settings.autofillCards && !isPrivate && contents.cards.isNotEmpty()) {
+                passwordOffer = PasswordOffer(tabId, host, cards = contents.cards)
+            }
+            "focus" -> if (settings.autofillPasswords) {
                 if (passwordOffer?.password != null) return
                 val strong = if (data.optBoolean("fresh") && !isPrivate) PasswordRules.strongPassword() else null
                 if (known.isNotEmpty() || strong != null) passwordOffer = PasswordOffer(tabId, host, saved = known, strong = strong)
             }
-            "save" -> {
+            "save" -> if (settings.autofillPasswords) {
                 val user = data.optString("user")
                 val secret = data.optString("password")
                 if (isPrivate || secret.isEmpty() || host in contents.neverHosts) return
@@ -579,6 +596,43 @@ class SafariController(
             web.evaluateJavascript(PasswordScripts.fill(username, password), null)
         }
         passwordOffer = null
+    }
+
+    fun fillContact(contact: ContactInfo) = fillOffered(PasswordScripts.contactValues(contact))
+
+    /** A card is filled only after the person proves the phone is theirs. */
+    fun fillCard(card: SavedCard) = onRequestBiometric { success ->
+        if (success) fillOffered(PasswordScripts.cardValues(card))
+    }
+
+    private fun fillOffered(values: Map<String, String>) {
+        val offer = passwordOffer ?: return
+        val web = webViewManager.getExistingWebView(offer.tabId) ?: return
+        val now = Uri.parse(web.url.orEmpty())
+        if (now.scheme == "https" && PasswordRules.site(now.host.orEmpty()) == offer.host) {
+            web.evaluateJavascript(PasswordScripts.fillFields(values), null)
+        }
+        passwordOffer = null
+    }
+
+    var autofillDetails by mutableStateOf(VaultContents())
+        private set
+
+    fun loadAutofill() { autofillDetails = vault.read() ?: VaultContents() }
+
+    fun saveContact(contact: ContactInfo) {
+        changeVault { it.copy(contact = contact) }
+        loadAutofill()
+    }
+
+    fun addCard(card: SavedCard) {
+        changeVault { it.copy(cards = it.cards.filterNot { c -> c.number == card.number } + card) }
+        loadAutofill()
+    }
+
+    fun deleteCard(id: String) {
+        changeVault { it.copy(cards = it.cards.filterNot { c -> c.id == id }) }
+        loadAutofill()
     }
 
     private fun changeVault(change: (VaultContents) -> VaultContents) {
@@ -914,6 +968,7 @@ class SafariController(
     }
 
     fun exitReaderMode() {
+        if (readerArticle != null) readerLeft = activeTab.url
         readerArticle = null
         isLoadingReader = false
         stopSpeaking()
@@ -1246,6 +1301,7 @@ class SafariController(
             )
         }
         onToast("Added to Reading List")
+        syncOfflineReading()
     }
 
     fun toggleReadingListRead(id: String) {
@@ -1256,6 +1312,7 @@ class SafariController(
 
     fun deleteReadingListItem(id: String) {
         updateState { state -> state.copy(readingList = state.readingList.filterNot { it.id == id }) }
+        syncOfflineReading()
     }
 
     fun clearHistory(cutoffMillis: Long, clearWebsiteData: Boolean = true) {
@@ -1267,7 +1324,17 @@ class SafariController(
                 privacyRecords = if (cutoffMillis <= 0L) emptyList() else state.privacyRecords.filter { it.timestamp < cutoffMillis },
                 closedTabs = if (cutoffMillis <= 0L) emptyList() else state.closedTabs.filter { it.closedAt < cutoffMillis },
                 // Searches carry no time, so any clearing removes them all
-                recentSearches = emptyList()
+                recentSearches = emptyList(),
+                // Other profiles' history goes too: nobody clearing expects it to be kept somewhere else
+                parkedProfiles = state.parkedProfiles.mapValues { (_, data) ->
+                    data.copy(
+                        history = SafariStore.filterHistoryAfterRemoval(data.history, cutoffMillis),
+                        closedTabs = if (cutoffMillis <= 0L) emptyList() else data.closedTabs.filter { it.closedAt < cutoffMillis },
+                        recentSearches = emptyList()
+                    )
+                },
+                quickSearchSites = if (cutoffMillis <= 0L) emptyList() else state.quickSearchSites,
+                sitePermissions = if (cutoffMillis <= 0L) state.sitePermissions.filterValues { it != "ask" } else state.sitePermissions
             )
         }
         if (clearWebsiteData && cutoffMillis <= 0L) {
@@ -1433,6 +1500,7 @@ class SafariController(
 
     private fun applySettings(transform: (SafariSettings) -> SafariSettings) {
         updateState { state -> state.copy(settings = transform(state.settings)) }
+        DownloadFolder.tree = settings.downloadFolder
         webViewManager.applyAllSettings()
         webViewManager.syncShieldScripts()
         if (!activeTab.isStartPage) {
@@ -1637,8 +1705,174 @@ class SafariController(
 
     override fun onPageFinished(tabId: String, url: String, title: String, isPrivate: Boolean) {
         updateTab(tabId) { it.copy(url = url, title = title, lastAccessed = System.currentTimeMillis()) }
-        if (!isPrivate) recordHistory(url, title)
+        if (!isPrivate) {
+            recordHistory(url, title)
+            if (settings.quickWebsiteSearch) QuickSearch.learn(url)?.let { site ->
+                if (persistedState.quickSearchSites.firstOrNull { it.host == site.host } != site) {
+                    updateState { it.copy(quickSearchSites = QuickSearch.remember(it.quickSearchSites, site)) }
+                }
+            }
+        }
+        if (url != readerLeft && tabId == activeTab.id) readerLeft = ""
+        if (tabId == activeTab.id && readerArticle == null && url != readerLeft && readsInReader(BrowserUtils.extractHost(url))) {
+            openReaderQuietly()
+        }
     }
+
+    // --- Reader for websites ---
+
+    /** The page Reader was closed on, so it is not opened again over the person's choice. */
+    private var readerLeft = ""
+
+    fun readsInReader(host: String): Boolean =
+        host.isNotBlank() && (persistedState.readerByDomain[host] ?: settings.readerAllSites)
+
+    private fun openReaderQuietly() {
+        val tab = activeTab
+        if (tab.isStartPage) return
+        webViewManager.extractReaderArticle(tab.id) { article ->
+            if (tab.id != activeTab.id || readerArticle != null) return@extractReaderArticle
+            // A page with a few lines on it is not an article
+            if (article != null && article.blocks.sumOf { it.text.length } > 1200) {
+                readerArticle = article
+                updateTab(tab.id) { it.copy(isReaderMode = true) }
+            }
+        }
+    }
+
+    fun setSiteReader(host: String, on: Boolean?) = updateState {
+        it.copy(readerByDomain = if (on == null) it.readerByDomain - host else it.readerByDomain + (host to on))
+    }
+
+    // --- Settings for websites ---
+
+    fun forgetSiteZoom(host: String) {
+        updateState { it.copy(zoomByDomain = it.zoomByDomain - host) }
+        webViewManager.applyAllSettings()
+    }
+
+    fun forgetSiteDesktop(host: String) {
+        updateState { it.copy(desktopByDomain = it.desktopByDomain - host) }
+        webViewManager.applyAllSettings()
+    }
+
+    fun forgetSiteDark(domain: String) {
+        updateState { it.copy(adaptiveDarkDisabledDomains = it.adaptiveDarkDisabledDomains - domain) }
+        if (!activeTab.isStartPage) webViewManager.refreshPageEnhancements(activeTab.id)
+    }
+
+    fun removeWatch(url: String) {
+        PageWatcher.cancel(context, url)
+        updateState { s -> s.copy(pageWatches = s.pageWatches.filterNot { it.url == url }) }
+    }
+
+    override fun sitePermission(kind: String, host: String, isPrivate: Boolean): String {
+        val saved = persistedState.sitePermissions["$kind|$host"]
+        // Listed under the permission in Settings, where an answer can be given for good
+        if (saved == null && !isPrivate && host.isNotBlank()) setSitePermission(kind, host, "ask")
+        if (saved != null && saved != "ask") return saved
+        return when (kind) {
+            "camera" -> settings.cameraAccess
+            "microphone" -> settings.microphoneAccess
+            else -> settings.locationAccess
+        }
+    }
+
+    fun setSitePermission(kind: String, host: String, value: String) =
+        updateState { it.copy(sitePermissions = it.sitePermissions + ("$kind|$host" to value)) }
+
+    fun removeQuickSite(host: String) =
+        updateState { it.copy(quickSearchSites = it.quickSearchSites.filterNot { s -> s.host == host }) }
+
+    fun searchEngineFor(private: Boolean): SearchEngine =
+        if (private && !settings.searchInPrivate) settings.privateSearchEngine else settings.searchEngine
+
+    fun preload(url: String) {
+        if (settings.preloadTopHit && !isPrivateMode && !Vpn.holdsBackgroundTraffic(context)) webViewManager.preload(url)
+    }
+
+    var hoveredLink by mutableStateOf<String?>(null)
+
+    override fun onLinkHover(tabId: String, url: String?) {
+        if (tabId == activeTab.id) hoveredLink = url
+    }
+
+    // --- Offline Reading List ---
+
+    // Waits for the VPN, so no page is fetched ahead of it
+    fun syncOfflineReading() = Vpn.whenReady {
+        webViewManager.offline.sync(
+            persistedState.readingList.map { it.url },
+            settings.saveReadingOffline && !Vpn.holdsBackgroundTraffic(context)
+        )
+    }
+
+    // --- Profiles ---
+
+    override fun webProfile(): String? = persistedState.activeProfileId.takeIf { it != Profiles.PERSONAL }?.let { "safari_p_$it" }
+
+    val supportsProfiles: Boolean get() = webViewManager.supportsProfiles
+
+    fun createProfile(name: String, color: Int, favoritesFolderId: String) {
+        val profile = Profile(name = name.trim().ifBlank { "Profile" }, color = color, favoritesFolderId = favoritesFolderId)
+        updateState { Profiles.add(it, profile) }
+        switchProfile(profile.id)
+    }
+
+    fun updateProfile(profile: Profile) {
+        updateState { state ->
+            state.copy(
+                profiles = state.profiles.map { if (it.id == profile.id) profile else it },
+                settings = if (profile.id == state.activeProfileId) state.settings.copy(startFavoritesFolder = profile.favoritesFolderId) else state.settings
+            )
+        }
+    }
+
+    fun switchProfile(id: String) {
+        if (id == persistedState.activeProfileId || Profiles.all(persistedState).none { it.id == id }) return
+        leavePageTools()
+        showUndoCloseBanner = false
+        lastClosedTab = null
+        passwordOffer = null
+        webViewManager.leaveProfile()
+        updateState { Profiles.switch(it, id) }
+        showActiveTint()
+        com.ios.safari.widget.SafariWidgets.refresh(context)
+        onToast("Switched to ${Profiles.active(persistedState)?.name}")
+    }
+
+    fun deleteProfile(id: String) {
+        if (id == Profiles.PERSONAL) return
+        if (persistedState.activeProfileId == id) switchProfile(Profiles.PERSONAL)
+        updateState { Profiles.remove(it, id) }
+        webViewManager.deleteWebProfile("safari_p_$id")
+        webViewManager.pruneHistory(Profiles.allTabIds(persistedState))
+    }
+
+    // --- Import ---
+
+    /** Adds what an import file held. Returns a line saying what came in. */
+    fun importData(data: SafariExchange.Imported): String {
+        val before = persistedState
+        updateState { SafariExchange.merge(it, data) }
+        var passwordCount = 0
+        if (data.passwords.isNotEmpty()) changeVault { contents ->
+            val merged = data.passwords.fold(contents.passwords) { all, p -> PasswordRules.save(all, p.host, p.username, p.password) }
+            passwordCount = merged.size - contents.passwords.size
+            contents.copy(passwords = merged)
+        }
+        syncOfflineReading()
+        fun count(n: Int, what: String) = if (n > 0) "$n $what" else null
+        return listOfNotNull(
+            count(persistedState.bookmarks.size - before.bookmarks.size, "bookmarks"),
+            count(persistedState.readingList.size - before.readingList.size, "Reading List pages"),
+            count(persistedState.history.size - before.history.size, "history entries"),
+            count(passwordCount, "passwords")
+        ).joinToString().ifEmpty { "Nothing new" }
+    }
+
+    /** The saved passwords, for an export the person has just proved is theirs. */
+    fun exportablePasswords(): List<SavedPassword> = vault.read()?.passwords.orEmpty()
 
     override fun onThemeColorDetected(tabId: String, hexColor: String?) {
         // Sampled again and again while a page scrolls

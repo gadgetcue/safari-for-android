@@ -21,8 +21,48 @@ data class SavedPassword(
 data class VaultContents(
     val passwords: List<SavedPassword> = emptyList(),
     // Sites where "Never for This Website" was chosen
-    val neverHosts: List<String> = emptyList()
+    val neverHosts: List<String> = emptyList(),
+    val contact: ContactInfo = ContactInfo(),
+    val cards: List<SavedCard> = emptyList()
 )
+
+/** The person's own details, for filling forms. */
+@Serializable
+data class ContactInfo(
+    val name: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val address: String = "",
+    val city: String = "",
+    val region: String = "",
+    val postalCode: String = "",
+    val country: String = ""
+) {
+    val isEmpty get() = this == ContactInfo()
+}
+
+/** A payment card. The security code is never kept. */
+@Serializable
+data class SavedCard(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "",
+    val number: String,
+    val expiryMonth: Int,
+    val expiryYear: Int
+) {
+    val lastFour get() = number.takeLast(4)
+
+    companion object {
+        /** The check digit every real card number carries, so a mistyped one is not saved. */
+        fun isValidNumber(number: String): Boolean {
+            if (number.length !in 12..19 || !number.all(Char::isDigit)) return false
+            return number.reversed().mapIndexed { i, c ->
+                val d = c - '0'
+                if (i % 2 == 0) d else if (d > 4) d * 2 - 9 else d * 2
+            }.sum() % 10 == 0
+        }
+    }
+}
 
 /** The rules, kept apart from the storage so they can be tested. */
 object PasswordRules {

@@ -4,37 +4,38 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.Dp
 
-/** Where each tile of a grid last stood, measured from the grid, so scrolling counts for nothing. */
+/**
+ * Where each tile of a grid is on its way to: how far across the row it is, as a part of the row,
+ * and which row. A part of the row holds good while the grid's width and column count change.
+ */
 class GlideStore {
-    var anchor: LayoutCoordinates? = null
-    val at = HashMap<String, Offset>()
+    internal val at = HashMap<String, Animatable<Offset, androidx.compose.animation.core.AnimationVector2D>>()
 }
 
-/** A tile that changes place in its grid slides there, as Safari's favourites do when the page narrows. */
+/**
+ * A tile that changes place in its grid slides there, as Safari's favourites do when the sidebar
+ * opens or closes. Its cell is followed directly while the grid changes width; only the change of
+ * cell is animated, so the slide is never restarted part way.
+ */
 @Composable
-fun Modifier.glide(key: String, store: GlideStore): Modifier {
-    val scope = rememberCoroutineScope()
-    val shift = remember(key) { Animatable(Offset.Zero, Offset.VectorConverter) }
-    return onPlaced { placed ->
-        val grid = store.anchor?.takeIf { it.isAttached } ?: return@onPlaced
-        val now = grid.localPositionOf(placed, Offset.Zero)
-        val was = store.at.put(key, now) ?: return@onPlaced
-        if ((was - now).getDistance() > 1f) scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            shift.snapTo(shift.value + was - now)
-            shift.animateTo(Offset.Zero, spring(0.86f, 260f, Offset(0.5f, 0.5f)))
-        }
-    }.graphicsLayer {
-        translationX = shift.value.x
-        translationY = shift.value.y
+fun Modifier.glide(key: String, store: GlideStore, column: Int, row: Int, columns: Int, gap: Dp): Modifier {
+    val cell = Offset(column.toFloat() / columns, row.toFloat())
+    // Kept by the store: a tile that moves to another row is composed afresh
+    val at = remember(key) { store.at.getOrPut(key) { Animatable(cell, Offset.VectorConverter) } }
+    LaunchedEffect(at, cell) { at.animateTo(cell, spring(1f, 500f, Offset(0.0005f, 0.005f))) }
+    return graphicsLayer {
+        // Every row is the same height and every cell the same width, so one tile gives both
+        translationX = (at.value.x - cell.x) * (size.width + gap.toPx()) * columns
+        translationY = (at.value.y - cell.y) * (size.height + ROW_GAP.toPx())
     }
 }
+
+/** The space between the rows of a grid of favourites. */
+val ROW_GAP = Dp(18f)

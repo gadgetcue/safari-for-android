@@ -222,7 +222,36 @@ data class SafariSettings(
     val readerFontSizeSp: Int = 18,
     val startPage: StartPageConfig = StartPageConfig(),
     // Page menu actions kept at the top, set in Customize Menu
-    val menuFavourites: List<String> = listOf("find", "zoom", "listen", "notify", "hide")
+    val menuFavourites: List<String> = listOf("find", "zoom", "listen", "notify", "hide"),
+    // Search
+    val searchInPrivate: Boolean = true,
+    val privateSearchEngine: SearchEngine = SearchEngine.DUCKDUCKGO,
+    val safariSuggestions: Boolean = true,
+    val quickWebsiteSearch: Boolean = true,
+    val preloadTopHit: Boolean = true,
+    // General
+    val startFavoritesFolder: String = BookmarkItem.FAVORITES_FOLDER_ID,
+    val showFavoritesBar: Boolean = false,
+    val favoritesBarStyle: String = "both", // "both", "icons", "text"
+    val showLinksOnHover: Boolean = true,
+    /** A folder the person picked for downloads; blank is the phone's Downloads. */
+    val downloadFolder: String = "",
+    val autofillContact: Boolean = true,
+    val autofillPasswords: Boolean = true,
+    val autofillCards: Boolean = true,
+    // Tabs
+    val openTabsInBackground: Boolean = false,
+    // Privacy
+    val hideIpFromTrackers: Boolean = true,
+    val fraudWarning: Boolean = true,
+    val insecureWarning: Boolean = true,
+    val readerHighlights: Boolean = true,
+    // Websites
+    val readerAllSites: Boolean = false,
+    val cameraAccess: String = "ask", // "ask", "allow", "deny"
+    val microphoneAccess: String = "ask",
+    val locationAccess: String = "ask",
+    val saveReadingOffline: Boolean = false
 )
 
 @Serializable
@@ -287,8 +316,20 @@ data class PersistedSafariState(
     val recentSearches: List<String> = emptyList(),
     val settings: SafariSettings = SafariSettings(),
     val pageWatches: List<PageWatch> = emptyList(),
-    val userScripts: List<UserScript> = emptyList()
+    val userScripts: List<UserScript> = emptyList(),
+    /** Sites that can be searched from the address field, by host. */
+    val quickSearchSites: List<QuickSite> = emptyList(),
+    val readerByDomain: Map<String, Boolean> = emptyMap(),
+    /** "camera|host" and the like, to "ask", "allow" or "deny". */
+    val sitePermissions: Map<String, String> = emptyMap(),
+    val profiles: List<Profile> = emptyList(),
+    val activeProfileId: String = Profiles.PERSONAL,
+    val parkedProfiles: Map<String, ProfileData> = emptyMap()
 )
+
+/** A website's own search: [template] has %s where the words go. */
+@Serializable
+data class QuickSite(val host: String, val template: String)
 
 @Serializable
 data class ReaderBlock(

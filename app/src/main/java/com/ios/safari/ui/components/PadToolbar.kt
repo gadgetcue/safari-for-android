@@ -122,8 +122,11 @@ fun PadToolbar(
             onSidebar == null -> history + 56.dp
             else -> history + 104.dp
         }
-        val addressWidth = (maxWidth - (if (leftWidth > 144.dp) leftWidth else 144.dp) * 2 - 24.dp)
-            .coerceIn(160.dp, if (phone) 368.dp else 620.dp)
+        val centred = maxWidth - (if (leftWidth > 144.dp) leftWidth else 144.dp) * 2 - 24.dp
+        // With both sidebars out there is no room in the middle, so it takes what is between the groups
+        val squeezed = centred < 160.dp
+        val addressWidth = if (squeezed) (maxWidth - leftWidth - 144.dp - 16.dp).coerceAtLeast(80.dp)
+            else centred.coerceAtMost(if (phone) 368.dp else 620.dp)
         Row(
             Modifier.align(Alignment.CenterStart),
             horizontalArrangement = Arrangement.spacedBy(if (sidebarShown) 12.dp else 8.dp)
@@ -146,7 +149,10 @@ fun PadToolbar(
                 }
             }
         }
-        address(Modifier.align(Alignment.Center).width(addressWidth))
+        address(
+            if (squeezed) Modifier.align(Alignment.CenterStart).padding(start = leftWidth + 8.dp).width(addressWidth)
+            else Modifier.align(Alignment.Center).width(addressWidth)
+        )
         LiquidGlassSurface(shape = CircleShape, elevation = 14.dp, modifier = Modifier.align(Alignment.CenterEnd).liquidPress()) {
             Row {
                 PadButton(SafariIcon.Share, !tab.isStartPage, onClick = onShare)

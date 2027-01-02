@@ -1,5 +1,20 @@
 # Change log
 
+## 0.21.0
+
+**Settings, matched to Safari on iPad**
+- In landscape, a sidebar of sections beside the page of the one chosen
+- Default Browser: make Safari the default from its own settings
+- Search: a separate engine for Private Browsing, Safari Suggestions, Quick Website Search and Preload Top Hit
+- AutoFill for contact details and cards, as well as passwords. Security codes are never saved
+- Start Page Favorites folder, a Favorites Bar and links shown on hover
+- Choose a Downloads folder, open new tabs in the background
+- Profiles, each with its own tabs, favorites, history and website data (needs a current Android System WebView)
+- Hide IP Address from trackers, Fraudulent Website Warning, Not Secure Connection Warning and highlights in Reader
+- Import and export bookmarks, history and passwords
+- Settings for Websites: notifications, page zoom, desktop site, Reader, dark mode, camera, microphone and location
+- Reading List can save pages for offline reading
+
 ## 0.20.2
 
 **Landscape, matched to Safari on iPhone**
@@ -24,8 +39,10 @@
 ## 0.20.1
 
 **Sidebars, as on iPad**
+
+- The sidebar, the page and the favourites now move together on one spring timed from iPadOS, and each favourite goes straight to its new place.
 - Favourites glide to their new places as a sidebar opens or closes
-- A library sidebar with your tabs, Private, tab groups, bookmarks, reading list and history, in sections that fold
+- One sidebar: open tabs under a heading that folds, then Private, tab groups, bookmarks, reading list and history
 - With the narrow sidebar, touch the open tab to float the titles over the page
 
 **Touch response, as on iOS**

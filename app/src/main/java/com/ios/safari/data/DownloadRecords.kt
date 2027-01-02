@@ -29,6 +29,8 @@ data class DownloadRecord(
     val contentDisposition: String = "",
     val userAgent: String = "",
     val isPrivate: Boolean = false,
+    /** The Safari profile's store it was started from; blank for Personal. */
+    val profile: String = "",
     var status: String = "downloading",
     var localPath: String = "",
     var error: String = "",

@@ -67,7 +67,7 @@ object BrowserUtils {
     }
 
     /** This phone or the home network, such as a router's page: these rarely have a certificate. */
-    private fun isLocalAddress(address: String): Boolean {
+    internal fun isLocalAddress(address: String): Boolean {
         val host = address.substringBefore('/').substringBefore('?').substringBefore(':').lowercase()
         return host == "localhost" || host.endsWith(".local") ||
             Regex("(127|10|192\\.168|172\\.(1[6-9]|2\\d|3[01])|169\\.254)(\\.\\d{1,3}){2,3}").matches(host)

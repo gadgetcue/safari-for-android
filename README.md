@@ -16,13 +16,13 @@ If you like it, please **subscribe to GadgetCue on YouTube** and follow on Insta
 
 ## Download
 
-[**Download Safari 0.22.0 (APK)**](releases/Safari-0.22.0.apk?raw=true) · [All releases](https://github.com/gadgetcue/safari-for-android/releases) · [Change log](CHANGELOG.md)
+[**Download Safari 0.22.1 (APK)**](releases/Safari-0.22.1.apk?raw=true) · [All releases](https://github.com/gadgetcue/safari-for-android/releases) · [Change log](CHANGELOG.md)
 
 - Android 8.0 or newer, about 7.7 MB, free and no account needed
 - Open the APK on your phone and allow your browser or file manager to install unknown apps when Android asks
 - The package is `com.safari.browser`. It installs as a separate app from builds older than 0.9.1, so their data does not carry over
 
-SHA-256: `e68205bb4b01b26985d7456cd3db6cb3920e1454e7300405d5cc8d8b03ad5db5`
+SHA-256: `904f856c4731dc01430ebc6c12b4991cecd8a1d80a9ae88f702131281d20f1fa`
 
 ## Screenshots
 

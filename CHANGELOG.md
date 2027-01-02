@@ -1,5 +1,12 @@
 # Change log
 
+## 0.22.1
+
+**Signing in from other apps**
+- Apps that open their sign-in in an in-app browser window now find Safari. Before, tapping a button such as "Continue with Google" could do nothing when Safari was the only browser
+- Sign-in pages from other apps are passed on to Chrome when it is installed, because Google does not allow sign-in inside Safari's web engine
+- Partly tested: in one app, with Chrome installed, Google sign-in reaches "Choose an account". Returning to the app signed in is not yet confirmed, and Safari without Chrome has not been tried
+
 ## 0.22.0
 
 **Downloads from any site**

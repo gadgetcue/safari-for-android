@@ -254,6 +254,7 @@ class MainActivity : FragmentActivity() {
             Intent.ACTION_VIEW -> {
                 val url = intent.dataString
                 if (!url.isNullOrBlank() && (url.startsWith("http://") || url.startsWith("https://"))) {
+                    if (com.ios.safari.engine.SignInHandOff.toChrome(this, intent, url)) return
                     controller.dismissOverlays()
                     controller.openNewTab(url, isPrivate = false, selectImmediately = true)
                 }
